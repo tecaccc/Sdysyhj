@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.11 — 质量门禁与测试资产强化(TASK-012,无功能变化)
+
+- 安全断言复活:聊天内容消毒路径(NFR-03,marked→DOMPurify)恢复自动化 DOM 断言——XSS 探针剧本接入经典面板回放通道,断言渲染 DOM 零新增 script 元素且正文逐字保真(#14/R-16)
+- 依赖门禁加固:无用依赖检测修复注释行假阳性(字符级注释剥离,重构期注释掉的 import 不再误判为已消费),并新增反证探针用例锁进测试套件(#17/R-19)
+- 工程卫生:清理还原批次遗留死配置(tsconfig jsx、.gitignore 死模式),`.pi-loop.json` 入 ignore 防误提交(#15/R-17);用例基线与设计文档补充 0.1.10 还原注记(#16/R-18)
+- 真实 pi 冒烟语义如实化:实测对象标注为锁定依赖 bin(npm 语境),PATH 侧对端漂移由周期轮比对承担(#18/R-20)
+- 追溯:任务单 docs/tasks/TASK-012-r16-r20-batch.md(含双会话事件记录);核验 docs/verification/report-t012.md(PASS);Issue #14~#18 闭环
+
+
 ## 0.1.10 — 聊天界面回归自研实现,移除 assistant-ui 外部框架(TASK-011)
 
 - 聊天面板回归项目自研实现(v0.1.6 形态,行为不变):流式/Markdown/工具卡/steer/会话管理全量保留;webview 产物体积 **−63%**(1.51MiB→0.56MiB);assistant-ui 全族与 React 链依赖移除,runtime 依赖收缩至四件套(pi-coding-agent/marked/highlight.js/dompurify);CSP 冻结值与 v0.1.6 逐字一致
