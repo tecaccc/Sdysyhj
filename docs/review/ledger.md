@@ -30,6 +30,7 @@
 | R-22 | filed | Issue #20（type:feature；2026-11-29 v1.2 直接回流，REST 直写） | NFR-03 消毒断言射程残余（R-16 修复后）：语料固化 script+img/onerror 两向量族，射程外 12+ 族（onmouseover/javascript: href/svg onload/iframe srcdoc/form action/autofocus/meta refresh/base href 等）依赖 DOMPurify 3.4.18 默认面——14 向量独立实测全 CLEAN（无活漏洞），但 ADD_ATTR/ALLOWED_URI_REGEXP/FORBID_TAGS 类配置漂移对 43 项集成测试不可见 |
 | R-23 | filed | Issue #21（type:feature 流程缺口项;规范修订落点仍待人类裁决,Issue 承接补核与步骤化诉求；2026-11-29 v1.2 直接回流，REST 直写） | P-08 已激活「发版前对端版本域核对 + minor 跳变 release notes 留痕」义务在 v0.1.11（1.7.0 跳变后首窗）未执行且无豁免留痕；versioning.md 发版步骤与 DevelopmentGuidelines 全文件无该步骤书面落点（第 8 轮 P-08「✅ 落地」证据为测试级资产，检查单组件缺位）——提案闭环回验捕获落地声明与实效偏差 |
 | R-24 | filed | Issue #22（type:bug → 通道 B 分析验证流水线;总调度定级 **P1**;2026-12-02 v1.2 直接回流,REST 直写） | npm advisory 库侧新增 4 条(2026-12-01 一天,1 critical+1 high+2 medium)命中随 vsix 装运的 pi 树:cross-spawn 7.0.6(GHSA-ghv9 critical CWE-78 Windows 批处理命令注入,pi-coding-agent/pi-mcp 双路消费)+ minimatch 11.0.3(GHSA-cf2h high ReDoS + 2 medium);lock/代码/依赖 mtime 三证未动而 audit 连续八轮 0→4 = 库侧新事件;上游 pi 1.7.0 仍锁同版无「升级即修复」出口(cross-spawn 7.1.0+/minimatch 11.0.8+ 修复早可得);.vscodeignore 实证 pi 树随 vsix 装运,PATH 侧对端全体受支持版本均载;3.3 天合并轮空窗零感知 ~1.3 天(→P-12) |
+| R-25 | filed | 待总调度验收回流（建议 type:feature;report-2026-12-03 §2） | 默认测试发现面红噪声:无参 `npx vitest run` 扫进 docs/verification/evidence-t9(6 件)/evidence-t10(2 件) 共 8 个冻结核验证据脚本全部加载失败(react 已随 TASK-011 移除无法解析、`../src/bridge/piBridge` 相对路径自 docs/ 不可解析)→ "Test Files 8 failed / 26 passed(34)";门禁脚本(verify:unit/integration = vitest run test/unit|test/integration 显式路径过滤)193/43 恒绿——vitest.config.ts 仅设 vscode alias 无 test.include 限制、package.json 无 `test` script,通用调用形态(人类/IDE/泛用工具)即见红;「全部测试通过」仅在 scripts 作用域口径成立,冻结证据与活测试命名同形不读路径不可区分 |
 
 （R-10、R-11 未启用——C/D 两维度为零发现/零对象，按证据纪律如实记零于报告 §3/§4，不占用编号制造空条目。）
 
@@ -162,3 +163,15 @@
 - **TASK-013(R-24 修复批次)核验 FAIL**(report-t013 C1):overrides 为树级修复——pi 执行面 = 上游**冻结自包含 bundle**(cross-spawn 7.0.6/minimatch 11.0.3 内联,版本指纹实证;模块解析探针证明 override 副本零加载);另发现第三敞口 ~/.pi/agent/npm(用户侧 pi-loop 扩展运行树,repo 外)。研发冒烟"通过"恰因冒烟跑 bundle 与 override 无关——**独立核验制度价值的最强实证**。
 - 重裁:树级 overrides 保留(4d543b3);执行级唯一出口 = 上游 pi 修复版(路径②,漂移监视覆盖);0.1.12 暂缓;**#22 转agent:blocked**(issuecomment-7344095754)。
 - R-24 口径更新:装运树级已清 / 执行级(bundle+PATH+用户侧树)三面维持;实际风险条件性未演示。
+
+### 第 13 轮追加(2026-12-03,报告 docs/review/report-2026-12-03.md;本节为纯追加,上文各轮原文未改动)
+
+- 本轮为 **TASK-013 圈间审计轮**(核验 FAIL 之后的复核,不重查 C1):近 12h 6 commit = TASK-013 全程(588727d 立项 → 4d543b3 overrides → 3831545 核验 FAIL 留痕 → aa8bc1c ledger 重裁;前 2 笔为第 12 轮报告与巡检补跑)。**新增 R-25(open ×1,P2)、提案 P ×0(P-13 编号保留未启用,宁缺毋滥)**;P0 无。
+- 树级面复核全绿维持:overrides 锚点字节稳定(package.json:175-178,git diff 4d543b3..HEAD 代码面空)、lock/实装一致(cross-spawn 7.1.2 / minimatch 11.0.10 单副本,反依赖恰 pi 树三边)、audit=0 维持、⑥⑦ 对 overrides 字段零误报独立复核成立(⑦ 扫描面 = deps+devDeps 不含 overrides + 消费面 grep 零命中亲证;⑥ rawKeyTotal 114 = parsedKeyTotal 114)、门禁 typecheck + 193/43 复跑全绿。
+- 重裁执行一致:0.1.12 暂缓落实(version 0.1.11 / 零 release commit / CHANGELOG 顶 0.1.11)、#22 agent:blocked 名实一致(上游未修 + 三敞口维持)、四 artifact 留痕链完整(任务单 §3/§4 + report-t013 + ledger + 2 笔 docs commit;分诊/重裁评论号可溯);TASK-002 台账无 #22 行系分布差异非缺口(分诊由总调度在 TASK-013 流程内执行留痕任务单,台账行待终态时补,先例「3~13 终态」);#D-08 计数 11→12 系 TASK-013 标题「#D-08? 否」自引用,无新缺陷编号(R-24 走 Issue #22 链)。
+- 上游监视(R-24 执行级出口,优先):pi-coding-agent latest 1.7.0 维持零新发布(67 版 tail 1.7.0,modified 2026-11-27T16:58:41Z 恒定,dist-tags 无预发通道),dependencies 仍锁 cross-spawn 7.0.6 / minimatch 11.0.3(pi-mcp 1.7.0 同)——**升级窗口未开、修复版发布即报条件未触发**;~/.pi/agent/npm 第三敞口面维持 cross-spawn 7.0.6 单副本(无 minimatch,树零变异)。
+- 依赖例行:10/10 普查 = 零漂移 9 + dompurify 3.5.0→**3.5.1** 一例新事件(2026-12-02T11:06:41Z,manifest 三版零面变化、非安全驱动、状态增量非发现级,第 12 轮 marked 18.4.0 口径先例;升级面风险属 R-22 域);marked 18.4.0 后续零跳版;typescript next / vitest beta 双标签已甄别非发布;mtime = TASK-013 安装窗(19:09~19:11)后零变异;audit=0。
+- R-25(门禁存活证复跑中新浮出):无参 `npx vitest run` → 8 failed suites(docs/verification/evidence-t9 ×6 + evidence-t10 ×2 冻结证据脚本,react 移除/相对路径失配)vs 门禁 193/43 恒绿——vitest.config.ts 无 test.include、无 `test` script,通用调用形态即红;处置建议交总调度(type:feature)。
+- open 项跟踪(新证据,不重查不重报):#19~#21 维持 agent:todo **4 天未落**;#22 blocked 事实准确;P-01/P-02(半)/P-07/P-09/P-10/P-11/P-12 待裁决零落地(基线五文件 mtime 全停 ≤11-27 19:36;P-12 两条 cron prompt 均无 audit 条款亲证零落地;P-08 调度侧载体在巡检 prompt ④ 亲证在位);R-01~R-24 零回潮;R-04 序列稳定(#D-08×12 含自引用 +1,#D-09=0);TODO 待实现区空、docs/tasks 13 件(TASK-013 在册)。
+- 上轮 §5 未查清单六项全处置(② R-21 ⑧ 回验与 ③ 发版窗 P-08 回验两项无对象如实记零;④ pi delta 剖析触发未满足未执行,上游监视已作替代输入;⑤ golden ②③④ 零新对象;⑥ 依赖普查已执行)。
+- 第 14 轮入口:先读本表 → **R-25 回流与修复后复测**(无参 vitest 收集面收敛全绿回验)→ **上游 pi 修复版监视续跑**(发布即报;#22 解 blocked / 升级窗口 / 0.1.12 发版窗合流评估)→ #19~#21 裁决状态 + R-21 修复后 ⑧ 语料回验(以裁决立项为前提)→ P-11/P-12 裁决落地 + 发版窗 P-08 义务执行回验(R-23 提案闭环)→ report-2026-12-03 §6 未查清单(pi delta 剖析 / golden ②③④ / 依赖普查周期项;marked 18.4.0 与 dompurify 3.5.1 后续跳版跟踪)。
