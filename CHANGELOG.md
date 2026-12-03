@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.12 — 供应链安全修复:内嵌 pi 运行时升级 1.5.2→1.8.0(R-24 执行级闭环)
+
+- 升级内嵌 pi 运行时 @earendil-works/pi-coding-agent 1.5.2→1.8.0:上游已将随扩展装运的自包含运行时 bundle 内的 cross-spawn(7.0.6→7.1.2)与 minimatch(11.0.3→11.0.9)切至修复版,消除 GHSA-ghv9(critical,CWE-78)等 4 条 advisory 在**执行面**的暴露(#22/R-24)
+- 协议兼容性经全量实证:事件协议契约 1.5.2→1.8.0 跨 3 个 minor 零漂移(golden/integration 全绿、真实 RPC 握手冒烟通过);依赖树 audit 维持 0(新增 standardwebhooks 1.3.0 精确 pin 阻断传递性 GHSA-x3ff,当前无修复版的唯一可行缓解)
+- 追溯:任务单 docs/tasks/TASK-014-pi18-upgrade-r24.md;核验 docs/verification/report-t014.md(PASS:bundle 修复版指纹实证+装运面复核+窄例外合规);发现链 R-24(螺旋循环第 12 轮)→ 上游监视(第 15 轮"发布即报")→ 升级闭环
+
+
+## 0.1.12 — pi 运行时升级 1.5.2→1.8.0:供应链 advisory 执行级闭环(#D-24/R-24)
+
+- 内置 pi 运行时(@earendil-works/pi-coding-agent)1.5.2 → 1.8.0:上游原生携带 cross-spawn 7.1.2 / minimatch 11.0.9 修复版,树级 npm overrides 死重清除,供应链卫生闭环(GHSA 传递面 audit = 0;Issue #22/R-24)
+- 协议零漂移:1.5.2↔1.8.0 RPC 协议文档逐字节一致(33 命令枚举零增减),桥侧 24 事件分支全兼容;真实 1.8.0 RPC 握手冒烟通过(836ms)
+- 装运面实证:91 个运行时 bundle 全装运、指纹双侧对照命中(1.5.2 负对照零命中)
+- 追溯:任务单 docs/tasks/TASK-014-pi18-upgrade-r24.md(两项总调度裁决留痕);核验 docs/verification/report-t014.md(PASS,含 P-08 四版 release notes 核对)
+
 ## 0.1.11 — 质量门禁与测试资产强化(TASK-012,无功能变化)
 
 - 安全断言复活:聊天内容消毒路径(NFR-03,marked→DOMPurify)恢复自动化 DOM 断言——XSS 探针剧本接入经典面板回放通道,断言渲染 DOM 零新增 script 元素且正文逐字保真(#14/R-16)
