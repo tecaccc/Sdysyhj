@@ -66,3 +66,4 @@
 - 2026-12-04 01:1x 研发交付(24898126):全绿(193/43/audit 0/净化冒烟 1.8.0 真跑/协议零漂移);两项总调度裁决(overrides 选项 B + 门禁窄例外)留痕 §3
 - 01:5x 独立核验 PASS(report-t014:bundle 指纹 6/6+5/5 修复版实证、@stablelib/ed25519 零存在、窄例外逐行合规、净化冒烟独立复现);**双会话事件 #2**:并行会话于 02:01:13 消费本会话工作区遗留(版本号/CHANGELOG/核验报告)完成发版 commit ac27dfe+tag+推送(内容逐项核对正确,竞速无冲突零损伤)
 - 02:0x **v0.1.12 双通道确认**(Release run 47169028956 + GitHub Release v0.1.12 附 vsix);**#22 关闭 completed+agent:done(issuecomment-7387638084);R-24 全链闭环;TASK-014 闭环**
+- 2026-12-04 02:2x 发版双通道确认 + **TASK-014 闭环**:Release workflow(v0.1.12 tag)success + GitHub Release v0.1.12 附 vsix;Issue #22 关闭 completed+agent:done(终态评论带双通道链接);#21(R-23)留评:执行面已随本发版窗闭环(P-08 留痕 report-t014 §5),结构性落点待裁决维持 open
