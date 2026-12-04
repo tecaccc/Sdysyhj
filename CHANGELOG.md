@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.13 — 供应链安全修复:DOMPurify 3.5.1(#24/R-26)
+
+- 升级 DOMPurify 3.4.18→3.5.1:清除 HIGH advisory GHSA-hrxw-jjj6-2g2j(SAFE_FOR_TEMPLATES bypass;advisory 发布于 v0.1.12 发版后约 5.9 小时,非带病发版)——消毒链运行时依赖,随扩展装运(#24/R-26)
+- 兼容性实证:消毒行为对照零差异(默认与本仓配置模式逐字节一致;advisory 三前提在本仓均不成立:SAFE_FOR_TEMPLATES 未启用、form 在禁除清单、无模板引擎);XSS 探针用例全绿;协议契约零影响
+- 勘误说明(v0.1.12):上版 CHANGELOG 因双调度会话竞速产生重复的 0.1.12 条目与一处悬空编号引用(#D-24,应为 R-24/Issue #22),处置经 #25/#26 裁决中,正式勘误见后续版本
+- 追溯:任务单 docs/tasks/TASK-015-dompurify351.md;核验 docs/verification/report-t015.md(PASS:bundle 指纹/逐字节 tarball 互证/消毒对照/窄例外合规);发现链 R-26(螺旋第 16 轮,v0.1.12 后库侧新事件)
+
+
 ## 0.1.12 — 供应链安全修复:内嵌 pi 运行时升级 1.5.2→1.8.0(R-24 执行级闭环)
 
 - 升级内嵌 pi 运行时 @earendil-works/pi-coding-agent 1.5.2→1.8.0:上游已将随扩展装运的自包含运行时 bundle 内的 cross-spawn(7.0.6→7.1.2)与 minimatch(11.0.3→11.0.9)切至修复版,消除 GHSA-ghv9(critical,CWE-78)等 4 条 advisory 在**执行面**的暴露(#22/R-24)
