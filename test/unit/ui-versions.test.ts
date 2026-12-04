@@ -33,7 +33,7 @@ const pkgWhole: unknown = JSON.parse(read("package.json"));
 /** 还原后运行时依赖精确锁定清单（= v0.1.6 时代经典实现依赖集）。 */
 const PINNED_DEPENDENCIES: Record<string, string> = {
   "@earendil-works/pi-coding-agent": "1.8.0",
-  dompurify: "3.4.18",
+  dompurify: "3.5.1",
   "highlight.js": "11.12.0",
   marked: "18.2.1",
 };
@@ -338,7 +338,7 @@ describe("依赖精确版本锁定（零 ^ / ~ / >= 前缀）", () => {
 
   it("③ 经典实现依赖冻结（还原不得误删：marked/highlight.js/dompurify/pi 运行时不变）", () => {
     expect(pkg.dependencies["@earendil-works/pi-coding-agent"]).toBe("1.8.0");
-    expect(pkg.dependencies.dompurify).toBe("3.4.18");
+    expect(pkg.dependencies.dompurify).toBe("3.5.1");
     expect(pkg.dependencies["highlight.js"]).toBe("11.12.0");
     expect(pkg.dependencies.marked).toBe("18.2.1");
   });
