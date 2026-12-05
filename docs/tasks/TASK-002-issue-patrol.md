@@ -63,3 +63,4 @@
 | 23 | feature | 2026-12-03 02:0x | 第 13 轮回流 R-25(vitest include 限定);分诊:agent:todo 挂起+评论留档 | open（agent:todo） |
 | 24~29 | bug×1 / feature×5 | 2026-12-04 14:0x | 第 16 轮圈间审计回流(R-26~R-31,双会话竞速轮产物;R-26=dompurify HIGH advisory);14:00 轮分诊:#24 in-progress(TASK-015 dompurify 3.5.1 升级在途,并行会话流水线),#25~#29 agent:todo 挂起+评论留档 | open(#24 流水线中;todo×5) |
 | 24~29 | bug×1 + feature×5 | 2026-12-04 14:0x | 第 16 轮回流(R-26~R-31);#24(R-26 type:bug P1)已进 TASK-015 修复流水线(v0.1.13 发版中,14:13 回查关闭);#25~#29(R-27~R-31)分诊:agent:todo 挂起+评论留档,待人类裁决 | #24 流水线中；#25~#29 open（agent:todo ×5） |
+| 30 | feature | 2026-12-05 13:0x | 第 18 轮回流(R-32 minimatch GHSA-3924 low,audit 0→2);13:00 轮分诊:agent:todo 挂起+评论留档,A(override)/B(挂账)两策待裁决 | open(agent:todo) |
