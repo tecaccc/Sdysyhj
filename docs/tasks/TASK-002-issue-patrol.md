@@ -66,3 +66,4 @@
 | 30 | feature | 2026-12-05 13:0x | 第 18 轮回流(R-32 minimatch GHSA-3924 low,audit 0→2);13:00 轮分诊:agent:todo 挂起+评论留档,A(override)/B(挂账)两策待裁决 | open(agent:todo) |
 | 19~30 终态裁决 | — | 2026-12-06 13:5x | **人类全量裁决**:"同意解决所有问题";10 张 open Issue 全部转 in-progress(v1.2 改标=批准信号);执行方移交并行会话(pid 726905);P-01~P-15 一并授权 | in-progress ×10(移交) |
 | 31/32 | feature×2 | 2026-12-07 02:0x | 第 21 轮回流(R-33 ledger 回填缺位/R-34 :369 陈旧锚点);02:00 轮分诊 todo 挂起;并行会话同发现 #33/#34 已作为重复正确关闭(指向本对为权威,P-11 第六例) | open(agent:todo ×2) |
+| 31~32 | feature×2 | 2026-12-07 02:0x | 第 21 轮回流(R-33 ledger 回填缺位/R-34 锚点残留);分诊:agent:todo 挂起+评论留档(竞速重复项 #33/#34 已关 not_planned) | open（agent:todo ×2） |
