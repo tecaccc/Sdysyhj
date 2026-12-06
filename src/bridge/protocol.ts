@@ -1,5 +1,5 @@
 // RPC 记录/事件的 TS 类型与判别（依据 pi RPC JSONL 协议；类型与 @earendil-works/pi-coding-agent 线格式对齐）。
-// 说明：官方 npm 包（1.5.2）exports 未导出 RpcClient/协议类型子路径，按任务约定在此自实现等价类型层。
+// 说明：官方 npm 包（1.8.0）exports 未导出 RpcClient/协议类型子路径，按任务约定在此自实现等价类型层。
 
 // ---------- 通用 ----------
 

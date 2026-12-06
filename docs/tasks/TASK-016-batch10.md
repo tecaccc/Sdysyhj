@@ -27,4 +27,12 @@
 
 ## 3. 进度日志
 
-- 2026-12-06 17:0x 总调度:检测十张 in-progress 改标 → 立项;研发组1 派发;
+- 2026-12-06 17:0x 总调度：检测十张 in-progress 改标 → 立项；研发组1 派发；
+- 2026-12-06 17:23 研发组1（七项代码/配置全落地；未 commit，待总调度验收；触碰面 = 授权八文件：CHANGELOG.md / docs/technical-design.md / package.json / package-lock.json / src/bridge/protocol.ts / test/integration/pi-real-smoke.test.ts / test/unit/ui-versions.test.ts / vitest.config.ts）：
+  1. **R-21/#19**：ui-versions.test.ts stripComments 补 `}` 递减分支（插值花括号栈完整化：嵌套闭括号回减栈顶，栈底闭括号 pop 回模板态）+ ⑧ 语料补跨行模板插值样本（golden-driver.ts:197 同构形态，双向锁定：注释态 import 零消费 / 真实 import 仍消费）。/tmp 探针复测（实现原文抽取+esbuild 转译，用后已清理）：58 文件全量 diff（真实实现 vs 补递减参照）**零差异**；判别力自证（模拟修复前 vs 参照 = golden-driver.ts 1 文件差异）；跨行插值注释态 consumed=**false**（修复前模拟=true）；golden-driver.ts 泄漏区四注释（:247/:253/:255/:265）全部剥除。
+  2. **R-25/#23**：vitest.config.ts 增 `test.include = ["test/**/*.{test,spec}.?(c|m)[jt]s?(x)"]`（默认发现模式前置 test/ 限定，语义不变）；裸 `npx vitest run` 收敛 **34→26 文件**（18 unit+8 integration）全绿 236 用例，不再扫 docs/verification 冻结证据脚本。
+  3. **R-27+R-28/#25#26**：CHANGELOG 0.1.12 双条目去重合并为单条（两段独有信息全保留：条目一 standardwebhooks pin/发现链 + 条目二 33 命令枚举/24 事件分支/836ms 冒烟/91 bundle 装运面；#D-24 引用修正为 Issue #22/R-24——合并条目零 #D-24；0.1.13 勘误说明保留）；`grep -c "^## 0.1.12" CHANGELOG.md` = **1**。
+  4. **R-29/#27**：pi-real-smoke.test.ts 代码级净化——两处 spawn（版本探测/RPC）env 剥离 PI_PACKAGE_DIR（SMOKE_ENV 常量；探测在模块顶层先于 beforeAll，故净化落点 = spawn env，与「beforeAll 显式 delete」语义等价且零进程级 process.env 变更）+ 套件标题/头注释版本勘误（:6 @1.8.0、:14 实测注记补 2026-12-06 复测 1.8.0 同（get_state 仍不携带版本字段，本轮净化会话亲复证）、:139 锁定依赖 1.8.0、:160 标题）。宿主劫持会话（PI_PACKAGE_DIR 继承态、未 env -u）实跑：报 **1.8.0** + 实路径 = repo 1.8.0 bundle，1/1 绿（840ms）——env 劫持免疫成立。
+  5. **R-30/#28**：src/bridge/protocol.ts:2 与 docs/technical-design.md:50/:366 锚点 1.5.2→1.8.0（只改版本字面；golden 录制源历史记载与 §11 契约清单快照锚点不动——滞留问题归 R-31 域）。
+  6. **R-32/#30（选项 A）**：package.json 重引入 overrides `{"minimatch": "11.0.10"}`（精确版，TASK-013 先例同版位）+ npm install（lock 最小 diff：仅 minimatch 版本/resolved/integrity 3 行，包集合零增减）；`npm audit --package-lock-only` = **found 0**（exit 0）；`npm ls minimatch` = 11.0.10 overridden。**退休条件留痕（与 standardwebhooks pin 先例同构）：上游 pi（@earendil-works/pi-coding-agent）发布锁 minimatch ≥11.0.10 的版本时即撤销本 override（「升级即修复」出口；当前上游 1.8.0 仍锁 11.0.9，出口未开）；注：override 作用于树级解析面，pi 预构建 bundle（dist/bundle）内联的 11.0.9 不受影响，装运面回验归后续发版窗 P-08 义务。**
+  7. **门禁全绿**：typecheck ✅ / build ✅（esbuild 47ms）/ verify:unit 18 文件 193 用例 ✅ / verify:integration 8 文件 43 用例 ✅（含净化冒烟真跑 1.8.0）/ 裸 npx vitest run 26 文件 236 用例 ✅ / audit=0 ✅；断点：无（预算内完成，实际用量约 25 分钟）。

@@ -47,7 +47,7 @@
 | 实现成本 | 中（需协议层，但官方 `RpcClient` 已封装） | 低 |
 | 交互丰富度 | RPC 命令全集可用（prompt/steer/abort/set_model…） | 直接 API |
 
-RPC 协议要点（依据官方 `rpc.md` / `rpc-commands.md` / `json.md`，版本锚定 **pi 1.5.2**；逐条锚点见 §11 外部契约依赖清单）：
+RPC 协议要点（依据官方 `rpc.md` / `rpc-commands.md` / `json.md`，版本锚定 **pi 1.8.0**；逐条锚点见 §11 外部契约依赖清单）：
 
 - 严格 JSONL 帧：每行一个 JSON 对象，**只能按 LF 切分**（禁用 Node `readline`，其会把 `U+2028/U+2029` 当行界）
 - stdin 写命令（可带 `id` 关联），stdout 收 `response` + 会话事件流
@@ -363,7 +363,7 @@ provider / model / api-key / MCP / skills 一律走 pi 自身配置（`~/.pi/age
 
 ### 10.6 设计偏差与实现说明
 
-1. **协议层自实现 RpcClient（等价封装）**。官方 npm 包 `@earendil-works/pi-coding-agent`（1.5.2）的 `exports` 未导出 `RpcClient` 子路径（deep import 触发 `ERR_PACKAGE_PATH_NOT_EXPORTED`），故按任务约定以 §1 的 JSONL 约定自实现：`src/bridge/jsonl.ts`（严格 LF 切分、`StringDecoder`、禁用 readline）、`src/bridge/rpcClient.ts`（请求/响应 id 关联、超时、事件分发、stdin 关闭有序退出）。集成测试以 mock 子进程（`test/helpers/fake-pi-cli.js`）全链路验证帧解析与命令语义。该包仍作为 dependency 提供内置运行时（`dist/bundle/cli.js`）。
+1. **协议层自实现 RpcClient（等价封装）**。官方 npm 包 `@earendil-works/pi-coding-agent`（1.8.0）的 `exports` 未导出 `RpcClient` 子路径（deep import 触发 `ERR_PACKAGE_PATH_NOT_EXPORTED`），故按任务约定以 §1 的 JSONL 约定自实现：`src/bridge/jsonl.ts`（严格 LF 切分、`StringDecoder`、禁用 readline）、`src/bridge/rpcClient.ts`（请求/响应 id 关联、超时、事件分发、stdin 关闭有序退出）。集成测试以 mock 子进程（`test/helpers/fake-pi-cli.js`）全链路验证帧解析与命令语义。该包仍作为 dependency 提供内置运行时（`dist/bundle/cli.js`）。
 2. **宿主↔webview 消息协议补充**。在 3.4 节示意判别联合基础上补充实现所需消息：`config`/`ready`（就绪回放）、`toolcall_status`（工具执行状态/输出增量，FR-CHAT-04 必需）、`session_name`、`toast`、`external_change`、`file_ref`、`input_prefill`（FR-FILE-02/03）。语义与渲染策略（delta 追加、`message_final` 权威覆盖、DOM 尾部截断 + 宿主缓存复制全部）与 3.4 节一致。v0.4（TASK-006）追加：`request_commands`/`commands`（FR-CMD-03 命令全集拉取）、`request_models`/`models_list`/`set_model`（FR-MOD-01③ 底部内联选择器，与既有入口同源）、`usage_info`（FR-MOD-04 用量透出，桥侧变化即发 + ready 重放快照）。
 3. **启动自动续接最近会话**。为满足 FR-MOD-03“重启插件后反映在状态栏”，扩展启动时以 `--session` 续接当前工作区最近会话（等价 `pi -c`）；与 FR-SESS-01/03 行为兼容。
 4. **依赖未降级**。`marked` + `dompurify` + `highlight.js` 均经 npm 安装成功（pinned：marked 18.2.1 / dompurify 3.4.18 / highlight.js 11.12.0），未启用轻量自实现替代。

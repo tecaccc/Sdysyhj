@@ -3,15 +3,18 @@
 // raw spawn 本机 PATH 的真实 pi 二进制。
 // R-20 注记（TASK-012 批次 E / Issue #18）：npm 脚本语境（npm run verify:integration → vitest）下
 //   PATH 前置 node_modules/.bin——spawn("pi") 与 `pi --version` 探测的实测对象为锁定依赖 bin
-//   （@earendil-works/pi-coding-agent@1.5.2 的 bin symlink；which/实路径控制台留痕）；PATH 侧对端
+//   （@earendil-works/pi-coding-agent@1.8.0 的 bin symlink；which/实路径控制台留痕）；PATH 侧对端
 //   （本机真实安装 pi，如全局 1.7.0）的漂移不由本冒烟暴露——该面由螺旋周期轮 npm view 监视承担。
+// R-29 净化（TASK-016 / Issue #27）：版本探测与 RPC 两处 spawn 的 env 剥离 PI_PACKAGE_DIR——该
+//   env 使 pi 将 `--version` 输出指向 env 所指外部副本（宿主会话活复现：报 1.5.2 而 which 实路径
+//   仍为 repo 1.8.0 bundle），版本证据行可被环境无声劫持且门禁恒绿；净化后无须 env -u 即报 1.8.0。
 // 通道（grep src/bridge/piBridge.ts buildArgs 实证）：生产 spawn = `<pi> --mode rpc [--session <path>]`；
 //   本冒烟采 rpc.md「Start RPC Mode」文档范式 `pi --mode rpc --no-session`（文档范式的最小通道；
 //   --no-session 免向本机真实会话目录写入）+ 临时 cwd 隔离。
-// 版本字段实测注记（2026-11-27，本机 pi 1.5.2）：RPC 响应（rpc-commands.md get_state）不携带 pi 版本
-//   字段——版本断言落在 `pi --version` 探测输出（该输出即携带版本号），并按生产「可用 pi」判据
-//   （rpcTransport defaultProbe：版本 ≥ MIN_SUPPORTED_PI_VERSION）断言；协议握手 = get_state 的
-//   response.success + id 关联回显 + data 契约字段（sessionId/model）。
+// 版本字段实测注记（2026-11-27 实测 pi 1.5.2；2026-12-06 复测锁定 1.8.0 同）：RPC 响应（rpc-commands.md
+//   get_state）不携带 pi 版本字段——版本断言落在 `pi --version` 探测输出（该输出即携带版本号），并按
+//   生产「可用 pi」判据（rpcTransport defaultProbe：版本 ≥ MIN_SUPPORTED_PI_VERSION）断言；协议握手 =
+//   get_state 的 response.success + id 关联回显 + data 契约字段（sessionId/model）。
 // 帧规则（rpc.md「Framing」）：严格 JSONL，仅按 LF 切分、剥前置 CR（不用 readline——U+2028/U+2029
 //   在 JSON 字符串内合法，readline 会误切）。
 // 探测拿不到 PATH pi → describe.skip + console.warn 留痕（不红）；冒烟超时 30s；不发送 prompt
@@ -27,6 +30,16 @@ import { MIN_SUPPORTED_PI_VERSION, isVersionAtLeast } from "../../src/bridge/rpc
 const PROBE_TIMEOUT_MS = 10_000;
 const RPC_TIMEOUT_MS = 30_000;
 
+// R-29 净化（TASK-016 / Issue #27）：两处 spawn（版本探测/RPC）的 env 均剥离 PI_PACKAGE_DIR。探测在
+// 模块顶层先于 describe/beforeAll 执行，故净化落点 = spawn env（与「beforeAll 显式 delete
+// process.env.PI_PACKAGE_DIR」语义等价且更窄：零进程级 process.env 变更，不外溢同 worker 其他套件）。
+// 净化前实测：劫持态报 1.5.2（PI_PACKAGE_DIR 指向的外部副本）而执行面恒为 repo 1.8.0 bundle。
+const SMOKE_ENV: NodeJS.ProcessEnv = (() => {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  delete env.PI_PACKAGE_DIR;
+  return env;
+})();
+
 interface VersionProbe {
   ok: boolean;
   version?: string;
@@ -39,7 +52,7 @@ function probePathPiVersion(): Promise<VersionProbe> {
     // cwd 隔离：真实 pi 启动会加载本机扩展（如 pi-loop 会向 cwd 写 .pi-loop.json 机器状态）——
     // 探测不得把机器状态写进仓库根（首次实测即发现该副作用；RPC 冒烟同用临时 cwd）。
     const probeDir = fs.mkdtempSync(path.join(os.tmpdir(), "sdysyhj-pi-probe-"));
-    const child = spawn("pi", ["--version"], { cwd: probeDir, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn("pi", ["--version"], { cwd: probeDir, env: SMOKE_ENV, stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
     let errOut = "";
     let settled = false;
@@ -123,7 +136,7 @@ const probe = await probePathPiVersion();
 /**
  * R-20 解析路径留痕（TASK-012 批次 E）：`which pi` 输出与 bin symlink 实路径——npm 脚本语境下
  * 实路径落入 node_modules/@earendil-works/pi-coding-agent（锁定依赖 bin）即为「实测对象 = 锁定
- * 依赖 1.5.2」的直接证据。best-effort（which 非POSIX不可用/realpath 失败均降级留痕），零行为变化。
+ * 依赖 1.8.0」的直接证据。best-effort（which 非POSIX不可用/realpath 失败均降级留痕），零行为变化。
  */
 function resolvePathPiTrace(): { which?: string; real?: string; note?: string } {
   try {
@@ -144,7 +157,7 @@ if (!probe.ok) {
   console.warn(`[pi-real-smoke] 跳过：本机 PATH 无可用 pi（${probe.error ?? "未知原因"}）——Issue #13 真实 pi 冒烟未执行，留痕不红`);
 }
 
-suite("真实 pi 冒烟（npm 脚本语境实测对象 = 锁定依赖 bin 1.5.2，PATH 侧对端漂移由螺旋周期轮 npm view 承担；禁 mock/fake 基建；TASK-011 H / Issue #13 R-15 / P-08、TASK-012 E / Issue #18 R-20）", () => {
+suite("真实 pi 冒烟（npm 脚本语境实测对象 = 锁定依赖 bin 1.8.0，PATH 侧对端漂移由螺旋周期轮 npm view 承担；禁 mock/fake 基建；TASK-011 H / Issue #13 R-15 / P-08、TASK-012 E / Issue #18 R-20；TASK-016 R-29 env 净化/Issue #27）", () => {
   it(
     "pi --version 版本字段 + pi --mode rpc get_state 协议握手（30s 超时）",
     async () => {
@@ -163,6 +176,7 @@ suite("真实 pi 冒烟（npm 脚本语境实测对象 = 锁定依赖 bin 1.5.2�
       const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "sdysyhj-pi-smoke-"));
       const child = spawn("pi", ["--mode", "rpc", "--no-session"], {
         cwd: workDir,
+        env: SMOKE_ENV,
         stdio: ["pipe", "pipe", "pipe"],
       }) as ChildProcessWithoutNullStreams;
       try {

@@ -16,7 +16,8 @@
 //    UNUSED_DEP_EXEMPTIONS））。TASK-012 批次 D 项（Issue #17/R-19，P-03+P-10）修复：①~④ 的
 //    匹配面先经 stripComments 剥离 // 行注释与 /* */ 块注释段再匹配（修复前注释态 import 即
 //    满足门禁——死依赖恒绿滞留）；⑤ 注解指令为注释形态的编译器指令，匹配面保留原文；
-// ⑧ R-19 反证探针（P-10 自查：注释态零消费/真实语句消费/剥离边界不误伤/⑤ 例外——锁进套件防回退）。
+// ⑧ R-19/R-21 反证探针（P-10 自查：注释态零消费/真实语句消费/剥离边界不误伤/⑤ 例外/模板插值
+//    嵌套花括号窗口——锁进套件防回退）。
 
 import * as fs from "fs";
 import * as path from "path";
@@ -172,6 +173,10 @@ function regexLiteralAllowed(text: string, at: number): boolean {
  * 防误剥（假阴性方向）：字符串/模板/正则内的 `//` 与 `/*` 不视为注释（⑧ 反证探针锁定：
  * `/^file:\/\//`、`"https://…"`、模板内 `//` 其后的真实 import 不丢）；模板 `${…}` 插值段按
  * 代码态扫描（花括号平衡栈回填，嵌套模板不发散）；正则字面量按 regexLiteralAllowed 启发式判定。
+ * R-21 修复（Issue #19）：插值花括号平衡栈补 `}` 递减分支——嵌套对象/块体的闭 `}` 先回减栈顶，
+ * 栈底 0 处的闭 `}` 才 pop 并回模板态（修复前 `${ {a:1} }` / 跨行 `${JSON.stringify({…})}` 的
+ * 插值闭 `}` 永不 pop、状态滞留 code，模板闭反引号被误读为新模板开始，其后注释不剥——⑧ 反证
+ * 探针双向锁定，含 golden-driver.ts 跨行插值同构形态）。
  */
 function stripComments(text: string): string {
   const out: string[] = [];
@@ -274,6 +279,12 @@ function stripComments(text: string): string {
           i += 1;
         } else if (c === "{" && tplBraceDepth.length > 0) {
           tplBraceDepth[tplBraceDepth.length - 1] += 1;
+          out.push(c);
+          i += 1;
+        } else if (c === "}" && tplBraceDepth.length > 0 && tplBraceDepth[tplBraceDepth.length - 1] > 0) {
+          // R-21（Issue #19）：嵌套花括号闭括号回减栈顶——补此分支前插值闭 `}` 永不 pop（状态滞留
+          // code，模板闭反引号被误读为新模板开始，其后注释不剥 → 注释态 import 穿透 ⑦ 门禁）。
+          tplBraceDepth[tplBraceDepth.length - 1] -= 1;
           out.push(c);
           i += 1;
         } else if (c === "}" && tplBraceDepth.length > 0 && tplBraceDepth[tplBraceDepth.length - 1] === 0) {
@@ -405,7 +416,7 @@ describe("依赖精确版本锁定（零 ^ / ~ / >= 前缀）", () => {
   // R-19 反证探针（P-10 语义：门禁类断言附可绕过性自查——假阳性/假阴性双方向各 ≥1 实测锁进套件）。
   // 样本名 left-pad 非真实依赖（同源纪律：杜绝扫描类断言自命中）；⑤ 探针经 VITEST_ENV_DIRECTIVE
   // 拼接构造，本文件不携带连续注解标记原文。
-  it("⑧ R-19 反证探针（P-10 自查）：注释态 import/require 零消费、真实语句消费、字符串/正则/模板内 // 不误剥、⑤ 注解指令仍计消费", () => {
+  it("⑧ R-19/R-21 反证探针（P-10 自查）：注释态 import/require 零消费、真实语句消费、字符串/正则/模板内 // 不误剥、⑤ 注解指令仍计消费、模板插值嵌套花括号窗口（跨行形态）", () => {
     const probe = (text: string): { file: string; text: string }[] => [{ file: "<probe>.ts", text }];
     // 假阳性反证（修复豁口——修复前注释态即满足门禁，consumed=true）
     expect(consumptionFiles("left-pad", probe('// import x from "left-pad";\n'))).toEqual([]);
@@ -422,5 +433,34 @@ describe("依赖精确版本锁定（零 ^ / ~ / >= 前缀）", () => {
     expect(consumptionFiles("left-pad", probe('const t = `http://a // b`; import x from "left-pad";\n'))).toEqual(["<probe>.ts"]);
     // ⑤ 例外反证：注释形态的环境注解指令仍计消费（jsdom 的合法消费形态）
     expect(consumptionFiles("jsdom", probe(`// ${VITEST_ENV_DIRECTIVE} jsdom\n`))).toEqual(["<probe>.ts"]);
+    // R-21 反证探针（Issue #19，双向锁定）：模板插值嵌套花括号窗口——补 `}` 递减分支前，插值闭 `}`
+    // 不 pop、状态滞留 code，模板闭反引号被误读为新模板开始，其后注释态 import 不被剥除（⑦ 误报
+    // consumed，死依赖恒绿穿透）。形态 = golden-driver.ts:197 同构（跨行 `${JSON.stringify(…)} 插值、
+    // 内含多行对象字面量与二级嵌套模板插值）。
+    // 假阳性反证（修复豁口——修复前泄漏形态后的注释态 import 判 consumed）
+    expect(consumptionFiles("left-pad", probe('const t = `${ {a:1} }`; // import x from "left-pad";\n'))).toEqual([]);
+    expect(
+      consumptionFiles(
+        "left-pad",
+        probe(
+          'const s = `${JSON.stringify(\n  { a: `http://127.0.0.1:${port}/v1` },\n  null,\n  2\n)}\\n`;\n// import x from "left-pad";\n'
+        )
+      )
+    ).toEqual([]);
+    // 假阴性反证（真实消费语句在泄漏形态之后的剥离后仍命中）
+    expect(
+      consumptionFiles(
+        "left-pad",
+        probe('const t = `${fn({a:1})}`; import x from "left-pad";\n')
+      )
+    ).toEqual(["<probe>.ts"]);
+    expect(
+      consumptionFiles(
+        "left-pad",
+        probe(
+          'const s = `${JSON.stringify(\n  { a: 1 },\n  null,\n  2\n)}\\n`;\nimport x from "left-pad";\n'
+        )
+      )
+    ).toEqual(["<probe>.ts"]);
   });
 });
