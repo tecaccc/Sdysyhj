@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.14 — 工程治理批次:测试门禁十项强化(TASK-016,Issue #19~#21/#23/#25~#30)
+
+- **验证栈补强**:无用依赖门禁修复跨行模板插值注释泄漏(R-21/#19:stripComments 花括号栈递减分支,58 文件全量 diff 零差异);vitest 收敛限定 test/ 目录(R-25/#23:裸跑不再误扫冻结证据脚本);UI-XSS 消毒断言扩展至 14 向量族并带阳性对照自证(R-22/#20:script/事件属性/javascript:/data:/svg/iframe srcdoc/form/meta refresh/base href/style 等,删除消毒步骤则断言必红)
+- **供应链**:minimatch 树级 override 升至 11.0.10 清除 GHSA-3924(2 low)(R-32/#30,选项 A;上游 pi 切锁 ≥11.0.10 后即退休;bundle 内联面维持 11.0.9,已知留痕);audit 恢复 0
+- **可靠性**:pi-real-smoke 代码级环境净化——PI_PACKAGE_DIR 劫持态下版本证据行不可再被无声改写(R-29/#27);版本锚点漂移修正(R-30/#28)
+- **文档与制度**:v0.1.12 CHANGELOG 双条目去重合并+悬空引用修正(R-27/R-28/#25/#26);1.8.0 事件流增量逐条用例/豁免映射入 golden README(R-31/#29,消费项补断言,未消费项 grep 留痕豁免);发版剧本新增「对端版本域核对」书面步骤(R-23/#21,P-08 制度化,本版首次执行)
+- 追溯:任务单 docs/tasks/TASK-016-batch10.md;核验 docs/verification/report-t016.md(PASS)
+
+
 ## 0.1.13 — 供应链安全修复:DOMPurify 3.5.1(#24/R-26)
 
 - 升级 DOMPurify 3.4.18→3.5.1:清除 HIGH advisory GHSA-hrxw-jjj6-2g2j(SAFE_FOR_TEMPLATES bypass;advisory 发布于 v0.1.12 发版后约 5.9 小时,非带病发版)——消毒链运行时依赖,随扩展装运(#24/R-26)
