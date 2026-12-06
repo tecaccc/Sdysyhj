@@ -36,3 +36,5 @@
   5. **R-30/#28**：src/bridge/protocol.ts:2 与 docs/technical-design.md:50/:366 锚点 1.5.2→1.8.0（只改版本字面；golden 录制源历史记载与 §11 契约清单快照锚点不动——滞留问题归 R-31 域）。
   6. **R-32/#30（选项 A）**：package.json 重引入 overrides `{"minimatch": "11.0.10"}`（精确版，TASK-013 先例同版位）+ npm install（lock 最小 diff：仅 minimatch 版本/resolved/integrity 3 行，包集合零增减）；`npm audit --package-lock-only` = **found 0**（exit 0）；`npm ls minimatch` = 11.0.10 overridden。**退休条件留痕（与 standardwebhooks pin 先例同构）：上游 pi（@earendil-works/pi-coding-agent）发布锁 minimatch ≥11.0.10 的版本时即撤销本 override（「升级即修复」出口；当前上游 1.8.0 仍锁 11.0.9，出口未开）；注：override 作用于树级解析面，pi 预构建 bundle（dist/bundle）内联的 11.0.9 不受影响，装运面回验归后续发版窗 P-08 义务。**
   7. **门禁全绿**：typecheck ✅ / build ✅（esbuild 47ms）/ verify:unit 18 文件 193 用例 ✅ / verify:integration 8 文件 43 用例 ✅（含净化冒烟真跑 1.8.0）/ 裸 npx vitest run 26 文件 236 用例 ✅ / audit=0 ✅；断点：无（预算内完成，实际用量约 25 分钟）。
+- 2026-12-06 17:3x 组1 交付验收 PASS(28fb10f):七项全绿(audit=0/193/43/裸跑 236 收敛/CHANGELOG 单条目/冒烟净化实跑);组2(R-22/R-31)派发(aeeb94fc)
+- 17:4x **R-23/#21 总调度规范项落地**:versioning.md 发版剧本增设步骤 6.5「对端版本域核对」书面落点(P-08 制度化:lock vs registry+release notes 留痕+真实 pi 冒烟净化口径+audit 门禁);规范本地不入库,落地证据=本任务单+0.1.14 发版执行
