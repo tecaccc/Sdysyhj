@@ -42,3 +42,8 @@
   3. **门禁全绿**：typecheck ✅ / verify:unit 18 文件 193 用例 ✅ / verify:integration 8 文件 **46** 用例 ✅（43+3 新增计入）/ 裸 npx vitest run 26 文件 **239** 用例 ✅（R-25 收敛维持）/ audit=0 ✅；断点：无（预算内完成，实际用量约 55 分钟）。
 - 2026-12-06 17:3x 组1 交付验收 PASS(28fb10f):七项全绿(audit=0/193/43/裸跑 236 收敛/CHANGELOG 单条目/冒烟净化实跑);组2(R-22/R-31)派发(aeeb94fc)
 - 17:4x **R-23/#21 总调度规范项落地**:versioning.md 发版剧本增设步骤 6.5「对端版本域核对」书面落点(P-08 制度化:lock vs registry+release notes 留痕+真实 pi 冒烟净化口径+audit 门禁);规范本地不入库,落地证据=本任务单+0.1.14 发版执行
+- 2026-12-06 17:2x 组1(09c5f299)交付:七项全绿(audit 0/193/43/裸跑 236/CHANGELOG 单条目/冒烟净化实跑);28:xx 验收 PASS → commit 28fb10f
+- 17:4x R-23 规范项落地:versioning.md 步骤 6.5(c9cd373)
+- 18:0x 组2(aeeb94fc)交付:R-22 十四向量族+R-31 四节映射;验收 PASS → commit bad6039
+- 18:1x 独立核验 PASS(report-t016:判别力探针 30 处必红/劫持态免疫/映射 grep 复检/对抗零发现);**发版 v0.1.14**(c9e43a4+tag;步骤 6.5 首次执行:pi 零跳变/override 退休条件未触发/audit 0)
+- 18:3x **双通道确认**(Release run 47636711122 + GitHub Release v0.1.14 附 vsix);**十张 Issue 统一关闭 completed+agent:done**(终态评论带实现/核验/发版追溯)。**TASK-016 闭环;R-21~R-32 全部处置完毕**
