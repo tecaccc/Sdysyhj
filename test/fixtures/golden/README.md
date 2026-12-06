@@ -27,6 +27,27 @@
 trace，须在 fixture 头注释标注来源（synthetic 声明 + 事件形状锚点文档行号），与录制健全性门并行不悖；
 期望值仍以事件形状权威文档（json.md / rpc-commands.md）与既有真实录制序列骨架为锚。
 
+## 1.8.0 事件流/字段增量 → 用例/豁免映射（P-15 义务 / R-31 / Issue #29；TASK-016 研发组 2，2026-12-06）
+
+素材源：pi release notes——1.8.0 装运 tarball 内 CHANGELOG（`node_modules/@earendil-works/pi-coding-agent/CHANGELOG.md`）
+1.6.0/1.6.1/1.7.0/1.8.0 四节（= golden 录制源 1.5.2 → 锁定版 1.8.0 升级窗；与 TASK-014 §3.3 P-08
+四版 release notes 摘要同源；registry `npm view @earendil-works/pi-coding-agent@1.8.0` 复核可得）。
+文档化事件类型清单面：1.8.0 `docs/json.md` 事件清单与本仓消费基线一致（协议文档 1.5.2↔1.8.0
+逐字节一致 + 33 命令枚举零增减，TASK-014 独立核验 report-t014 §4）——**事件类型文档面零增量；
+release notes 声明的事件流/字段增量逐条映射如下（三类：已有用例覆盖 / 本仓未消费（豁免） / 需补用例）**：
+
+| # | 增量（声明源：CHANGELOG 版本+条目） | 本仓消费面（grep/亲读证据） | 分类 | 载体 |
+|---|---|---|---|---|
+| ① | **1.6.0 事件流增量**：RPC 客户端新增接收 extension `session_start` 处理器发出的事件（如 `entry_appended`；new_session/switch_session/fork/clone 会话替换边界）[#10470] | **消费**：`piBridge.ts:812` `case "entry_appended"` → `watcher.markSynced()`（#D-01 豁免②的精确信号）；类型 `protocol.ts:152` | run 内 face **已有用例覆盖**；run 外（会话替换边界）face **本批补用例** | run 内 = `golden-timing-interleave.jsonl`（golden-replay I5 + `ui-golden-dom.test.ts` 时序交织 describe）；run 外 = `ui-golden-dom.test.ts` R-31 describe（剧本模拟增量：RpcClient 事件边界注入 idle 期 entry_appended → markSynced 吸收零误报 + 无事件对照误报必现） |
+| ② | **1.6.1 字段增量**：bash 工具结构化输出/details 新增 `full_output_error`/`fullOutputError`（BashResult/BashExecutionMessage） | **未消费**：`grep -rn "fullOutputError\|full_output_error" src/ webview/ test/` = 零命中；`details` 仅类型声明（`protocol.ts:82/:121` `details?: unknown`）零读取（piBridge 工具结果仅 `payloadText(content)` 读文本块） | **豁免**（向后兼容新增字段，本仓不读 bash details/截断错误面） | grep 零命中（左列）；CHANGELOG 1.6.1「Added」原文 |
+| ③ | **1.7.0 行为面**：invalid models.json 改经 diagnostics 报告（RPC 模式写 stderr；`createAgentSessionServices()` 返回 warning） | 间接消费：stderr 整行日志（`rpcClient.ts:153` `onStderr` → piBridge `logger.error`，FR-CMD-02 既有面）；diagnostics 内容零解析（`grep -rn "diagnostic" src/ webview/` 零命中） | **豁免**（非事件流/字段增量；stderr 通道消费语义不变，新增载体不改本仓消费面） | stderr 面既有用例（STDERR 剧本 E2E-STDERR-MARKER：defects-regression / piBridge 单测）；CHANGELOG 1.7.0「Fixed」原文 |
+| ④ | **1.8.0 行为面**：同 tick 双 `prompt()` 至 idle 会话不再报错，按 `streamingBehavior` 排队 [#12186] | 桥接既有同语义面：`sendPrompt` queued 处置分支（「queued（或未知）：留账，等待 queue_update 绑定」）+ steer/followUp 排队通道 | **已有用例覆盖**（桥侧同语义；pi 侧排队化不新增事件/字段） | `golden-steer-followup.jsonl`（queued disposition + queue_update 绑定/乱序投递）+ `pi-bridge.test.ts` 集成（steer queued toast）+ piBridge 单测 U3/U4/U9/U10（队列绑定/重建） |
+
+**结论：本仓消费的事件流增量 = ①一条（entry_appended run 外到达面），已补 1 个断言用例；②③④豁免
+/既有覆盖，grep 证据如表。** 录制源注记：golden fixtures 仍为 1.5.2 录制（下「录制实证」节，2026-11-21）
+——1.8.0 升级（TASK-014）后未重录，重录属待裁决域（P-06 覆盖表类别②③④同域）；1.8.0 增量面验证以
+本映射表（声明面逐条留痕）+ ①的剧本模拟用例代偿，事件形状基线仍锚 1.5.2 录制语料与协议文档。
+
 ## 格式
 
 - 每行一个 JSON：`{"dir":"in","record":{…}}` = 录制时写入 pi stdin 的命令；`{"dir":"out","record":{…}}`
@@ -65,6 +86,10 @@ npm run record:golden -- --scenario=steer-followup
   --no-context-files --no-prompt-templates --no-themes`（隔离机器差异；不影响被测事件契约）。
 
 ## 录制实证（2026-11-21，pi 1.5.2 PATH）
+
+> **注（R-31/#29，TASK-016 研发组 2）**：录制源仍为 1.5.2——仓库运行时已升 1.8.0（TASK-014），
+> fixtures 未重录，重录属待裁决域（P-06 覆盖表类别②③④同域）；1.8.0 声明的事件流/字段增量
+> → 用例/豁免映射见上「1.8.0 事件流/字段增量 → 用例/豁免映射」节。
 
 - RPC 模式确认回发 user 角色 `message_start`/`message_end` 回声（先于该轮助手消息），
   且伴随 system 角色回声（桥侧忽略非 user/assistant 角色）。

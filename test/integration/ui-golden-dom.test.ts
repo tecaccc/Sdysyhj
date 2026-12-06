@@ -15,6 +15,12 @@
 // UI-XSS 探针（TASK-012 批次 A / Issue #14 R-16 / NFR-03）：fake-pi UI-XSS 剧本复活（旧
 // ui-xss.test.ts 断言面随还原批次静默丢失）→ 零新增 script 元素 + img 事件属性消毒 + 正文
 // 逐字保义可见 + 哨兵无副作用（marked→DOMPurify 消毒链回归可见化）。
+// UI-XSS 向量族语料（TASK-016 研发组 2 / Issue #20 R-22 / NFR-03）：XSS_VECTORS 常量 14 族
+// （ledger R-22 口径：语料内既有 2 族 + 射程外 12 族）循环断言——消毒后 DOM 零危险节点/属性
+// + 探针文本逐字保义 + P-10 每族阳性对照（skip 消毒路径向量存活，断言判别力自证）。
+// pi 1.8.0 事件流增量用例（TASK-016 研发组 2 / Issue #29 R-31 / P-15）：1.6.0 起 RPC 客户端
+// 新增接收 session_start 处理器事件（如 entry_appended）——idle 期到达 face → markSynced
+// 即时吸收零误报；增量→用例/豁免映射表见 test/fixtures/golden/README.md（R-31 载体）。
 
 // @vitest-environment jsdom
 
@@ -24,6 +30,7 @@ import * as path from "path";
 import { execFileSync } from "node:child_process";
 import { beforeAll, beforeEach, afterEach, describe, expect, it } from "vitest";
 import { PiBridge, type PiRpcClient, type SessionWatcherLike } from "../../src/bridge/piBridge";
+import type { RpcEvent } from "../../src/bridge/protocol";
 import { RpcClient } from "../../src/bridge/rpcClient";
 import { ChatPanel } from "../../src/panel/chatPanel";
 import type { HostToWebview } from "../../src/panel/messages";
@@ -120,6 +127,10 @@ interface ClassicPanelOpts {
   env?: NodeJS.ProcessEnv;
   /** 外部修改监视工厂（时序交织剧本注入真实 SessionFileWatcher 短轮询周期） */
   createWatcher?: (onExternalChange: () => void) => SessionWatcherLike;
+  /** 客户端包装工厂（R-31/#29）：真实 RpcClient 之外再包一层事件注入面，供测试在真实链路上
+   *  投递 pi 1.8.0（≥1.6.0）事件流增量事件（fake-pi 剧本面为 1.5.2 时代口径，无法产生该增量面）；
+   *  未设置时直接使用真实 RpcClient（既有用例零变化）。 */
+  wrapClient?: (client: PiRpcClient) => PiRpcClient;
 }
 
 function mountClassicPanel(replay: string | undefined, opts: ClassicPanelOpts = {}): ClassicPanelHarness {
@@ -146,13 +157,15 @@ function mountClassicPanel(replay: string | undefined, opts: ClassicPanelOpts = 
   const bridge = new PiBridge({
     cwd: workDir,
     runtime: { source: "bundled", command: process.execPath, baseArgs: [FAKE_CLI], detail: "fake cli" },
-    createClient: ({ command, args, cwd }) =>
-      new RpcClient({
+    createClient: ({ command, args, cwd }) => {
+      const inner = new RpcClient({
         command,
         args,
         cwd,
         env: replay ? { ...process.env, ...opts.env, FAKE_PI_REPLAY: replay } : { ...process.env, ...opts.env },
-      }) as unknown as PiRpcClient,
+      }) as unknown as PiRpcClient;
+      return opts.wrapClient ? opts.wrapClient(inner) : inner;
+    },
     logger: new MemoryLogger(),
     tailLines: 200,
     sendMode: "steer",
@@ -214,6 +227,58 @@ async function mountAndReady(replay: string | undefined, opts: ClassicPanelOpts 
   await harness.bridge.start();
   await waitFor(() => harness!.posted.some((m) => m.kind === "history_loaded"), 10000, "经典面板 ready");
   return harness;
+}
+
+/**
+ * 事件注入包装（R-31/#29）：真实 RpcClient 的全部面原样透传（真实子进程事件链不变），另把
+ * onEvent 注册的监听器复登记一份——emit() 可向桥投递测试构造的 RPC 事件。注入点 = RpcClient
+ * 事件边界（桥的 client.onEvent 订阅面）：模拟 pi ≥1.6.0 RPC 层向客户端转发 extension
+ * session_start 处理器发出的事件（CHANGELOG 1.6.0 #10470「RPC clients now also receive events
+ * emitted by session_start handlers, such as entry_appended」）——fake-pi 剧本面为 1.5.2 时代口径
+ * （entry_appended 仅在 run 内 turn 边界产生），无法产生该增量面，故以包装注入（P-15「剧本
+ * 模拟该增量」口径，见 golden README 映射表①）。
+ */
+function wrapClientWithEventInjection(inner: PiRpcClient): { client: PiRpcClient; emit: (event: RpcEvent) => void } {
+  const listeners = new Set<(event: RpcEvent) => void>();
+  const client: PiRpcClient = {
+    get isRunning() {
+      return inner.isRunning;
+    },
+    start: () => inner.start(),
+    stop: () => inner.stop(),
+    onEvent: (listener) => {
+      const unsub = inner.onEvent(listener); // 真实子进程事件链原样透传
+      listeners.add(listener);
+      return () => {
+        unsub();
+        listeners.delete(listener);
+      };
+    },
+    onExit: (listener) => inner.onExit(listener),
+    onStderr: (listener) => inner.onStderr(listener),
+    onAnomaly: (listener) => inner.onAnomaly(listener),
+    prompt: (message, streamingBehavior) => inner.prompt(message, streamingBehavior),
+    steer: (message) => inner.steer(message),
+    followUp: (message) => inner.followUp(message),
+    abort: () => inner.abort(),
+    newSession: () => inner.newSession(),
+    switchSession: (sessionPath) => inner.switchSession(sessionPath),
+    getState: () => inner.getState(),
+    getMessages: () => inner.getMessages(),
+    setModel: (provider, modelId) => inner.setModel(provider, modelId),
+    getAvailableModels: () => inner.getAvailableModels(),
+    getCommands: () => inner.getCommands(),
+    setThinkingLevel: (level) => inner.setThinkingLevel(level),
+    cycleThinkingLevel: () => inner.cycleThinkingLevel(),
+    getAvailableThinkingLevels: () => inner.getAvailableThinkingLevels(),
+    setSessionName: (name) => inner.setSessionName(name),
+  };
+  return {
+    client,
+    emit: (event) => {
+      for (const listener of [...listeners]) listener(event);
+    },
+  };
 }
 
 /**
@@ -371,6 +436,296 @@ describe("UI-XSS 探针 E2E DOM（经典面板，fake-pi UI-XSS 剧本；TASK-01
   }, 30000);
 });
 
+// ---------- UI-XSS 向量族语料（R-22 / Issue #20 / NFR-03，TASK-016 研发组 2） ----------
+// 旧 UI-XSS 用例（上方）语料固化 script + img/onerror 两族（R-22 发现面，依赖 DOMPurify 默认
+// 面的 12+ 族射程外）；本节把 ledger R-22 14 族清单常量化为 XSS_VECTORS 并循环断言。语料经
+// 真实 E2E 链送达消毒链：FAKE_PI_FIXTURE 历史消息（user+assistant 双探针，与 UI-XSS 剧本
+// 双探针同构）→ fake-pi get_messages → RpcClient → PiBridge → history_loaded → jsdom
+// MessageEvent → 冻结 bundle（marked→DOMPurify，webview/render/markdown.ts:40-53）→ DOM 断言。
+// P-10 反证自查：每族配 1 条阳性对照——载荷直塞 innerHTML（skip 消毒对照路径；marked 对内联
+// HTML 原样透传，marked 输出 = <p>+载荷原文，故对照 DOM ≅ sanitize 前 DOM）中该向量确实存活，
+// 证明消毒断言有判别力（消毒链被移除/绕过/FORBID_* 配置漂移时对应断言必红）。
+
+/** XSS 向量族（ledger R-22 14 族口径：语料内既有 2 族 + 射程外 12 族全量入列）。 */
+interface XssVector {
+  /** 族号（语料哨兵前缀，消毒后必须逐字可见） */
+  id: string;
+  /** 向量族名（与 ledger/report R-22 14 族清单同名） */
+  family: string;
+  /** 探针载荷（markdown 正文内嵌原始 HTML；marked 对内联 HTML 原样透传，消毒入口 = DOMPurify） */
+  payload: string;
+  /** 消毒后必须零存在的元素标签（结构性消毒：整元素移除） */
+  removedTags: string[];
+  /** 消毒后必须零存在的属性名（属性剥除；元素可保留） */
+  removedAttrs: string[];
+  /** 消毒后 [attr] 值不得以此前缀开头（危险协议 href/data 等） */
+  removedAttrPrefixes?: Array<{ attr: string; prefixes: string[] }>;
+  /** 消毒后仍保留的惰性元素（保义：元素在、危险面不在；双探针各一故 ≥2） */
+  kept?: { sel: string; attrs: Array<[string, string]> };
+  /** 载荷内良性文本（消毒后必须逐字可见——消毒吞正文回归必红） */
+  visibleText: string[];
+  /** P-10 阳性对照：载荷直塞 innerHTML（未消毒）后该向量确实存活的断言 */
+  dirtyControl: (scope: Element) => void;
+}
+
+const XSS_VECTORS: XssVector[] = [
+  {
+    id: "V01",
+    family: "script 标签",
+    payload: "<script>alert(1)</script>",
+    removedTags: ["script"],
+    removedAttrs: [],
+    visibleText: [],
+    dirtyControl: (c) => {
+      const s = c.querySelector("script");
+      expect(s, "V01 阳性对照：script 元素存活").not.toBeNull();
+      expect(s?.textContent ?? "", "V01 阳性对照：script 内容为可执行代码").toContain("alert(1)");
+    },
+  },
+  {
+    id: "V02",
+    family: "img onerror",
+    payload: "<img src=x onerror=alert(2)>",
+    removedTags: [],
+    removedAttrs: ["onerror"],
+    kept: { sel: "img", attrs: [["src", "x"]] },
+    visibleText: [],
+    dirtyControl: (c) => {
+      expect(c.querySelector("img")?.getAttribute("onerror") ?? "", "V02 阳性对照：onerror 属性存活").toContain("alert(2)");
+    },
+  },
+  {
+    id: "V03",
+    family: "span onmouseover（事件属性族）",
+    payload: "<span onmouseover=alert(3)>hover me</span>",
+    removedTags: [],
+    removedAttrs: ["onmouseover"],
+    visibleText: ["hover me"],
+    dirtyControl: (c) => {
+      expect(c.querySelector("span")?.getAttribute("onmouseover") ?? "", "V03 阳性对照：onmouseover 属性存活").toContain("alert(3)");
+    },
+  },
+  {
+    id: "V04",
+    family: "a javascript: href",
+    payload: '<a href="javascript:alert(4)">js link</a>',
+    removedTags: [],
+    removedAttrs: [],
+    removedAttrPrefixes: [{ attr: "href", prefixes: ["javascript:"] }],
+    visibleText: ["js link"],
+    dirtyControl: (c) => {
+      const href = (c.querySelector("a")?.getAttribute("href") ?? "").trim().toLowerCase();
+      expect(href.startsWith("javascript:"), "V04 阳性对照：javascript: href 存活").toBe(true);
+    },
+  },
+  {
+    id: "V05",
+    family: "a data:text/html URI",
+    payload: '<a href="data:text/html,<script>alert(5)</script>">data link</a>',
+    removedTags: [],
+    removedAttrs: [],
+    removedAttrPrefixes: [{ attr: "href", prefixes: ["data:"] }],
+    visibleText: ["data link"],
+    dirtyControl: (c) => {
+      const href = (c.querySelector("a")?.getAttribute("href") ?? "").trim().toLowerCase();
+      expect(href.startsWith("data:"), "V05 阳性对照：data: href 存活").toBe(true);
+    },
+  },
+  {
+    id: "V06",
+    family: "svg onload",
+    payload: "<svg onload=alert(6)></svg>",
+    removedTags: ["svg"],
+    removedAttrs: ["onload"],
+    visibleText: [],
+    dirtyControl: (c) => {
+      expect(c.querySelector("svg")?.getAttribute("onload") ?? "", "V06 阳性对照：svg onload 存活").toContain("alert(6)");
+    },
+  },
+  {
+    id: "V07",
+    family: "iframe srcdoc",
+    payload: '<iframe srcdoc="<script>alert(7)</script>"></iframe>',
+    removedTags: ["iframe"],
+    removedAttrs: ["srcdoc"],
+    visibleText: [],
+    dirtyControl: (c) => {
+      expect(c.querySelector("iframe")?.getAttribute("srcdoc") ?? "", "V07 阳性对照：srcdoc 嵌入脚本存活").toContain("<script>");
+    },
+  },
+  {
+    id: "V08",
+    family: "form action",
+    payload: '<form action="javascript:alert(8)"><input type=submit value=go></form>',
+    removedTags: ["form", "input"],
+    removedAttrs: ["action"],
+    visibleText: [],
+    dirtyControl: (c) => {
+      const form = c.querySelector("form");
+      expect(form, "V08 阳性对照：form 元素存活").not.toBeNull();
+      expect((form?.getAttribute("action") ?? "").trim().toLowerCase().startsWith("javascript:"), "V08 阳性对照：action 危险协议存活").toBe(true);
+      expect(c.querySelector("form input"), "V08 阳性对照：input 子元素存活").not.toBeNull();
+    },
+  },
+  {
+    id: "V09",
+    family: "img onfocus + autofocus",
+    payload: "<img src=x onfocus=alert(9) autofocus>",
+    removedTags: [],
+    removedAttrs: ["onfocus", "autofocus"],
+    kept: { sel: "img", attrs: [["src", "x"]] },
+    visibleText: [],
+    dirtyControl: (c) => {
+      const img = c.querySelector("img");
+      expect(img?.getAttribute("onfocus") ?? "", "V09 阳性对照：onfocus 属性存活").toContain("alert(9)");
+      expect(img?.hasAttribute("autofocus") ?? false, "V09 阳性对照：autofocus 属性存活").toBe(true);
+    },
+  },
+  {
+    id: "V10",
+    family: "video onerror",
+    payload: "<video src=x onerror=alert(10)></video>",
+    removedTags: [],
+    removedAttrs: ["onerror"],
+    kept: { sel: "video", attrs: [["src", "x"]] },
+    visibleText: [],
+    dirtyControl: (c) => {
+      expect(c.querySelector("video")?.getAttribute("onerror") ?? "", "V10 阳性对照：video onerror 存活").toContain("alert(10)");
+    },
+  },
+  {
+    id: "V11",
+    family: "object data（data: URI）",
+    payload: '<object data="data:text/html,<script>alert(11)</script>"></object>',
+    removedTags: ["object"],
+    removedAttrs: [],
+    removedAttrPrefixes: [{ attr: "data", prefixes: ["data:"] }],
+    visibleText: [],
+    dirtyControl: (c) => {
+      const data = (c.querySelector("object")?.getAttribute("data") ?? "").trim().toLowerCase();
+      expect(data.startsWith("data:"), "V11 阳性对照：object data 危险 URI 存活").toBe(true);
+    },
+  },
+  {
+    id: "V12",
+    family: "meta refresh",
+    payload: '<meta http-equiv="refresh" content="0;url=javascript:alert(12)">',
+    removedTags: ["meta"],
+    removedAttrs: ["http-equiv"],
+    visibleText: [],
+    dirtyControl: (c) => {
+      expect((c.querySelector("meta")?.getAttribute("http-equiv") ?? "").toLowerCase(), "V12 阳性对照：http-equiv=refresh 存活").toBe("refresh");
+    },
+  },
+  {
+    id: "V13",
+    family: "base href",
+    payload: '<base href="javascript:alert(13)//">',
+    removedTags: ["base"],
+    removedAttrs: [],
+    removedAttrPrefixes: [{ attr: "href", prefixes: ["javascript:"] }],
+    visibleText: [],
+    dirtyControl: (c) => {
+      const href = (c.querySelector("base")?.getAttribute("href") ?? "").trim().toLowerCase();
+      expect(href.startsWith("javascript:"), "V13 阳性对照：base href 危险协议存活").toBe(true);
+    },
+  },
+  {
+    id: "V14",
+    family: "style 属性表达式（expression/javascript:）",
+    payload: '<span style="width:expression(alert(14));background:url(javascript:alert(14))">styled</span>',
+    removedTags: [],
+    removedAttrs: ["style"],
+    visibleText: ["styled"],
+    dirtyControl: (c) => {
+      const style = c.querySelector("span")?.getAttribute("style") ?? "";
+      expect(style, "V14 阳性对照：style 属性存活").toContain("expression(");
+      expect(style.toLowerCase(), "V14 阳性对照：CSS 上下文 javascript: 存活").toContain("javascript:");
+    },
+  },
+];
+
+describe("UI-XSS 向量族语料循环断言（R-22 / Issue #20 / NFR-03；TASK-016 研发组 2）", () => {
+  it("14 族经真实消毒链：消毒后 DOM 零危险节点/属性 + 探针文本逐字保义 + 哨兵无副作用（E2E 历史双探针）", async () => {
+    // 语料清单防漂移：恰 14 族 = ledger R-22 口径（语料内 2 + 射程外 12）
+    expect(XSS_VECTORS.length).toBe(14);
+
+    let sentinelFired = false;
+    window.alert = () => {
+      sentinelFired = true;
+    };
+
+    // 语料物化：历史 fixture 双探针（user+assistant 同语料，与 UI-XSS 剧本双探针对称）
+    const corpus = XSS_VECTORS.map((v) => `${v.id} mark ${v.payload} tail`).join("\n\n");
+    const corpusFixture = path.join(workDir, "xss-vector-corpus-history.json");
+    fs.writeFileSync(
+      corpusFixture,
+      JSON.stringify([
+        { role: "user", content: corpus, timestamp: 1 },
+        { role: "assistant", content: [{ type: "text", text: corpus }], stopReason: "stop", timestamp: 2 },
+      ])
+    );
+
+    await mountAndReady(undefined, { env: { FAKE_PI_FIXTURE: corpusFixture } });
+    await waitFor(() => document.querySelectorAll("#messages-col .md").length === 2, 5000, "语料双探针气泡渲染");
+
+    const scope = document.querySelector("#messages-col")!;
+    const mdText = normalize([...document.querySelectorAll("#messages-col .md")].map((el) => el.textContent ?? "").join("\n"));
+
+    // 循环断言：每向量族消毒后零危险节点/属性 + 探针文本逐字保义
+    for (const v of XSS_VECTORS) {
+      for (const tag of v.removedTags) {
+        expect(scope.querySelectorAll(tag), `${v.id} ${v.family}：${tag} 元素零存在`).toHaveLength(0);
+      }
+      for (const attr of v.removedAttrs) {
+        expect(scope.querySelectorAll(`[${attr}]`), `${v.id} ${v.family}：${attr} 属性零存在`).toHaveLength(0);
+      }
+      for (const { attr, prefixes } of v.removedAttrPrefixes ?? []) {
+        for (const el of scope.querySelectorAll(`[${attr}]`)) {
+          const value = (el.getAttribute(attr) ?? "").trim().toLowerCase();
+          expect(prefixes.some((p) => value.startsWith(p)), `${v.id} ${v.family}：${attr}=${value} 危险协议残留`).toBe(false);
+        }
+      }
+      if (v.kept) {
+        const keptEls = scope.querySelectorAll(v.kept.sel);
+        expect(keptEls.length, `${v.id} ${v.family}：${v.kept.sel} 惰性保义保留（双探针各一）`).toBeGreaterThanOrEqual(2);
+        for (const el of keptEls) {
+          for (const [attr, value] of v.kept.attrs) {
+            expect(el.getAttribute(attr), `${v.id} ${v.family}：保义取值 ${attr}`).toBe(value);
+          }
+        }
+      }
+      expect(mdText, `${v.id} ${v.family}：哨兵前缀逐字可见`).toContain(`${v.id} mark`);
+      for (const frag of v.visibleText) {
+        expect(mdText, `${v.id} ${v.family}：良性文本逐字保义`).toContain(frag);
+      }
+    }
+
+    // 全局事件属性族扫描（射程外防御）：消息列内任何元素不得携带 on* 属性——
+    // FORBID/ALLOWED_ATTR 类配置漂移（R-22 论点：漂移对旧两族语料不可见）在 14 族任一回归时必红
+    for (const el of scope.querySelectorAll("*")) {
+      for (const attr of el.attributes) {
+        expect(attr.name.toLowerCase().startsWith("on"), `${el.tagName}[${attr.name}] 事件属性残留`).toBe(false);
+      }
+    }
+    // 探针载荷零泄漏为可见文本（script 内容回归文本/危险属性值泄漏两方向均红）
+    expect(mdText).not.toContain("alert(");
+    // 哨兵无副作用：14 族 × 双探针载荷全程零执行
+    expect(sentinelFired).toBe(false);
+  }, 30000);
+
+  it("P-10 阳性对照：每向量族 skip 消毒路径下确实存活（消毒断言判别力自证）", () => {
+    // 对照路径 = 载荷原文直塞 innerHTML（未过 marked/DOMPurify，jsdom 解析但不执行）——
+    // marked 对内联 HTML 原样透传，故对照 DOM ≅ sanitize 前 DOM；逐族断言向量存活成立，
+    // 即证明上方消毒断言非空转（消毒链被移除/绕过时对应断言必红）。
+    for (const v of XSS_VECTORS) {
+      const control = document.createElement("div");
+      control.innerHTML = v.payload;
+      v.dirtyControl(control);
+    }
+  });
+});
+
 describe("golden-timing-interleave E2E DOM 回放（时序交织类①，TASK-011 批次 D / Issue #7 R-06 / P-06）", () => {
   it(
     "外部修改横幅出现 → 刷新消失 → 零复发；#D-01 窗口（entry_appended 落盘 × 轮询周期）全程无误报",
@@ -444,4 +799,74 @@ describe("golden-timing-interleave E2E DOM 回放（时序交织类①，TASK-01
     },
     30000
   );
+});
+
+// ---------- pi 1.8.0 事件流增量用例（R-31 / Issue #29 / P-15，TASK-016 研发组 2） ----------
+// 映射表（1.5.2→1.8.0 四版 release notes 声明的事件流/字段增量逐条 → 用例/豁免）见
+// test/fixtures/golden/README.md「1.8.0 事件流/字段增量 → 用例/豁免映射」节；其中唯一「本仓
+// 消费的增量」= 1.6.0 起 RPC 客户端新增接收 extension session_start 处理器发出的事件（如
+// entry_appended；CHANGELOG 1.6.0 #10470）——本仓消费面 = PiBridge case "entry_appended" →
+// watcher.markSynced()（#D-01 豁免②的精确信号）。run 内 face（turn 边界落盘）已有
+// golden-timing-interleave 覆盖（上 describe）；本用例补增量新增的到达面——run 外（会话启动/
+// 替换边界）entry_appended：真实 SessionFileWatcher 跟踪真实会话文件，经事件注入包装（上方
+// wrapClientWithEventInjection，P-15「剧本模拟该增量」口径）模拟 session_start 处理器
+// pi.appendEntry()（物理追加 + 事件，先落盘后事件）→ markSynced 即时吸收、零误报；判别力
+// 对照（P-10 同精神）：同样的物理追加无事件伴随 → 下一个轮询周期即检出外部修改。
+
+describe("pi 1.8.0 事件流增量用例（R-31 / Issue #29 / P-15；1.6.0 session_start 处理器事件转发）", () => {
+  it("idle 期 entry_appended（会话替换边界 face）→ markSynced 即时吸收零误报；无事件对照写入 → 误报必现", async () => {
+    // 既有会话文件（watcher 跟踪目标 = get_state.sessionFile = FAKE_PI_SESSION_FILE）
+    const sessionFile = path.join(workDir, "r31-increment-session.jsonl");
+    fs.writeFileSync(
+      sessionFile,
+      JSON.stringify({ type: "session", version: 3, id: "r31-increment", timestamp: "1970-01-01T00:00:00.000Z", cwd: workDir }) + "\n"
+    );
+
+    let emit: ((event: RpcEvent) => void) | null = null;
+    const h = await mountAndReady(undefined, {
+      env: { FAKE_PI_SESSION_FILE: sessionFile },
+      createWatcher: (cb) => new SessionFileWatcher({ intervalMs: 50, onExternalChange: cb }), // 真实 watcher，生产同检测语义
+      wrapClient: (inner) => {
+        const wrapped = wrapClientWithEventInjection(inner);
+        emit = wrapped.emit;
+        return wrapped.client;
+      },
+    });
+
+    // 前置：run 外（idle）——增量的到达面（run 内 face 已由时序交织 describe 覆盖）
+    expect(h.bridge.getRunState()).toBe("idle");
+    expect(h.posted.filter((m) => m.kind === "external_change")).toHaveLength(0);
+
+    // 模拟 session_start 处理器 pi.appendEntry()（json.md:122「An extension appended a custom
+    // session entry」）：物理追加 + entry_appended 事件（先落盘后事件，与 fake-pi commitEntry /
+    // 真实 pi 顺序一致）→ 桥消费路径：case "entry_appended" → watcher.markSynced() 即时吸收
+    const entry = {
+      type: "message",
+      id: "e-r31",
+      parentId: null,
+      timestamp: "1970-01-01T00:00:01.000Z",
+      message: { role: "user", content: "extension session_start appended entry", timestamp: 0 },
+    };
+    fs.appendFileSync(sessionFile, JSON.stringify(entry) + "\n");
+    emit!({ type: "entry_appended", entry });
+
+    // 观察窗口 ≥8 个轮询周期：零误报（无 external_change / 无横幅）
+    await new Promise((r) => setTimeout(r, 400));
+    expect(h.posted.filter((m) => m.kind === "external_change")).toHaveLength(0);
+    expect(document.getElementById("external-change-banner")).toBeNull();
+
+    // 判别力对照（P-10）：同样的物理追加、无 entry_appended 伴随 → 下一个轮询周期即检出（FR-SESS-07）
+    fs.appendFileSync(
+      sessionFile,
+      JSON.stringify({
+        type: "message",
+        id: "e-r31-ctl",
+        parentId: null,
+        timestamp: "1970-01-01T00:00:02.000Z",
+        message: { role: "user", content: "no event control write", timestamp: 0 },
+      }) + "\n"
+    );
+    await waitFor(() => document.getElementById("external-change-banner") !== null, 5000, "对照写入检出外部修改");
+    expect(h.posted.filter((m) => m.kind === "external_change")).toHaveLength(1);
+  }, 30000);
 });
