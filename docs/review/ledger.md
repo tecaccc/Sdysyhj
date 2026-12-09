@@ -10,7 +10,7 @@
 |---|---|---|---|
 | R-01 | closed | Issue #3 已闭环(TASK-012/v0.1.11) |
 | R-02 | closed | 本地清理已执行（2026-11-27 总调度随手删 vsix；gitignore 已覆盖，无仓库影响） | 工作区遗留 21MB 陈旧 vsix（0.1.5，gitignore 已覆盖，不入库） |
-| R-03 | closed | Issue #4 已关闭 not_planned(TASK-011 反向还原,v0.1.10) |
+| R-03 | closed | Issue #4 已关闭 not_planned(TASK-011 反向还原,v0.1.10;平台裁决口径,非缺陷修复闭环) |
 | R-04 | closed | Issue #5 已闭环(TASK-016/v0.1.14,#D-08 补登记) |
 | R-05 | closed | Issue #6 已闭环(TASK-010/v0.1.9,#D-07) |
 | R-06 | closed | Issue #7 已闭环(TASK-016/v0.1.14) |
@@ -18,8 +18,8 @@
 | R-08 | closed | Issue #9 已闭环(TASK-016/v0.1.14,规范第一部分 §5 第 8 条) |
 | R-09 | closed | Issue #10 已闭环(TASK-016/v0.1.14,pkg-metadata 门禁) |
 | R-12 | dismissed | 已复核闭环（2026-11-24 总调度 MCP github 补记：list_pull_requests state=all 全历史 **0 PR**、待合队列空——无一例社区合入，直线历史纯流水线产物，平台侧与本地证据互证；下轮起 D 维度以 MCP 为首要通道，本地 git log 降级预案保留） | 直线历史使本地无法区分 PR 合入与流水线提交；待合 PR 队列不可见（近 24h 零合入已本地可证，无阻塞） |
-| R-13 | closed | Issue #11 已关闭 not_planned(TASK-011 反向还原,v0.1.10) |
-| R-14 | closed | Issue #12 已关闭 not_planned(TASK-011 反向还原,v0.1.10) |
+| R-13 | closed | Issue #11 已关闭 not_planned(TASK-011 反向还原,v0.1.10;平台裁决口径,非缺陷修复闭环) |
+| R-14 | closed | Issue #12 已关闭 not_planned(TASK-011 反向还原,v0.1.10;平台裁决口径,非缺陷修复闭环) |
 | R-15 | closed | Issue #13 已闭环(TASK-016/v0.1.14,漂移监视 + 冒烟固化) |
 | R-16 | closed | Issue #14 已闭环(v0.1.11 双通道) |
 | R-17 | closed | Issue #15 已闭环(v0.1.11) |
@@ -29,9 +29,9 @@
 | R-21 | closed | Issue #19 已闭环(TASK-016/v0.1.14) |
 | R-22 | closed | Issue #20 已闭环(TASK-016/v0.1.14) |
 | R-23 | closed | Issue #21 已闭环(TASK-016/v0.1.14,versioning.md 步骤 6.5) |
-| R-24 | closed | Issue #24 已闭环(TASK-015/v0.1.13) |
+| R-24 | closed | Issue #22 已闭环(TASK-014/v0.1.12,R-36 处置修正:原行双误引) |
 | R-25 | closed | Issue #23 已闭环(TASK-016/v0.1.14) |
-| R-26 | closed | Issue #25 已闭环(v0.1.13 双通道确认,agent:done+completed;修复=dompurify 3.5.1,核验 report-t015 PASS) | dompurify 3.4.18(直依赖·运行时消毒 sink·随 vsix 装运,media/main.js 内嵌版本指纹亲证)命中 HIGH advisory GHSA-hrxw-jjj6-2g2j(<3.5.0 fixed 3.5.0;发布 2026-12-03T23:56:52Z = v0.1.12 发版后 ~5.9h)——npm audit 0→1 纯库侧新事件(lock/代码零变更,R-24 同构);修复 3.5.1 registry 可得但受 package.json 精确锁 + ui-versions ③ 冻结断言(3.4.18 硬编码)约束,升级须窄例外处置(pi 1.8.0 先例)+ R-22 射程联动(报告 report-2026-12-04b §1) |
+| R-26 | closed | Issue #24 已闭环(v0.1.13 双通道确认,agent:done+completed;修复=dompurify 3.5.1,核验 report-t015 PASS) | dompurify 3.4.18(直依赖·运行时消毒 sink·随 vsix 装运,media/main.js 内嵌版本指纹亲证)命中 HIGH advisory GHSA-hrxw-jjj6-2g2j(<3.5.0 fixed 3.5.0;发布 2026-12-03T23:56:52Z = v0.1.12 发版后 ~5.9h)——npm audit 0→1 纯库侧新事件(lock/代码零变更,R-24 同构);修复 3.5.1 registry 可得但受 package.json 精确锁 + ui-versions ③ 冻结断言(3.4.18 硬编码)约束,升级须窄例外处置(pi 1.8.0 先例)+ R-22 射程联动(报告 report-2026-12-04b §1) |
 | R-27 | closed | Issue 25 已闭环(v0.1.14 双通道确认,agent:done+completed;核验 report-t016 PASS) | 已发版 CHANGELOG v0.1.12 双「## 0.1.12」小节(ac27dfe 单 commit +14 行带入;双作者指纹分歧+时窗与双会话事件 #2 重合,精确归属 post-hoc 不可复验)+ 幻影 #D-24(缺陷序列实止 #D-08,全仓唯一命中 CHANGELOG:10,R-NN/#D-NN 混写)——versioning.md §3「每版一条」/§6.4 违反;三道检查全盲(CI 存在性 grep / head -n 5 / 竞速会话内容级核对)→「零损伤」宣称发版工件级被推翻;Marketplace changelog 页用户可见(GitHub Release notes 不受累,awk 取首节);勘误受 §6.5 约束走后续版本条目(报告 report-2026-12-04b §2.2) |
 | R-28 | closed | Issue 26 已闭环(v0.1.14 双通道确认,agent:done+completed;核验 report-t016 PASS) | CHANGELOG 引用悬空缺陷编号 #D-24:序列外编号按号不可查(ac27dfe 双会话竞速带入;正确引用应为 Issue #22/R-24,或经裁决补登记 #D-09) |
 | R-29 | closed | Issue 27 已闭环(v0.1.14 双通道确认,agent:done+completed;核验 report-t016 PASS) | PI_PACKAGE_DIR 劫持处置=纯留痕性须知,冒烟套件零代码净化(env 劫持可无声改写版本证据行且门禁恒绿;本轮活复现) |
