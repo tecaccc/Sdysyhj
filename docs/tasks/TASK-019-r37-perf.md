@@ -13,3 +13,20 @@
 ## 3. 进度日志
 
 - 2026-12-09 15:3x 总调度:人类裁决(通道 B 转呈)立项;研发子代理派发;
+- 2026-12-09 16:0x 研发(TASK-019 执行,R-37/#39 P1,三交付物全落地):
+  - **交付物 1 大 buffer 分档**:`webview/render/messages.ts` TextBlockView 节流按调度时 buffer 尺寸分档——
+    ≤ `R37_RAF_LIMIT_BYTES`(8KB,量纲 buffer.length UTF-16 码元,注解随常量)保留 rAF;> 阈值退
+    `R37_RENDER_THROTTLE_MS` = 80ms `window.setTimeout`(裁决区间 50~100ms 自定落定,注解随常量);升档
+    (悬挂 rAF 跨阈值)取消悬挂句柄改排定时器;降档点 = finalize(buffer 重置,统一清两类句柄后全量重排,
+    终态一致兑底不变);两常量导出可测;
+  - **交付物 2 首个运行时性能门禁**:`test/unit/messages-render-budget.test.ts`(可控时钟注入:rAF 帧队列
+    + setTimeout 定时器队列双 shim + 整数虚拟时钟 advance)断言 ①大 buffer 渲染调度间隔 ≥ 80ms
+    (非每帧,量化对照 ~30 帧窗内渲染次数 ≤ 时窗/80+1)②小 buffer rAF 路径生效(帧回调即渲染,
+    阈值端点 ≤ 含)③升档悬挂 rAF 句柄清理 + finalize 兑底(悬挂定时器到期不污染终稿);同负载对比数字
+    留测试注释(源:report-2026-12-09b §1.2/c §1.2,散文 32KB 194% 帧预算、代码重 8KB 332%、
+    CPU 放大 18.0×);变异自证×2:纯 rAF 回退(①③红)/全域定时器(②+既有 3 断言红)——判别力双向;
+  - **交付物 3 过时注释清理**:`webview/main.ts:99`「正文 300ms 合批」按实际分档策略改写;
+  - 既有 `messages.test.ts` 四断言零改动(小 buffer 域 rAF 契约不变,实测全绿);
+  - 验证:typecheck exit 0 / build exit 0(48ms,media/main.js 580.6kb)/ verify:unit 20 文件 201
+    (197+4)/ verify:integration 8 文件 46(重建 media/main.js 后)/裸跑 28 文件 247(243+4)/audit 0 全绿;
+    不 commit(纪律);断点:无。

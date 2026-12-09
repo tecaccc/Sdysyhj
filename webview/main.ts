@@ -96,7 +96,8 @@ function applyFollowScroll(): void {
   if (follow.shouldAutoScroll()) scrollMessagesToBottom();
 }
 
-// 增量渲染点 = 消息区 DOM 实际变化点（增量合并渲染：正文 300ms 合批 / thinking rAF 合批）。
+// 增量渲染点 = 消息区 DOM 实际变化点（增量合并渲染：正文按 buffer 尺寸分档——小 buffer rAF
+// 按帧合批、大 buffer（> 8KB）80ms setTimeout 节流（R-37/Issue #39）；thinking 恒 rAF 合批）。
 // 在渲染点而非 delta 事件到达时做跟随决策：合批渲染真正改 DOM 后立刻回底，
 // 视口在两次渲染之间始终距底 0px（① “每次增量渲染后保持底部”）；打断时决策为 false，不动滚动位置（②）。
 const renderObserver = new MutationObserver(() => applyFollowScroll());
