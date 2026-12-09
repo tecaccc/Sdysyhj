@@ -31,7 +31,7 @@
 | R-23 | closed | Issue #21 已闭环(TASK-016/v0.1.14,versioning.md 步骤 6.5) |
 | R-24 | closed | Issue #24 已闭环(TASK-015/v0.1.13) |
 | R-25 | closed | Issue #23 已闭环(TASK-016/v0.1.14) |
-| R-26 | closed | Issue #24 已闭环(v0.1.13 双通道确认,agent:done+completed;修复=dompurify 3.5.1,核验 report-t015 PASS) | dompurify 3.4.18(直依赖·运行时消毒 sink·随 vsix 装运,media/main.js 内嵌版本指纹亲证)命中 HIGH advisory GHSA-hrxw-jjj6-2g2j(<3.5.0 fixed 3.5.0;发布 2026-12-03T23:56:52Z = v0.1.12 发版后 ~5.9h)——npm audit 0→1 纯库侧新事件(lock/代码零变更,R-24 同构);修复 3.5.1 registry 可得但受 package.json 精确锁 + ui-versions ③ 冻结断言(3.4.18 硬编码)约束,升级须窄例外处置(pi 1.8.0 先例)+ R-22 射程联动(报告 report-2026-12-04b §1) |
+| R-26 | closed | Issue #25 已闭环(v0.1.13 双通道确认,agent:done+completed;修复=dompurify 3.5.1,核验 report-t015 PASS) | dompurify 3.4.18(直依赖·运行时消毒 sink·随 vsix 装运,media/main.js 内嵌版本指纹亲证)命中 HIGH advisory GHSA-hrxw-jjj6-2g2j(<3.5.0 fixed 3.5.0;发布 2026-12-03T23:56:52Z = v0.1.12 发版后 ~5.9h)——npm audit 0→1 纯库侧新事件(lock/代码零变更,R-24 同构);修复 3.5.1 registry 可得但受 package.json 精确锁 + ui-versions ③ 冻结断言(3.4.18 硬编码)约束,升级须窄例外处置(pi 1.8.0 先例)+ R-22 射程联动(报告 report-2026-12-04b §1) |
 | R-27 | closed | Issue 25 已闭环(v0.1.14 双通道确认,agent:done+completed;核验 report-t016 PASS) | 已发版 CHANGELOG v0.1.12 双「## 0.1.12」小节(ac27dfe 单 commit +14 行带入;双作者指纹分歧+时窗与双会话事件 #2 重合,精确归属 post-hoc 不可复验)+ 幻影 #D-24(缺陷序列实止 #D-08,全仓唯一命中 CHANGELOG:10,R-NN/#D-NN 混写)——versioning.md §3「每版一条」/§6.4 违反;三道检查全盲(CI 存在性 grep / head -n 5 / 竞速会话内容级核对)→「零损伤」宣称发版工件级被推翻;Marketplace changelog 页用户可见(GitHub Release notes 不受累,awk 取首节);勘误受 §6.5 约束走后续版本条目(报告 report-2026-12-04b §2.2) |
 | R-28 | closed | Issue 26 已闭环(v0.1.14 双通道确认,agent:done+completed;核验 report-t016 PASS) | CHANGELOG 引用悬空缺陷编号 #D-24:序列外编号按号不可查(ac27dfe 双会话竞速带入;正确引用应为 Issue #22/R-24,或经裁决补登记 #D-09) |
 | R-29 | closed | Issue 27 已闭环(v0.1.14 双通道确认,agent:done+completed;核验 report-t016 PASS) | PI_PACKAGE_DIR 劫持处置=纯留痕性须知,冒烟套件零代码净化(env 劫持可无声改写版本证据行且门禁恒绿;本轮活复现) |
@@ -42,7 +42,7 @@
 | R-34 | closed | Issue #32 已闭环(TASK-017 维护批次) |
 | R-35 | filed | Issue #37(type:feature;2026-12-09 v1.2 直接回流,REST 直写) | TASK-017 P 提案整批「落地」宣称与实效零落地矛盾:0dd6325 报文「规范条款随本地 DevelopmentGuidelines 修订落地(本地不入库,证据=本提交+本地文件)」三面反证——五规范文件 mtime 全停(11-20/11-27×3/12-06,无一落 12-08 处置窗)、0dd6325 仅触碰 ledger/任务单/technical-design(CI/scripts/test 零触碰)、逐条内容 grep 零命中(P-01 同负载/P-16 对账/P-11/P-12 巡检条款/P-03 重复键检测);11 项零落地提案穿越「整批批准落地」仍零落地;P 表 15 行 accepted 但去向列仍「待裁决」;「证据=本地文件」被 mtime 反证(§5 防自证受损) |
 | R-36 | filed | Issue #38(type:feature;2026-12-09 v1.2 直接回流,REST 直写) | R-33/#31 修复不完整且不持久:0dd6325 翻转 10 行(R-16~R-25)而原发现计量 23 行——剩 13 行非 closed/dismissed(R-01/R-03~R-09/R-13/R-14/R-15 + R-33/R-34 自身行,#31/#32 已随批关闭);P-16 对账命令实跑 13 vs 0;关闭 #31/#32 的同一提交未翻转 R-33/R-34 行 = R-33 类「批内关闭不回填」复发;R-24 翻转行双误引(Issue #24/TASK-015/v0.1.13,实为 Issue #22/TASK-014/v0.1.12,#24/TASK-015=R-26 事实) |
-| R-37 | filed | Issue #39(type:feature;2026-12-09 v1.2 直接回流,REST 直写) | e140193(#D-09/Issue #35 修复)复现 R-05 机制类:TextBlockView 300ms setTimeout→rAF 后每脏帧全文 marked.parse+DOMPurify+innerHTML,重排频率上限 ×18(R-05「≈18× 频率」同构);实测(node+jsdom 量级代表性):散文 32KB 23.74ms/次(帧预算 142%)/64KB 44.21ms(265%)/代码重 8KB 54.71ms(328%)/32KB 156.40ms(938%);文本 buffer 无上限;ui-budget 仅 bundle 体积+messages.test.ts 全功能性=零运行时性能门禁覆盖;长/代码重回复掉帧+CPU 燃烧风险(浏览器量级待真机实测);核验批次建议:最小实测+大 buffer 分档(>~8KB 退 50~100ms 节流或尾块增量) |
+| R-37 | closed | Issue #39 已闭环(P2→P1 升级;TASK-019/v0.1.16:8KB/80ms 分档节流 + 首个运行时性能门禁,变异自证双向红;核验 report-t019 PASS;风险注记如实) |
 
 （R-10、R-11 未启用——C/D 两维度为零发现/零对象，按证据纪律如实记零于报告 §3/§4，不占用编号制造空条目。）
 

@@ -30,3 +30,4 @@
   - 验证:typecheck exit 0 / build exit 0(48ms,media/main.js 580.6kb)/ verify:unit 20 文件 201
     (197+4)/ verify:integration 8 文件 46(重建 media/main.js 后)/裸跑 28 文件 247(243+4)/audit 0 全绿;
     不 commit(纪律);断点:无。
+- 2026-12-09 19:2x **双通道确认**:Release run 48286548298 + [GitHub Release v0.1.16](https://github.com/tecaccc/Sdysyhj/releases/tag/v0.1.16)(附 vsix);**#39 关闭 completed+agent:done**(P1 闭环;风险注记如实:真机量级待复验/代码重 32KB 后续)。ledger R-37 行闭环 + R-26 误引修正(#24→#25,R-36 残余)。**TASK-019 闭环**
