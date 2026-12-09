@@ -189,7 +189,8 @@ function mountClassicPanel(replay: string | undefined, opts: ClassicPanelOpts = 
     .slice(fakeWebview.html.indexOf("<body"), fakeWebview.html.indexOf("</body>"))
     .replace(/<script[\s\S]*?<\/script>/g, "");
   document.body.innerHTML = bodyHtml.replace(/^<body[^>]*>/, "");
-  // rAF polyfill（jsdom 无 pretendToBeVisual；冻结 bundle thinking 合批需要）
+  // rAF polyfill（jsdom 无 pretendToBeVisual；冻结 bundle thinking/正文按帧合批需要——
+  // #D-09 后 TextBlockView 与 ThinkingBlockView 同走 rAF，单测面见 test/unit/messages.test.ts）
   (window as unknown as Record<string, unknown>).requestAnimationFrame = (cb: (t: number) => void) => setTimeout(() => cb(Date.now()), 0);
   // jsdom 无 scrollIntoView（经典 showError 接线用）
   (window.Element.prototype as unknown as Record<string, unknown>).scrollIntoView = () => {};

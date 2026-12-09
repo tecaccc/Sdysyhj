@@ -1,5 +1,7 @@
 // 消息流渲染：Markdown 正文 / thinking 折叠 / 工具调用卡片。
-// 渲染策略：*_delta 追加到对应内容块（流式，rAF 节流 + 300ms 节流 Markdown 重排）；
+// 渲染策略：*_delta 追加到对应内容块（流式，正文与 thinking 统一 rAF 按帧合批——#D-09/Issue #35
+// 将正文 300ms setTimeout 节流对齐为 rAF，消除两处节流粒度不一致导致的 delta 攒批整块上屏顿挫；
+// 正文每次重排为整个 buffer 的全量 marked.parse 重渲染）；
 // message_final 整体替换该消息 DOM（权威终稿）；大输出仅保留尾部（outputTruncated 标记）。
 
 import type { UiBlock, UiMessage } from "../../src/panel/messages";
@@ -40,7 +42,9 @@ abstract class BlockView {
 
 class TextBlockView extends BlockView {
   private buffer = "";
-  private renderTimer: ReturnType<typeof setTimeout> | null = null;
+  /** #D-09/Issue #35：rAF 合批（与 ThinkingBlockView 同粒度，≈16ms/帧）——每帧至多一次
+   *  全量重排：连续帧内 delta 天然合批、首帧即时；buffer 有新 delta 必调度（回调空转时跳过渲染）。 */
+  private rafHandle: number | null = null;
   private dirty = false;
 
   constructor() {
@@ -59,14 +63,14 @@ class TextBlockView extends BlockView {
   }
 
   private scheduleRender(): void {
-    if (this.renderTimer !== null) return;
-    this.renderTimer = setTimeout(() => {
-      this.renderTimer = null;
+    if (this.rafHandle !== null) return;
+    this.rafHandle = requestAnimationFrame(() => {
+      this.rafHandle = null;
       if (this.dirty) {
         this.dirty = false;
         this.render();
       }
-    }, 300);
+    });
   }
 
   private render(): void {
@@ -74,9 +78,9 @@ class TextBlockView extends BlockView {
   }
 
   finalize(block: UiBlock): void {
-    if (this.renderTimer !== null) {
-      clearTimeout(this.renderTimer);
-      this.renderTimer = null;
+    if (this.rafHandle !== null) {
+      cancelAnimationFrame(this.rafHandle);
+      this.rafHandle = null;
     }
     this.buffer = block.type === "text" ? block.text : this.buffer;
     this.render();

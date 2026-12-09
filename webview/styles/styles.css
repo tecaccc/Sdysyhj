@@ -125,8 +125,14 @@ body {
   max-width: 85%;
 }
 
+/* #D-10/Issue #36（方案 1）：.message-assistant 为 align-items: flex-start，.message-body
+   横向 shrink-to-fit（原 max-width: 100% 仅设上限不设定宽），块级 .toolcard 宽度随
+   args/summary 内容长短漂移（短内容半截、长内容整行）。定宽 width: 100% 后正文与
+   工具卡同列对齐：短内容卡片不再半截；.toolcard-summary 在定宽下 flex:1 +
+   overflow:hidden/ellipsis 照常截断长内容。不用方案 2（align-self: stretch 只拉卡片
+   不拉正文，正文 shrink-to-fit 残余仍在）。 */
 .message-assistant .message-body {
-  max-width: 100%;
+  width: 100%;
 }
 
 .message-body {

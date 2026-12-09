@@ -28,3 +28,43 @@
 ## 4. 进度日志
 
 - 2026-12-08 23:0x 总调度：人类指令立项；MCP 表单通道作废后经 REST 直写创建 #35/#36，MCP 读回验在位，本单留痕。
+
+## 5. 修复批次（#D-09/#D-10，2026-12-09，修复方向经 Issue 正文根因分析 + 任务单 §2 批准）
+
+### 5.1 #D-09 / Issue #35（流式正文平滑）
+
+- **改动**：`webview/render/messages.ts` `TextBlockView` 节流粒度 300ms `setTimeout` →
+  `requestAnimationFrame`（与 `ThinkingBlockView` 对齐）：连续 rAF 合批天然实现（每帧至多一次
+  整 buffer 全量 marked.parse 重排——全量重排保留，未做超范围增量渲染）、首帧即时；
+  `finalize` 对应改 `cancelAnimationFrame`；buffer 有新 delta 必排帧（rAF 回调空转时无渲染可接受，
+  禁跳过渲染语义由「句柄空则必调度」保证）。
+- **测试策略**：①jsdom 无原生 rAF——集成面 `test/integration/ui-golden-dom.test.ts` 既有
+  rAF polyfill（mount 时注入 `window.requestAnimationFrame`）本就覆盖冻结 bundle 全部合批路径，
+  本次仅更新其注释（正文路径现也依赖，单测面指针）；②`test/unit/ui-budget.test.ts` 复查无
+  300ms 锚点（仅 bundle 字节预算，无需更新）；③新增 `test/unit/messages.test.ts`（jsdom +
+  可控帧队列 shim，不推进真实时钟）：四契约断言——首帧即时不早于帧回调 / 同帧多 delta 合批 /
+  帧后新 delta 必再调度 / finalize 后残留帧不污染终稿。变异自证：临时回退 300ms setTimeout
+  跑该测试，①②③必红（判别力实证），验证后源已还原。
+- **门禁**：typecheck ✔ / esbuild ✔ / unit 19 文件 197 绿（193 + 新增 4）/ integration 46 绿
+  （数量不变）/ 裸跑 vitest 27 文件 243 绿（239 + 4）。
+
+### 5.2 #D-10 / Issue #36（工具卡宽度统一，方案 1）
+
+- **改动**：`webview/styles/styles.css` `.message-assistant .message-body` 由
+  `max-width: 100%`（仅上限，shrink-to-fit 仍在）改为 `width: 100%`（定宽）。`.message`
+  为纵向 flex 容器填满 960px 居中列，正文与 `.blk-toolcall`/`.toolcard` 统一同列宽：短内容
+  卡片不再半截，长内容照常占满。**未用方案 2**（`align-self: stretch` 仅拉卡不拉正文，
+  正文 shrink-to-fit 残余仍在）。
+- **`.toolcard-summary` ellipsis 复查（人工核验声明，jsdom 无布局引擎、仓库无 CSS 断言面）**：
+  `.toolcard-head` 为 flex 行，summary `flex:1 + overflow:hidden`（flexbox 规定 overflow 非
+  visible 时自动最小尺寸为 0，可收缩）+ `white-space:nowrap; text-overflow:ellipsis`——定宽
+  卡片下长 summary 照常截断出「…」；`.toolcard-status` `flex-shrink:0` 不受挤压。短内容
+  卡片满宽不再半截。用户侧 `.message-user .message-body`（85% 右对齐气泡）不变。
+
+### 5.3 遗留与纪律
+
+- 遗留（下批顺带，注释级）：`webview/main.ts:99` 注释短语「正文 300ms 合批」已过时（现两处均
+  rAF）；行为无影响（描述的 MutationObserver 渲染点机制不变），该文件不在本批次写权限内。
+- 写权限遵守：仅改 `webview/render/messages.ts`、`webview/styles/styles.css`、
+  `test/integration/ui-golden-dom.test.ts`（注释）、新增 `test/unit/messages.test.ts`、本任务单；
+  未 commit、未平台操作；构建产物 dist/ media/ 均为 gitignore 路径（无暂存）。
