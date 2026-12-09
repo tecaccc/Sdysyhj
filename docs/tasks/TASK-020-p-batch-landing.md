@@ -99,3 +99,10 @@
 - 验收:门禁 210/46/裸跑 256/audit 0 亲复跑;产物 commit **abee183**(新门禁×2+对账脚本+任务单);ledger P 行 16 行证据回填(已落地+commit+三件套指向 §1);P-04 索引 #D-09/#D-10 补行+修订记录;**#37/#38 REST 回写关闭**(agent:done+completed,终态评论带全部证据链)。
 - 移交事项处置:①P 行回填✅ ②索引补行✅ ③TASK-002 剧本侧 P-12 维持 DevelopmentGuidelines 落点(巡检剧本同步属后续小批次)。
 - **TASK-020 闭环;人类裁决批次(#37/#38/#39)全部闭环,Issue 队列清零。**
+
+### §8 内容指纹腿补全(P-17 三件套第三腿,2026-12-10 R-38 处置随行)
+
+- DevelopmentGuidelines/development-guidelines.md:sha256:a57a6ae883fc
+- DevelopmentGuidelines/versioning.md:sha256:767b378b42ff
+- DevelopmentGuidelines/github-operations.md:sha256:7c01442e3bd4
+- DevelopmentGuidelines/spiral-upward.md:sha256:8dc42916d6b3
