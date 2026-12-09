@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.15 — 用户体验修复:流式正文平滑 + 工具卡宽度统一(#35/#36)
+
+- **流式输出平滑**(#35/#D-09):回复正文的 Markdown 渲染节流从 300ms 定时器改为 requestAnimationFrame(与 thinking 区对齐,约 16ms)——正文不再"每 0.3 秒蹦出一整块",改为逐帧平滑上屏;首帧即时、帧内增量合批
+- **工具卡宽度统一**(#36/#D-10):助手消息体定宽(width: 100%),工具调用卡片不再因参数内容长短而"有时满行有时半截";长内容照常截断省略
+- 追溯:任务单 docs/tasks/TASK-018-file-ui-issues.md(用户报障,#D-09/#D-10);核验 docs/verification/report-t018.md(PASS:变异自证三断言必红 + jsdom rAF 路径双向探针)
+
+
 ## 0.1.14 — 工程治理批次:测试门禁十项强化(TASK-016,Issue #19~#21/#23/#25~#30)
 
 - **验证栈补强**:无用依赖门禁修复跨行模板插值注释泄漏(R-21/#19:stripComments 花括号栈递减分支,58 文件全量 diff 零差异);vitest 收敛限定 test/ 目录(R-25/#23:裸跑不再误扫冻结证据脚本);UI-XSS 消毒断言扩展至 14 向量族并带阳性对照自证(R-22/#20:script/事件属性/javascript:/data:/svg/iframe srcdoc/form/meta refresh/base href/style 等,删除消毒步骤则断言必红)
