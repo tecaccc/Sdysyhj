@@ -68,3 +68,6 @@
 - 写权限遵守：仅改 `webview/render/messages.ts`、`webview/styles/styles.css`、
   `test/integration/ui-golden-dom.test.ts`（注释）、新增 `test/unit/messages.test.ts`、本任务单；
   未 commit、未平台操作；构建产物 dist/ media/ 均为 gitignore 路径（无暂存）。
+- 2026-12-09 11:0x 研发交付(6d14503e):rAF 节流 + 定宽,197/46/裸跑 243 全绿;验收 PASS → e140193
+- 11:1x 独立核验 PASS(report-t018:变异自证三断言必红 + rAF 路径双向探针实证)
+- 11:2x 发版 v0.1.15(669b93f + tag;步骤 6.5 对端核对执行:pi 零跳变/audit 0);11:3x **双通道确认**(Release run 48218872935 + GitHub Release v0.1.15 附 vsix);**#35/#36 关闭 completed+agent:done**(#35 附 R-37/#39 性能精化后续注记)。**TASK-018 闭环**
