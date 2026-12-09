@@ -8,19 +8,19 @@
 
 | 编号 | 状态 | 去向 | 摘要 |
 |---|---|---|---|
-| R-01 | filed | Issue #3（type:feature；2026-11-27 v1.2 直接回流，REST 直写） | package.json 4 组重复依赖键（:175/176、:184-187、:198/199）——JSON 静默覆盖通道，现有门禁（ui-versions JSON.parse）不可见 |
+| R-01 | closed | Issue #3 已闭环(TASK-012/v0.1.11) |
 | R-02 | closed | 本地清理已执行（2026-11-27 总调度随手删 vsix；gitignore 已覆盖，无仓库影响） | 工作区遗留 21MB 陈旧 vsix（0.1.5，gitignore 已覆盖，不入库） |
-| R-03 | filed | Issue #4（type:feature 备忘；2026-11-27 v1.2 直接回流，REST 直写） | 双轨并存现状符合退役计划；marked/github.css=经典专属、format.ts/followState.ts=双轨共享，删除清单须区分 |
-| R-04 | filed | Issue #5（type:feature；2026-11-27 v1.2 直接回流，REST 直写） | #D-NN 序列缺口两笔：TASK-008 用户消息重复展示缺陷无编号；v0.1.8 性能回退"待登记" |
-| R-05 | filed | Issue #6（type:bug → 通道 B 分诊流水线：分析验证→修复批次→回写关闭；2026-11-27 v1.2 直接回流，REST 直写） | v0.1.8 流式渲染性能回退结构性剖析：NFR-01 代理判据不度量流畅度 + 功能等价不含质量属性 + 300ms 节流智慧未入基线 + 真机通道 MANUAL 非门禁；机制=每 rAF 全文 Markdown 重析（≈18× 频率）+ reducer 全量拷贝 |
-| R-06 | filed | Issue #7（type:feature 工作项；2026-11-27 v1.2 直接回流，REST 直写） | #D-01/#D-02 类：轮询×异步事件时序状态机无并发/时序型 golden trace 覆盖（fixture 仅两条 prompt 流） |
-| R-07 | filed | Issue #8（type:feature；2026-11-27 v1.2 直接回流，REST 直写） | #D-03 类：上游事件"展示通道"语义未进需求基线（同类：toast 去重/hint 指向/刷新时机） |
-| R-08 | filed | Issue #9（type:feature 工作项；2026-11-27 v1.2 直接回流，REST 直写） | #D-04+回声+#D-06 三案同根残余：交互消费面（焦点/快捷键/滚动控制权，§3.3）无验证义务，TC-125 标 MANUAL 非门禁 |
-| R-09 | filed | Issue #10（type:feature；2026-11-27 v1.2 直接回流，REST 直写） | #D-05 类：商店元数据（类目/publisher/icon）无本地校验，发版通道即首次验证 |
+| R-03 | closed | Issue #4 已关闭 not_planned(TASK-011 反向还原,v0.1.10) |
+| R-04 | closed | Issue #5 已闭环(TASK-016/v0.1.14,#D-08 补登记) |
+| R-05 | closed | Issue #6 已闭环(TASK-010/v0.1.9,#D-07) |
+| R-06 | closed | Issue #7 已闭环(TASK-016/v0.1.14) |
+| R-07 | closed | Issue #8 已闭环(TASK-016/v0.1.14,基线 v0.9 §4.7) |
+| R-08 | closed | Issue #9 已闭环(TASK-016/v0.1.14,规范第一部分 §5 第 8 条) |
+| R-09 | closed | Issue #10 已闭环(TASK-016/v0.1.14,pkg-metadata 门禁) |
 | R-12 | dismissed | 已复核闭环（2026-11-24 总调度 MCP github 补记：list_pull_requests state=all 全历史 **0 PR**、待合队列空——无一例社区合入，直线历史纯流水线产物，平台侧与本地证据互证；下轮起 D 维度以 MCP 为首要通道，本地 git log 降级预案保留） | 直线历史使本地无法区分 PR 合入与流水线提交；待合 PR 队列不可见（近 24h 零合入已本地可证，无阻塞） |
-| R-13 | filed | Issue #11（type:feature 升级备忘;升级立项时强制输入;2026-11-27 v1.2 直接回流,REST 直写） | assistant-ui 漂移:react 0.15.37→0.15.38、vscode 0.0.1→0.0.2——后者 patch 位携带 peer 面结构变化(+tap ^0.9.27/+store ^0.3.25 必装,core ^0.3.35→^0.3.38,当前 lock tap 0.9.26/store 0.3.24/core 0.3.37 三包联动);升级窗口=#D-06+R-08 复合风险,须重跑消费端真实 runtime 验证(报告 report-2026-11-25 §6) |
-| R-14 | filed | Issue #12（type:feature 流程约束;与 R-13 同批;2026-11-27 v1.2 直接回流,REST 直写） | R-05 修复批次与 assistant-ui 升级批次时序耦合:批次规划无「依赖升级致性能/行为基线漂移」排序义务——tarball 级实证 react 0.15.38 本体对本仓零运行时影响(esbuild.mjs:48 define 决定性证据)、vscode 0.0.2 dist 字节级一致(纯依赖契约版),真实变更全在强制传递四包 ~111 文件(store 0.3.25 视口滚动跟随/core 0.3.38 external-store 快照簿记恰在 R-05 流式路径上,core 改动文件与 R-05 候选修复面同文件同域);修复中途升级=验收归因污染+#D-06 同构风险放大(报告 report-2026-11-25b §1.4/§5) |
-| R-15 | filed | Issue #13（type:feature;发版/升级窗口强制输入;2026-11-27 v1.2 直接回流,REST 直写） | pi RPC 对端版本契约单向无界:PATH 侧任意 ≥0.84.0 版本直接进入运行时(auto 探测 PATH 优先,bundled 1.5.2 仅兜底),无上限无已验版本清单;验证栈零真实 pi 联跑(golden=冻结 fixture+单测 fake-pi-cli+集成零真实 spawn);对端已两步 minor 漂移(lock 1.5.2 锁于 11-22 时 1.6.0 已存在两天,1.6.1 发布于 11-25 13:41 零通道感知);未知事件类型有 default 日志容错但已知事件语义漂移零防护——#D-06 同类 pi 侧暴露面(报告 report-2026-11-26 §4) |
+| R-13 | closed | Issue #11 已关闭 not_planned(TASK-011 反向还原,v0.1.10) |
+| R-14 | closed | Issue #12 已关闭 not_planned(TASK-011 反向还原,v0.1.10) |
+| R-15 | closed | Issue #13 已闭环(TASK-016/v0.1.14,漂移监视 + 冒烟固化) |
 | R-16 | closed | Issue #14 已闭环(v0.1.11 双通道) |
 | R-17 | closed | Issue #15 已闭环(v0.1.11) |
 | R-18 | closed | Issue #16 已闭环(v0.1.11) |
@@ -38,8 +38,8 @@
 | R-30 | closed | Issue 28 已闭环(v0.1.14 双通道确认,agent:done+completed;核验 report-t016 PASS) | 升级后版本锚点漂移:窄例外三文件边界外的 1.5.2 锚点未随批扫描(protocol.ts:2、technical-design.md:50/:366) |
 | R-31 | closed | Issue 29 已闭环(v0.1.14 双通道确认,agent:done+completed;核验 report-t016 PASS) | 1.8.0 真实事件流发射面零直接断言:golden 录制源滞留 1.5.2,release-notes 自证的事件流增量无用例无豁免留痕 |
 | R-32 | closed | Issue 30 已闭环(v0.1.14 双通道确认,agent:done+completed;核验 report-t016 PASS) | npm audit 0→2(low)纯库侧新事件:minimatch 新 advisory GHSA-3924-r96c-gp9w(CVE-2026-141514「Proto Key Bypasses Cache-Key Weighting」,域 >=11.0.6<=11.0.9,first_patched 11.0.10;**发布 2026-12-04T21:52:16Z = 第 17 轮两会话 audit=0(01:2x)后 ~4.5h、本轮捕获(12:5x)前 ~6.9h**)命中 pi 树实装 minimatch 11.0.9(pi-coding-agent 1.8.0 manifest 精确锁)且**随 vsix 装运**——bundle(dist/bundle/chunks/chunk-F5RK6SS3.js)内联 11.0.9 漏洞面**双判别指纹亲证**(`let copy={}` 原型继承 + `key=options?optionsKey(options):0` 三元;11.0.10 修复形态 Object.create(null)+noOptions 零命中;判别法经两版源码 diff 建立);修复版 11.0.10 registry 可得(11-30 发布,早于 advisory ~4 天「修复先于公告」第二实例)/tmp 探针 override 11.0.10→解析→audit=0 树级修复路径成立(第 13 轮 R-24 先例);上游 pi latest 1.8.0 仍锁 11.0.9 **升级出口未开**;`audit fix --force` 建议 pi@1.7.0 降级为陷阱(1.7.0 树复引 R-24 四条旧 advisory);实际风险条件性未演示(low,共享 Matcher Cache 原型键绕过需特定调用形态;~/.pi 用户侧域无 minimatch 不及);P-12 域第三实例(感知时延 ~1.3 天→~4.9h→~6.9h 序列)随呈(报告 report-2026-12-05b §1) |
-| R-33 | filed | Issue #31(type:feature;2026-12-07 v1.2 直接回流,REST 直写) | ledger 闭环态回填缺位:主表状态列与平台/裁决现实系统性漂移——TASK-016 终局提交 fef579f 报文「R-21~R-32 处置完毕;ledger 六行 filed→closed」但批内十项中 **R-21/R-22/R-23/R-25 四行仍 filed**(主表 :29~:31/:33,仅 R-27~R-32 六行翻转);历史累积同款:R-16~R-20(v0.1.11「Issue #14~#18 闭环」CHANGELOG 亲证)与 R-24(v0.1.12「#22 closed」第 16 轮 ledger 亲证)五行未回填;#4/#11/#12 人类 not_planned 关闭(TASK-002 台账 :53,2026-11-27)= 应记 dismissed+理由而 R-03/R-13/R-14 行仍 filed;P-01~P-15 全「待裁决」与 12-06 13:5x 人类全量授权(总调度执行记录亲证)不符——共 23+15 行陈旧;**后果实证:第 21 轮任务书自述「R-01~R-32 已全部处置/关闭(ledger 为准)」与 ledger 实态直接矛盾**。影响「唯一跨轮连续性载体」防重查(§6)与 §7 提案闭环回验基线;修复=主表行批量翻转(总调度域,本审查者纯追加不代改);提案 P-16(报告 report-2026-12-07 §2.1) |
-| R-34 | filed | Issue #32(type:feature;2026-12-07 v1.2 直接回流,REST 直写) | technical-design.md:369(§10.6.4「依赖未降级」)pinned **dompurify 3.4.18 陈旧锚点**(实际 3.5.1,v0.1.13 起):R-30 闭环修复三处(protocol.ts:2/:50/:366)+ t016 §2.5 豁免五处(:298/:501/:502/:973/:975 golden 录制史域)**双不含 :369**;第 19/20 轮已将「:369[3.4.18]」列入 #28 宽口径枚举、第 21 轮入口点名「锚点 :369 及同域宽口径」,处置缺失(未修未豁免);任务单 §0 表「R-30:…technical-design.md:50/:369 锚点 1.5.2→1.8.0」与实际修复行 :366 错位(表级行号笔误掩盖 :369 零处置,:369 为 dompurify 锚点与「1.5.2→1.8.0」描述自相矛盾)——R-30 原发现(窄例外边界外锚点未随批扫描)同类残余;处置=:369 版本字面修正或「设计期快照」豁免留痕二选一(报告 report-2026-12-07 §2.2) |
+| R-33 | closed | Issue #31 已闭环(TASK-017 维护批次,回填补齐于 R-36 处置) |
+| R-34 | closed | Issue #32 已闭环(TASK-017 维护批次) |
 | R-35 | filed | Issue #37(type:feature;2026-12-09 v1.2 直接回流,REST 直写) | TASK-017 P 提案整批「落地」宣称与实效零落地矛盾:0dd6325 报文「规范条款随本地 DevelopmentGuidelines 修订落地(本地不入库,证据=本提交+本地文件)」三面反证——五规范文件 mtime 全停(11-20/11-27×3/12-06,无一落 12-08 处置窗)、0dd6325 仅触碰 ledger/任务单/technical-design(CI/scripts/test 零触碰)、逐条内容 grep 零命中(P-01 同负载/P-16 对账/P-11/P-12 巡检条款/P-03 重复键检测);11 项零落地提案穿越「整批批准落地」仍零落地;P 表 15 行 accepted 但去向列仍「待裁决」;「证据=本地文件」被 mtime 反证(§5 防自证受损) |
 | R-36 | filed | Issue #38(type:feature;2026-12-09 v1.2 直接回流,REST 直写) | R-33/#31 修复不完整且不持久:0dd6325 翻转 10 行(R-16~R-25)而原发现计量 23 行——剩 13 行非 closed/dismissed(R-01/R-03~R-09/R-13/R-14/R-15 + R-33/R-34 自身行,#31/#32 已随批关闭);P-16 对账命令实跑 13 vs 0;关闭 #31/#32 的同一提交未翻转 R-33/R-34 行 = R-33 类「批内关闭不回填」复发;R-24 翻转行双误引(Issue #24/TASK-015/v0.1.13,实为 Issue #22/TASK-014/v0.1.12,#24/TASK-015=R-26 事实) |
 | R-37 | filed | Issue #39(type:feature;2026-12-09 v1.2 直接回流,REST 直写) | e140193(#D-09/Issue #35 修复)复现 R-05 机制类:TextBlockView 300ms setTimeout→rAF 后每脏帧全文 marked.parse+DOMPurify+innerHTML,重排频率上限 ×18(R-05「≈18× 频率」同构);实测(node+jsdom 量级代表性):散文 32KB 23.74ms/次(帧预算 142%)/64KB 44.21ms(265%)/代码重 8KB 54.71ms(328%)/32KB 156.40ms(938%);文本 buffer 无上限;ui-budget 仅 bundle 体积+messages.test.ts 全功能性=零运行时性能门禁覆盖;长/代码重回复掉帧+CPU 燃烧风险(浏览器量级待真机实测);核验批次建议:最小实测+大 buffer 分档(>~8KB 退 50~100ms 节流或尾块增量) |
