@@ -28,6 +28,7 @@
 ## 4. 进度日志
 
 - 2026-12-08 23:0x 总调度：人类指令立项；MCP 表单通道作废后经 REST 直写创建 #35/#36，MCP 读回验在位，本单留痕。
+- 2026-12-09 13:3x 总调度：**人类裁决转呈（经人机会话）**——「告诉主 Agent，解决这些问题」，对象 = 当时 open 三单 #37(R-35)/#38(R-36)/#39(R-37)（第 24 轮审查回流，#35/#36 已由 v0.1.15 闭环）。转达通道 = Issue 人类裁决评论（通道 B，`github_add_issue_comment` 直写，每小时巡检回读平台实况即达主 Agent）：[#37](https://github.com/tecaccc/Sdysyhj/issues/37#issuecomment-7541398452) / [#38](https://github.com/tecaccc/Sdysyhj/issues/38#issuecomment-7541397511) / [#39](https://github.com/tecaccc/Sdysyhj/issues/39#issuecomment-7541397738)，各附处置要点。注：`.pi-loop.json` 外部注入不可靠（P-11 陈旧内存态覆写实证），未走该通道。
 
 ## 5. 修复批次（#D-09/#D-10，2026-12-09，修复方向经 Issue 正文根因分析 + 任务单 §2 批准）
 
