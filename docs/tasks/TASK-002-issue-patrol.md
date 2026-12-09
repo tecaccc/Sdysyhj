@@ -72,3 +72,4 @@
 | 37~39 | feature×3 | 2026-12-09 11:0x | 第 24 轮圈间审计回流(R-35 宣称反证/R-36 回填不完整/R-37 D-09 修复性能反馈);分诊:agent:todo 挂起+评论留档;R-36 缺口本轮直接补齐(13 行 filed→closed) | open（agent:todo ×3） |
 | 39 | bug(升 P1) | 2026-12-09 19:2x | 裁决批次闭环:TASK-019 → v0.1.16 双通道确认(Run 48286548298 + Release),REST 回写 agent:done+completed;R-36 残余随批处置(R-26 误引修正) | closed |
 | 38 | feature(R-36) | 2026-12-09 19:3x | 裁决批次处置:全量对账 28 行零异常(R-24 双误引修正→#22/TASK-014;R-26 误改回滚→#24;R-03/R-13/R-14 not_planned 注记);R-24 真对应 #22 平台 completed 亲证 | 闭环中 |
+| 37/38 | feature(R-35/R-36) | 2026-12-09 20:5x | 裁决批次终局:TASK-020 落地(规范 4 文件+门禁×2+对账脚本,abee183)+ 全量对账 28 行零异常(1377f23);#37/#38 REST 回写 agent:done+completed | closed |
