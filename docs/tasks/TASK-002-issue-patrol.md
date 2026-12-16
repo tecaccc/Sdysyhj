@@ -78,3 +78,4 @@
 | 43 | feature(R-41) | 2026-12-10 02:0x | 第 26 轮会话 B(b 槽)回流:TASK-019 闭环宣称三方错位(2ebf21e 误改 R-26 行→1377f23 回退真修 R-24→#22,任务单宣称未勘误);创建即分诊 todo;修复方向=任务单勘误(小批次,留人类裁决) | open(agent:todo) |
 | 44 | feature(R-42) | 2026-12-12 01:5x | 第 30 轮会话 B(b 槽)回流:ledger P 表 accepted 行去向列沿提案载文未随实际落地改写(P-12 整域错指四证,P-13/16/06/11 同族);分诊 agent:todo 挂起;修复方向 P-20(翻转义务),建议与 #40 合并裁决 | open(agent:todo) |
 | 44 | feature | 2026-12-12 01:2x | 第 30 轮 b 槽回流(R-42 P 表去向列错位,P-12 四证);分诊 todo 挂起 | open(todo ×5) |
+| 45 | feature(R-43) | 2026-12-16 13:0x | 第 39 轮 c 槽回流:semver 7.8.5 ReDoS(audit 18 轮 0 后翻转 2 moderate,随 vsix 双面;override 7.8.6 路径实证);分诊 agent:todo 挂起(处置模式建议=R-32 override 先例) | open(agent:todo) |
