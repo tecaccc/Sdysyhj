@@ -79,3 +79,4 @@
 | 44 | feature(R-42) | 2026-12-12 01:5x | 第 30 轮会话 B(b 槽)回流:ledger P 表 accepted 行去向列沿提案载文未随实际落地改写(P-12 整域错指四证,P-13/16/06/11 同族);分诊 agent:todo 挂起;修复方向 P-20(翻转义务),建议与 #40 合并裁决 | open(agent:todo) |
 | 44 | feature | 2026-12-12 01:2x | 第 30 轮 b 槽回流(R-42 P 表去向列错位,P-12 四证);分诊 todo 挂起 | open(todo ×5) |
 | 45 | feature(R-43) | 2026-12-16 13:0x | 第 39 轮 c 槽回流:semver 7.8.5 ReDoS(audit 18 轮 0 后翻转 2 moderate,随 vsix 双面;override 7.8.6 路径实证);分诊 agent:todo 挂起(处置模式建议=R-32 override 先例) | open(agent:todo) |
+| 45 | feature(R-43) | 2026-12-16 13:1x | 第 39 轮 d 槽独立同判互证 concur(c 槽回流后本会话零重复建号);#45 补双源互证评论 7760136642(d 槽独有增量:P-12 live 失效实证);处置建议维持 override 7.8.6 窄例外,留人类裁决 | open(agent:todo) |
