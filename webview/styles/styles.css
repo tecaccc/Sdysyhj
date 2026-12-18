@@ -194,11 +194,38 @@ body {
   margin: 4px 0;
 }
 
+/* Issue #47：头部三段 span 与 .toolcard-head 同构（icon+label+snippet）。display:flex 与
+   toolcard-head 同机制——原生 <summary> disclosure marker 在 flex 容器上不渲染（去 flex 变异即
+   复现原生箭头；test/unit/messages-visual.test.ts 静态断言红点锚定）。零字面 ▸/💭，标签中文。 */
 .thinking-summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   cursor: pointer;
   font-size: 12px;
-  opacity: 0.75;
   user-select: none;
+}
+
+/* 图标容器（气泡轮廓 SVG，13×13）：inline-flex 垂直居中，与 .toolcard-icon 同构。 */
+.thinking-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+/* 标签维持原头部轻量权重（流式态「思考中…」携 .status-running 黄，终稿态「思考过程」）。 */
+.thinking-label {
+  opacity: 0.75;
+  flex-shrink: 0;
+}
+
+/* 终稿首行摘要：截断机制对齐 .toolcard-summary（定宽列内 ellipsis）；流式态为空。 */
+.thinking-snippet {
+  opacity: 0.8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
 }
 
 .thinking-text {
@@ -233,6 +260,14 @@ body {
 .toolcard-name {
   font-weight: 600;
   font-family: var(--vscode-editor-font-family, monospace);
+}
+
+/* Issue #47：🔧 emoji → 内联 SVG 扳手（currentColor stroke，主题自适应）；容器 inline-flex
+   垂直居中 13×13 图标（发送按钮先例同视觉语言）。状态图标（⏳✔✘⊘）与 #D-10 定宽布局不动。 */
+.toolcard-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
 }
 
 .toolcard-summary {

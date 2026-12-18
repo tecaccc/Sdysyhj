@@ -25,6 +25,15 @@ const STATUS_LABELS: Record<string, string> = {
   aborted: "已中止",
 };
 
+/** Issue #47 工具卡图标路径：扳手轮廓（🔧 emoji → 内联 SVG）。几何沿 Lucide（ISC License，
+ *  与本仓 MIT 兼容）wrench 24 基准 2/3 缩放至 16 视框。 */
+const WRENCH_ICON_D =
+  "M9.8 4.2a0.7 0.7 0 0 0 0 0.9l1.1 1.1a0.7 0.7 0 0 0 0.9 0l2.5-2.5a4 4 0 0 1-5.3 5.3l-4.6 4.6a1.4 1.4 0 0 1-2-2l4.6-4.6a4 4 0 0 1 5.3-5.3l-2.5 2.5z";
+
+/** Issue #47 思考块图标路径：气泡轮廓（💭 emoji → 内联 SVG，与扳手同规格——单一视觉体系）。
+ *  几何沿 Lucide message-circle 24 基准 2/3 缩放至 16 视框。 */
+const THINKING_ICON_D = "M5.3 13.3A6 6 0 1 0 2.7 10.7L1.3 14.7z";
+
 /** R-37/Issue #39 大 buffer 分档阈值（导出可测常量，门禁 test/unit/messages-render-budget.test.ts 断言）。
  *  量纲 = buffer.length（UTF-16 码元数）：全量重排成本（marked 词法 token / DOM 节点数）随码元而非
  *  UTF-8 字节增长——ASCII 域两口径一致；与第 25 轮剖析口径对齐（docs/review/report-2026-12-09b.md
@@ -46,6 +55,30 @@ function el<K extends keyof HTMLElementTagNameMap>(
   if (className) node.className = className;
   if (text !== undefined) node.textContent = text;
   return node;
+}
+
+/** Issue #47 内联 SVG 图标节点（视觉语言 = 发送按钮先例 chatPanel.ts：stroke=currentColor，
+ *  随 VS Code 主题前景色自适应；零 emoji/图标字体依赖——emoji 在 12px 下跨平台渲染差、不随主题
+ *  变色、基线不齐，CSP 不动）。统一规格：13×13 渲染 + opacity 0.85 + fill:none 描边（1.7px/16
+ *  视框，round cap/join）；容器 span 以 inline-flex 垂直居中（styles.css .toolcard-icon/
+ *  .thinking-icon）。 */
+function svgIcon(d: string): SVGSVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("width", "13");
+  svg.setAttribute("height", "13");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("opacity", "0.85");
+  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  path.setAttribute("d", d);
+  path.setAttribute("stroke", "currentColor");
+  path.setAttribute("stroke-width", "1.7");
+  path.setAttribute("stroke-linecap", "round");
+  path.setAttribute("stroke-linejoin", "round");
+  svg.appendChild(path);
+  return svg;
 }
 
 abstract class BlockView {
@@ -152,7 +185,17 @@ class ThinkingBlockView extends BlockView {
   constructor() {
     super("blk blk-thinking");
     const details = el("details", "thinking-details"); // 默认折叠（FR-CHAT-03）
-    const summary = el("summary", "thinking-summary", "▸ 💭 thinking…");
+    // Issue #47：头部三段 span 与 toolcard-head 同构（icon+label+snippet；styles.css
+    // .thinking-summary display:flex 同机制抑制原生 disclosure marker），删除字面 ▸/💭 emoji，
+    // 标签中文；流式态 label「思考中…」（status-running 黄），finalize() 切终稿态。
+    const summary = el("summary", "thinking-summary");
+    const icon = el("span", "thinking-icon");
+    icon.appendChild(svgIcon(THINKING_ICON_D));
+    const label = el("span", "thinking-label", "思考中…");
+    label.classList.add("status-running");
+    summary.appendChild(icon);
+    summary.appendChild(label);
+    summary.appendChild(el("span", "thinking-snippet"));
     const pre = el("pre", "thinking-text");
     details.appendChild(summary);
     details.appendChild(pre);
@@ -161,6 +204,14 @@ class ThinkingBlockView extends BlockView {
 
   private get preEl(): HTMLElement {
     return this.root.querySelector(".thinking-text") as HTMLElement;
+  }
+
+  private get labelEl(): HTMLElement {
+    return this.root.querySelector(".thinking-label") as HTMLElement;
+  }
+
+  private get snippetEl(): HTMLElement {
+    return this.root.querySelector(".thinking-snippet") as HTMLElement;
   }
 
   appendDelta(delta: string): void {
@@ -180,6 +231,11 @@ class ThinkingBlockView extends BlockView {
     }
     this.buffer = block.type === "thinking" ? block.text : this.buffer;
     this.preEl.textContent = this.buffer;
+    // Issue #47 终稿态：label 切「思考过程」（撤流式黄），snippet 填首行摘要（~40 字符截断）；
+    // createFinalBlock 历史重建同走此路径（构造恒流式态 → finalize 切换），历史头部零「思考中…」残留。
+    this.labelEl.textContent = "思考过程";
+    this.labelEl.classList.remove("status-running");
+    this.snippetEl.textContent = thinkingSnippet(this.buffer);
   }
 }
 
@@ -199,7 +255,10 @@ class ToolCardView extends BlockView {
     const card = el("div", "toolcard");
     const details = el("details", "toolcard-details");
     const summaryEl = el("summary", "toolcard-head");
-    summaryEl.appendChild(el("span", "toolcard-icon", "🔧"));
+    // Issue #47：🔧 emoji → 内联 SVG 扳手（svgIcon 规格注见上）；状态图标与 #D-10 定宽布局不动。
+    const icon = el("span", "toolcard-icon");
+    icon.appendChild(svgIcon(WRENCH_ICON_D));
+    summaryEl.appendChild(icon);
     summaryEl.appendChild(el("span", "toolcard-name", toolName));
     summaryEl.appendChild(el("span", "toolcard-summary"));
     summaryEl.appendChild(el("span", "toolcard-status"));
@@ -272,6 +331,11 @@ class ToolCardView extends BlockView {
 function compact(text: string, max = 80): string {
   const collapsed = text.replace(/\s+/g, " ").trim();
   return collapsed.length > max ? `${collapsed.slice(0, max)}…` : collapsed;
+}
+
+/** Issue #47：思考终稿头部摘要（snippet 段文案）：取首行（首个换行前）、空白折叠后截 ~40 字符。 */
+function thinkingSnippet(text: string, max = 40): string {
+  return compact(text.split("\n")[0] ?? "", max);
 }
 
 /** 单条消息视图：负责流式增量与权威终稿渲染。 */
