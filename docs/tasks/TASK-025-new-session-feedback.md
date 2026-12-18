@@ -61,7 +61,7 @@
 
 ## 4. P-10 变异自证与门禁跑红根因（如实留痕）
 
-### 4.1 全量门禁 2/18 跑红：test/unit/rpcClient.test.ts「事件分发到 onEvent」既有竞态（非本批语义面）
+### 4.1 全量门禁 2/18 跑红：test/unit/rpcClient.test.ts「事件分发到 onEvent」既有竞态（非本批语义面）——缺陷登记 **#D-12**（索引见本地 development-guidelines 附录;本节即其详案载体，token 在册供 CHANGELOG/P-13 门禁溯源）
 
 - **现象**：本批改造后全量跑 18 次中 2 次该用例红（断言缺 `agent_settled`）；该用例与本批改动零代码耦合（文件/被测/依赖均未触碰——rpcClient.ts/jsonl.ts/fake-child-process.ts 全不在改动面），纯负载敏感竞态：`flush()` 纯 10ms 定时器 vs `agent_settled` 经 stderrDrainBarrier 双 setImmediate 链**跨两个事件循环迭代**才派发——CPU 过载（本机 4 核 × 30 并发 worker）下进程被抢占 ≥10ms 时，flush 定时器可先于第二枚 setImmediate 到期（「U+2028/U+2029 不破坏帧」用例同构暴露面）。净树对照：0/38 全量 + 0/75 单文件 + 0/6 加压全量未复现（窗口为微秒级，命中靠调度运气）。
 - **处置（test/ 必要调整，最小面）**：`flush()` 先跨两个 check 阶段（双 setImmediate，与屏障链同构）再保留原 10ms 等待——屏障链确定完成后才断言；其余同步/微任务路径（响应解析/非屏障事件/stderr 行缓冲）语义不变（全文件 13 用例逐用例核对 flush 依赖面后改造）；「请求超时拒绝」用例不依赖 flush（requestTimeoutMs 自持）。修复后 15/15 全量绿。产品代码零改动。
