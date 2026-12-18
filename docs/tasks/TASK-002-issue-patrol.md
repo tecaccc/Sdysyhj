@@ -88,3 +88,4 @@
 | 45/43 | feature×2 | 2026-12-18 18:0x | 「逐一解决」批次:#45(R-43 semver override → v0.1.17 双通道确认 run 50267646271,含 #D-11 CI 修复复验)与 #43(R-41 宣称勘误)REST 回写 agent:done+completed | closed |
 | 40/41/44 | feature×3 | 2026-12-18 18:4x | 「逐一解决」批次 TASK-022 治理联动:表残余修复+结构断言腿+去向列权威改写(88446d5,逐行纪律+探针复现);REST 回写 agent:done+completed ×3 | closed |
 | 42 | feature(R-40) | 2026-12-18 21:3x | 「逐一解决」批次 TASK-024:判据解耦+四向变异+P-18 条款落地(0bca3b6);REST 回写 agent:done+completed;P-18 accepted | closed |
+| 46/47/48 | feature×3 | 2026-12-19 00:0x | 「逐一解决」批次 UI 三连收官:v0.1.18 双通道确认(run 50325985605,含 #D-12 token 补齐复验);三项 REST 回写 agent:done+completed | closed |
