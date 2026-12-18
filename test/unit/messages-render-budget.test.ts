@@ -4,7 +4,7 @@
 // 即超 16.67ms 帧预算 → 流式主线程饱和（R-05 机制类 ×18 频率复现）。
 // 门禁形态 = 可控时钟注入（rAF 帧队列 + setTimeout 定时器队列双 shim + 虚拟时钟 advance），
 // 断言确定性可判定，三面：
-//   ① 大 buffer（> R37_RAF_LIMIT_BYTES）渲染调度间隔 ≥ R37_RENDER_THROTTLE_MS（80ms，非每帧）
+//   ① 大 buffer（> TEST_EXPECTED_RAF_LIMIT）渲染调度间隔 ≥ TEST_EXPECTED_THROTTLE_MS（80ms，非每帧）
 //     ——纯 rAF（每帧渲染）回退时间隔 ≈16ms，此处必红；
 //   ② 小 buffer（≤ 阈值）rAF 路径生效：帧回调即渲染，不等任何定时器（#D-09 平滑域不回退，
 //     阈值端点 ≤ 含）；
@@ -22,12 +22,43 @@
 // 本门禁取「节流粒度分档生效」为可判定断言面（TASK-019 §1.2：单帧成本 < 预算 或 分档生效，
 // 二者其一即门禁成立）——渲染耗时数字属环境敏感量（jsdom DOM 相偏慢、浏览器未计），
 // 留注释口径不进断言；32KB 大 buffer 负载与本门禁 ① 同量级。
+//
+// P-18 契约锚定（Issue #42/R-40，TASK-023，2026-12-18 人类裁决「逐一解决」第 6 项）：断言判据常量
+// 与被测实现解耦——判据值一律取测试侧独立字面量常量（TEST_EXPECTED_THROTTLE_MS / TEST_EXPECTED_RAF_LIMIT，
+// 定义与来源注见下），不再 import 被测 R37_* 常量作为判据输入；被测常量仅保留一处纯驱动用法
+// （③ finalize 的 advance——推被测自身悬挂窗到期使迟到回调真正执行，与判据无关）。R-40 盲区形态
+// （改造前）：断言下界自引实现导出 R37_RENDER_THROTTLE_MS，判据与被测同源恒真——/tmp 注入演练
+// 80→1 后门禁 4/4 恒绿（32KB 散文占空比 194%→3229% 回归零拦截）；解耦后变异自证全红
+// （P-10 双向篡改，结果见 TEST_EXPECTED_* 定义注）。
 
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { MessageView, R37_RAF_LIMIT_BYTES, R37_RENDER_THROTTLE_MS } from "../../webview/render/messages";
+// P-18 判据/驱动分离：被测常量唯一保留用法 = ③ finalize 的 advance 驱动（推被测自身悬挂窗到期，
+// 任何节流值下迟到回调都被真实演练）；断言判据一律取测试侧独立锚定值（下方 TEST_EXPECTED_*）。
+import { MessageView, R37_RENDER_THROTTLE_MS } from "../../webview/render/messages";
 import type { UiMessage } from "../../src/panel/messages";
+
+/** P-18 契约锚定判据（测试侧独立字面量常量；来源 = Issue #42/R-40 裁决口径，TASK-023）：判据值不再
+ *  自引被测导出常量（R-40 实证同源恒真盲区：改造前断言下界 import R37_RENDER_THROTTLE_MS，
+ *  /tmp 注入 80→1 门禁 4/4 恒绿）；解耦后被测常量漂移即红——
+ *  · TEST_EXPECTED_THROTTLE_MS = 80：来源 = TASK-019 §1 人类裁决区间「50~100ms 定时器」的自定落定值
+ *    （实现侧 R37_RENDER_THROTTLE_MS 注释同源锚定同一裁决，值出裁决即红）；
+ *  · TEST_EXPECTED_RAF_LIMIT = 8192：来源 = R37 剖析口径 8KB 分档阈值（buffer.length UTF-16 码元，
+ *    实现侧 R37_RAF_LIMIT_BYTES 注释同源）。
+ *  P-10 变异自证（/tmp 副本注入演练，零仓库污染用后即清；范本 = report-2026-12-10 §2.2 变异表，
+ *  常量上调/下调各一）：
+ *    ① R37_RENDER_THROTTLE_MS 80→1（下调）→ 红（2/4 用例）：断言① 首渲染 1ms < 80 + 相邻间隔
+ *      1ms < 80；断言③ 升档 79ms 步进内定时器早到期即渲染；
+ *    ② R37_RAF_LIMIT_BYTES 8192→1024（下调）→ 红：断言② 阈值端点 8192 码元被判入定时器档，
+ *      帧冲刷不渲染（长度 0 < 8192）；
+ *    ③ R37_RENDER_THROTTLE_MS 80→300（上调）→ 红：断言③ 80ms 步进时定时器未到期，"small " 未上屏；
+ *    ④ R37_RAF_LIMIT_BYTES 8192→16384（上调）→ 红：断言③ 8198 码元未越上调阈值、悬挂 rAF 未清，
+ *      帧冲刷即渲染；
+ *    还原后 4/4 全绿（①红 = R-40 恒绿盲区封闭的直接判据；对照腿 = 改造前测试同变异 4/4 恒绿）。
+ */
+const TEST_EXPECTED_THROTTLE_MS = 80;
+const TEST_EXPECTED_RAF_LIMIT = 8192;
 
 type FrameCallback = (t: number) => void;
 type TimerCallback = () => void;
@@ -120,7 +151,7 @@ const mdText = (view: MessageView): string =>
 const largeProse = (units: number): string => "word ".repeat(Math.ceil(units / 5));
 
 describe("TextBlockView 分档节流（R-37 / Issue #39 首个运行时性能门禁）", () => {
-  it("① 大 buffer（> R37_RAF_LIMIT_BYTES）渲染调度间隔 ≥ R37_RENDER_THROTTLE_MS（非每帧）", () => {
+  it("① 大 buffer（> TEST_EXPECTED_RAF_LIMIT）渲染调度间隔 ≥ TEST_EXPECTED_THROTTLE_MS（非每帧）", () => {
     const view = mountAssistant();
     // 32KB 量级首块（同负载对比：第 25 轮 b 剖析 = 32.29ms/帧 = 帧预算 194%，纯 rAF 主线程饱和；
     // 80ms 节流将该负载 CPU 占空比压至 ~40% = 32.29/80）
@@ -151,22 +182,22 @@ describe("TextBlockView 分档节流（R-37 / Issue #39 首个运行时性能门
 
     // 负载确被渲染（分档 ≠ 永不渲染：流式中间态须可见，finalize 兜底之外不得丢帧级可见性）
     expect(renderTimes.length, "480ms 流式窗内大 buffer 须有中间渲染").toBeGreaterThan(0);
-    // 首次渲染不早于节流值（大 buffer 首渲染同样走 80ms 定时器，非首帧即时）
-    expect(renderTimes[0]).toBeGreaterThanOrEqual(R37_RENDER_THROTTLE_MS);
+    // 首次渲染不早于节流值（大 buffer 首渲染同样走 80ms 定时器，非首帧即时；判据 = 测试侧锚定值）
+    expect(renderTimes[0]).toBeGreaterThanOrEqual(TEST_EXPECTED_THROTTLE_MS);
     // 核心断言：相邻渲染调度间隔 ≥ 80ms（非每帧）——纯 rAF 回退间隔 ≈16ms，必红
     for (let i = 1; i < renderTimes.length; i++) {
       expect(
         renderTimes[i] - renderTimes[i - 1],
-        `第 ${i} 次渲染间隔 ${renderTimes[i] - renderTimes[i - 1]}ms < 节流值 ${R37_RENDER_THROTTLE_MS}ms`
-      ).toBeGreaterThanOrEqual(R37_RENDER_THROTTLE_MS);
+        `第 ${i} 次渲染间隔 ${renderTimes[i] - renderTimes[i - 1]}ms < 节流值 ${TEST_EXPECTED_THROTTLE_MS}ms`
+      ).toBeGreaterThanOrEqual(TEST_EXPECTED_THROTTLE_MS);
     }
     // “非每帧”量化对照：~30 帧流式窗内渲染次数 ≤ 时窗/节流值 + 1（纯 rAF = ~30 次）
     expect(renderTimes.length).toBeLessThanOrEqual(
-      Math.floor((STEPS * FRAME_MS) / R37_RENDER_THROTTLE_MS) + 1
+      Math.floor((STEPS * FRAME_MS) / TEST_EXPECTED_THROTTLE_MS) + 1
     );
   });
 
-  it("② 小 buffer（≤ R37_RAF_LIMIT_BYTES）rAF 路径生效：帧回调即渲染，不等任何定时器", () => {
+  it("② 小 buffer（≤ TEST_EXPECTED_RAF_LIMIT）rAF 路径生效：帧回调即渲染，不等任何定时器", () => {
     const view = mountAssistant();
     view.textDelta(0, "hello ");
     // 未冲帧、未推进时钟：任何定时器路径（80ms/300ms）此刻都不应已渲染
@@ -178,29 +209,32 @@ describe("TextBlockView 分档节流（R-37 / Issue #39 首个运行时性能门
     view.textDelta(0, "world");
     flushFrame();
     expect(mdText(view)).toContain("hello world");
-    // 阈值端点：恰在 R37_RAF_LIMIT_BYTES（≤ 含端点）仍走 rAF 档（判据 = buffer.length > 阈值）
+    // 阈值端点：恰在契约阈值 TEST_EXPECTED_RAF_LIMIT（≤ 含端点）仍走 rAF 档（判据 = buffer.length > 阈值；
+    // 判据/驱动均锚定测试侧值——被测阈值下调即红：8192 码元被误判入定时器档、帧冲刷不渲染）
     const boundary = mountAssistant();
-    boundary.textDelta(0, "x".repeat(R37_RAF_LIMIT_BYTES));
+    boundary.textDelta(0, "x".repeat(TEST_EXPECTED_RAF_LIMIT));
     expect(mdText(boundary)).toBe("");
     flushFrame();
-    expect(mdText(boundary).length).toBeGreaterThanOrEqual(R37_RAF_LIMIT_BYTES);
+    expect(mdText(boundary).length).toBeGreaterThanOrEqual(TEST_EXPECTED_RAF_LIMIT);
   });
 
   it("③ 分档升档切换：悬挂 rAF 句柄清理，跨阈值后由节流定时器接管（非帧回调）", () => {
     const view = mountAssistant();
     // 小 buffer → rAF 档句柄悬挂
     view.textDelta(0, "small ");
-    // 追加跨阈值 delta（6 + 8192 = 8198 码元 > 8192）→ 升档
-    view.textDelta(0, "x".repeat(R37_RAF_LIMIT_BYTES));
+    // 追加跨阈值 delta（6 + 8192 = 8198 码元 > 契约阈值 8192）→ 升档（跨阈值驱动亦锚定测试侧值：
+    // 被测阈值上调即红——8198 未越上调后的阈值、悬挂 rAF 不清，帧冲刷即渲染）
+    view.textDelta(0, "x".repeat(TEST_EXPECTED_RAF_LIMIT));
     // 帧到期：升档清理正确时此帧不得渲染（悬挂 rAF 未清则此处按帧渲染已越阈 buffer）
     flushFrame();
     expect(mdText(view)).toBe("");
-    // 节流定时器接管：79ms 不渲染，80ms 到期渲染
-    advance(R37_RENDER_THROTTLE_MS - 1);
+    // 节流定时器接管：79ms 不渲染，80ms 到期渲染——时序判据锚定测试侧字面量（双向：被测节流值下调
+    // 则 79ms 步进内早渲染即红、上调则 80ms 步进未到期不渲染即红）
+    advance(TEST_EXPECTED_THROTTLE_MS - 1);
     expect(mdText(view)).toBe("");
     advance(1);
     expect(mdText(view)).toContain("small ");
-    expect(mdText(view).length).toBeGreaterThan(R37_RAF_LIMIT_BYTES);
+    expect(mdText(view).length).toBeGreaterThan(TEST_EXPECTED_RAF_LIMIT);
   });
 
   it("③ finalize 兜底（buffer 重置/降档点）：大 buffer 悬挂定时器到期不污染权威终稿", () => {
@@ -217,7 +251,9 @@ describe("TextBlockView 分档节流（R-37 / Issue #39 首个运行时性能门
     };
     view.finalize(finalMessage);
     expect(mdText(view)).toContain("FINAL authoritative text");
-    // 悬挂句柄到期（时钟推进 80ms + 帧冲刷）：迟到回调不得把终稿改回流式中间态
+    // 悬挂句柄到期（时钟推进被测自身节流窗 + 帧冲刷）：迟到回调不得把终稿改回流式中间态。
+    // 此处 advance 为纯驱动（被测常量在本文件唯一保留用法）：推被测自己的悬挂窗到期、使迟到回调真正
+    // 执行（写往已脱离文档的旧视图根）——任何节流值下该兜底属性都被真实演练；判据在上行 expect 字面量。
     advance(R37_RENDER_THROTTLE_MS);
     flushFrame();
     expect(mdText(view)).toContain("FINAL authoritative text");
