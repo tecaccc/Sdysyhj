@@ -63,3 +63,7 @@
 - 2026-12-15 第 39 轮审查(c 槽)发现 R-43 → 2026-12-16 平台回流 Issue #45(type:feature,REST 直写)→ 六案 todo 挂起(人类未裁);第 40~44 轮历轮处置跟踪 = filing 链完整 + 修复未落地三证 + 上游 semver 7.8.5 出口未开 + GHSA-rfgr 零演化 + audit 红面在案维持。
 - 2026-12-18 17:0x 总调度裁决修复方向 = 树级 override 7.8.6(R-32 先例)→ 立项 TASK-021(r43-semver)→ 研发子代理(本批)执行:override + install + audit 复归 0 + 全量门禁基线零回归 + 双面核验,全程无断点(执行记录见 §3)。
 - 本批终态:package.json / package-lock.json 两文件待验收;不 commit(任务纪律);#45 平台关闭操作不在本批权限(禁平台操作),留总调度验收后处置。
+
+## §D-11 附记(2026-12-18 17:4x 发版窗口发现)
+
+- **#D-11(P1·CI 阻断)**:TASK-020 落地的 P-13 门禁 release-consistency.test.ts 无条件读取 .gitignore 的本地规范文件 DevelopmentGuidelines/development-guidelines.md —— v0.1.16 后首个发版(v0.1.17)首次在 CI runner 跑该门禁即 ENOENT 双红(Release run 50262807747)。修复=条件读取(existsSync 守卫,缺省时 ledger+任务单为权威面)+ P-10 双态探针(缺文件模拟 4/4 绿)。教训:新门禁入 CI 前须跑一次"CI 形态"自测(无本地文件面)——入 P-10 自查清单项。

@@ -68,7 +68,10 @@ const taskTexts = fs
   .readdirSync(tasksDir)
   .filter((f) => f.endsWith(".md"))
   .map((f) => read(`docs/tasks/${f}`));
-const AUTHORITY_TEXTS = [ledgerText, read("DevelopmentGuidelines/development-guidelines.md"), ...taskTexts];
+// 本地规范文件为 .gitignore 面（CI runner 不存在）——条件读取:缺省时以 ledger + 任务单为权威面,#D-11
+const guidelinesPath = path.join(root, "DevelopmentGuidelines", "development-guidelines.md");
+const guidelinesText = fs.existsSync(guidelinesPath) ? fs.readFileSync(guidelinesPath, "utf8") : "";
+const AUTHORITY_TEXTS = [ledgerText, guidelinesText, ...taskTexts];
 
 /** token 在文本集中存在（负向前瞻防 #D-09 误配 #D-091）。 */
 const tokenResolves = (token: string, texts: string[]): boolean =>
