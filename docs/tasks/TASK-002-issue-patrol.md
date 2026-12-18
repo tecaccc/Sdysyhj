@@ -80,3 +80,5 @@
 | 44 | feature | 2026-12-12 01:2x | 第 30 轮 b 槽回流(R-42 P 表去向列错位,P-12 四证);分诊 todo 挂起 | open(todo ×5) |
 | 45 | feature(R-43) | 2026-12-16 13:0x | 第 39 轮 c 槽回流:semver 7.8.5 ReDoS(audit 18 轮 0 后翻转 2 moderate,随 vsix 双面;override 7.8.6 路径实证);分诊 agent:todo 挂起(处置模式建议=R-32 override 先例) | open(agent:todo) |
 | 45 | feature(R-43) | 2026-12-16 13:1x | 第 39 轮 d 槽独立同判互证 concur(c 槽回流后本会话零重复建号);#45 补双源互证评论 7760136642(d 槽独有增量:P-12 live 失效实证);处置建议维持 override 7.8.6 窄例外,留人类裁决 | open(agent:todo) |
+| 46 | feature | 2026-12-18 15:0x | 对方会话 UI 诊断回流:新建会话点击后 ~10s 无反馈(根因=pi 侧 MCP 重连,github 服务器 ttlMs:0;本仓范围=感知层:即时反馈+防重入+失败收敛);分诊 agent:todo 挂起 | open(agent:todo) |
+| 47 | feature | 2026-12-18 15:0x | 对方会话 UI 诊断回流:思考块头部精简为工具卡同构(去双箭头/中文标签/终稿摘要)+工具卡 emoji 换内联 SVG(currentColor 体系);分诊 agent:todo 挂起 | open(agent:todo) |
