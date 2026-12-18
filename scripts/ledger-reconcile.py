@@ -28,6 +28,10 @@ docs/review/ledger.md P-16 行治理动作列。总调度在关闭 R-NN Issue / 
   ⑤ P-17 证据三件套（警示级，不计入漂移判定）：accepted 行宜附「文件路径 + mtime + commit」
      落地证据（spiral-upward §6 P-NN 状态翻转证据义务）；历史行缺失归 R-35/#37 处置面，
      P-17 生效（2026-12-09）之后翻转的 accepted 行缺失即应在此报告点出并回填。
+  ⑥ P 表结构断言（R-39 结构盲区修复，TASK-022；语义腿前置门）：P 行序列自 P-01 至最大在册
+     编号连续无跳号、行首编号唯一且升序、每行管线列数 == 6（P-14 并入 P-13 的既定豁免除外）；
+     任一断言失败即报「表损坏」并跳过 ④⑤ 语义腿（结构不可信时语义结论必假——R-39 假阴性
+     教训：R-38 损坏表上旧版 --dry-run 曾报「本地腿零漂移」），严格模式 exit 1。
 
 零写动作：本脚本只读（ledger 文本 + git remote 只读命令 + GitHub REST GET），不修改任何文件、
 不执行任何平台写操作；--dry-run 与默认模式在写面上等价（差异仅在退出码判定）。
@@ -50,6 +54,24 @@ P_LINE = re.compile(r"^\|\s*(P-\d+)\s*\|")
 ISSUE_REF = re.compile(r"Issue\s+#?(\d+)")
 CLOSED_ROW_STATES = {"closed", "dismissed"}
 
+# ---- P 表结构断言（⑥ 腿，#41/R-39 修复，TASK-022 落地）----
+# R-38 实证：两轮手工批量正则把 P 表写坏（行首丢失嵌行/多行合一/编号双现），而语义腿零检出
+# （R-39 假阴性：7f65034 损坏表上 --dry-run 报「本地腿零漂移」+ exit 0）。本腿为语义对账前置门，
+# 任一断言失败即报「表损坏」而非语义漂移/零漂移，并令严格模式 exit 1（本地腿硬证据，优先于
+# 「无 token 不完整」判定——表损坏的检出不依赖平台腿）。
+P_EXPECTED_COLS = 6  # P 表管线列数：编号|状态|去向|内容|将拦截的缺陷类|可判定验收方式
+# 序列连续豁免集：P-14 于 2026-12-04 总调度结构清理并入 P-13（ledger P-13 行验收列注记在册），
+# 表内无 P-14 行属既定治理态而非跳号损伤；豁免集外缺号 = 表损坏。
+P_MERGED_ABSENT = {"14"}
+
+# P-10 注入演练留痕（TASK-022 §4，2026-12-18；探针对象 = 本断言组，演练体 = /tmp 副本）：
+#   演练 A 嵌行（R-38 P-07/P-08 形态复刻）：将 P-10 行并入 P-09 行尾（行首「| P-10 |」摘除）
+#     → 严格模式 exit 1，表损坏 ×2（P-09 列数 12≠6 + P-10 序列缺行）；旧版同一损坏表报
+#     「本地腿零漂移」= R-39 假阴性实证的复现位；
+#   演练 B 双现：P-12 行整行复制一份 → exit 1，表损坏 ×2（行首编号重复 P-12 ×2 + 行序非升序）；
+#   演练 C 跳号：整行删除 P-15 → exit 1，表损坏 ×1（P-15 序列缺行）；
+#   假阳性反证：修复后 repo ledger 复跑 → 结构断言 PASS + 本地腿零漂移。
+
 
 def repo_root():
     return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -70,10 +92,61 @@ def parse_ledger(ledger_path):
                         "id": cells[0],
                         "status": cells[1] if len(cells) > 1 else "",
                         "disposition": cells[2] if len(cells) > 2 else "",
+                        "cols": len(cells),  # 管线列数（⑥ 表结构断言判据）
                         "text": line,
                     }
                 )
     return r_rows, p_rows
+
+
+def check_p_table_structure(p_rows):
+    """⑥ P 表结构断言（R-38 损伤形态检出）：序列连续无跳号、行首编号唯一且升序、列数一致。
+
+    返回 (faults, max_num, expected_rows)；faults 非空 = 表损坏，语义腿（④⑤）不可执行。
+    """
+    faults = []
+    if not p_rows:
+        return ["P 表零行——表整体缺失（表损坏）"], 0, 0
+    nums = [int(row["id"][2:]) for row in p_rows]
+    max_num = max(nums)
+    expected_rows = sum(1 for n in range(1, max_num + 1) if str(n) not in P_MERGED_ABSENT)
+    # 行首编号唯一（R-38 双现形态）
+    seen = {}
+    for row in p_rows:
+        seen.setdefault(row["id"], 0)
+        seen[row["id"]] += 1
+    for pid, count in seen.items():
+        if count > 1:
+            faults.append("P 表行首编号重复：{} ×{}（R-38 双现形态，表损坏）".format(pid, count))
+    # 行序升序（行错位形态；相等序列由双现检查独立点名，此处只报严格降序对）
+    for i in range(1, len(nums)):
+        if nums[i] < nums[i - 1]:
+            faults.append(
+                "P 表行序非升序：P-{:02d} 行出现于 P-{:02d} 行之后——疑似行错位（表损坏）".format(nums[i], nums[i - 1])
+            )
+            break
+    # 序列连续（行首丢失嵌行/整行删除形态）
+    missing = [n for n in range(1, max_num + 1) if n not in set(nums) and str(n) not in P_MERGED_ABSENT]
+    if missing:
+        faults.append(
+            "P 表序列跳号：P-{} 缺行（预期 P-01..P-{:02d} 连续无跳号；豁免 = P-14 并入 P-13）——表损坏".format(
+                "/".join("{:02d}".format(n) for n in missing), max_num
+            )
+        )
+    # 每行管线列数一致（多行合一/嵌行形态；P-17 行尾嵌 P-18 的现损伤形态同族）
+    for row in p_rows:
+        if row["cols"] != P_EXPECTED_COLS:
+            faults.append(
+                "P-{} 行列数 {} ≠ {}（管线计数）——疑似多行合一/嵌行（R-38 形态），表损坏".format(
+                    row["id"][2:], row["cols"], P_EXPECTED_COLS
+                )
+            )
+    # 行数兜底（P-00/表内越界编号等零散形态：前四查全过而行数仍不符时点名）
+    if not faults and len(p_rows) != expected_rows:
+        faults.append(
+            "P 表行数 {} ≠ 预期 {}（P-01..P-{:02d} 减并入豁免）——表损坏".format(len(p_rows), expected_rows, max_num)
+        )
+    return faults, max_num, expected_rows
 
 
 def default_repo():
@@ -134,6 +207,18 @@ def main():
     print("== ledger-reconcile（P-16 对账） ==")
     print("ledger: {}  R 行 {} / P 行 {}".format(args.ledger, len(r_rows), len(p_rows)))
 
+    # ⑥ P 表结构断言（语义腿前置门，#41/R-39 修复）——先验表结构再谈语义对账
+    structure_faults, p_max, p_expected = check_p_table_structure(p_rows)
+    if structure_faults:
+        for fault in structure_faults:
+            print("[表损坏] " + fault)
+    else:
+        print(
+            "[表结构] P 表结构断言 PASS：行 {} = 预期 {}（序列 P-01..P-{:02d} 连续无跳号；P-14 并入 P-13 既定豁免）、每行列数 {} 一致、行首编号唯一且升序".format(
+                len(p_rows), p_expected, p_max, P_EXPECTED_COLS
+            )
+        )
+
     drifts, warnings = [], []
 
     owner, repo = (args.owner, args.repo) if args.owner and args.repo else default_repo()
@@ -191,34 +276,41 @@ def main():
     else:
         print("[SKIP] 平台两态/not_planned/计数等价三腿未执行（无 token 或平台不可达）")
 
-    # ④ P 行行内一致（本地腿,无 token 也可判）
-    for row in p_rows:
-        pending = "待裁决" in row["disposition"]
-        if row["status"] == "proposed" and not pending:
-            drifts.append("{} 行状态 proposed 但去向列不含「待裁决」——行内口径漂移".format(row["id"]))
-        if row["status"] in ("accepted", "dismissed") and pending:
-            drifts.append("{} 行状态 {} 但去向列仍「待裁决」——R-35 行内矛盾（批准≠落地,须修去向列或回退状态）".format(row["id"], row["status"]))
-    proposed = sum(1 for row in p_rows if row["status"] == "proposed")
-    accepted = sum(1 for row in p_rows if row["status"] == "accepted")
-    print("P 行：proposed={}（待裁决）accepted={} dismissed/其他={}".format(proposed, accepted, len(p_rows) - proposed - accepted))
+    # ④/⑤ P 行语义腿——仅在表结构 PASS 后执行（结构损坏时行内一致/三件套结论必假：R-38
+    # 损坏表上旧版曾报「本地腿零漂移」= R-39 假阴性实证；先修表再对账）
+    if structure_faults:
+        print("[SKIP] P 行语义腿（④行内一致/⑤三件套）未执行——表损坏，结构不可信，先修表再对账")
+    else:
+        for row in p_rows:
+            pending = "待裁决" in row["disposition"]
+            if row["status"] == "proposed" and not pending:
+                drifts.append("{} 行状态 proposed 但去向列不含「待裁决」——行内口径漂移".format(row["id"]))
+            if row["status"] in ("accepted", "dismissed") and pending:
+                drifts.append("{} 行状态 {} 但去向列仍「待裁决」——R-35 行内矛盾（批准≠落地,须修去向列或回退状态）".format(row["id"], row["status"]))
+        proposed = sum(1 for row in p_rows if row["status"] == "proposed")
+        accepted = sum(1 for row in p_rows if row["status"] == "accepted")
+        print("P 行：proposed={}（待裁决）accepted={} dismissed/其他={}".format(proposed, accepted, len(p_rows) - proposed - accepted))
 
-    # ⑤ P-17 证据三件套（警示级——不计入漂移判定,历史行缺失归 R-35/#37 处置面）
-    for row in p_rows:
-        if row["status"] != "accepted":
-            continue
-        text = row["text"]
-        has_path = bool(re.search(r"(?:/|\.(?:md|ts|py|js|mjs))", row["disposition"]))
-        has_mtime = "mtime" in text
-        has_commit = "commit" in text or re.search(r"\b[0-9a-f]{7,40}\b", row["disposition"]) is not None
-        if not (has_path and has_mtime and has_commit):
-            missing = [name for name, ok in (("路径", has_path), ("mtime", has_mtime), ("commit", has_commit)) if not ok]
-            warnings.append("{} 行 accepted 缺证据三件套（{}）——P-17 生效后翻转的行须补;历史行归 R-35/#37 处置面".format(row["id"], "+".join(missing)))
+        # ⑤ P-17 证据三件套（警示级——不计入漂移判定,历史行缺失归 R-35/#37 处置面）
+        for row in p_rows:
+            if row["status"] != "accepted":
+                continue
+            text = row["text"]
+            has_path = bool(re.search(r"(?:/|\.(?:md|ts|py|js|mjs))", row["disposition"]))
+            has_mtime = "mtime" in text
+            has_commit = "commit" in text or re.search(r"\b[0-9a-f]{7,40}\b", row["disposition"]) is not None
+            if not (has_path and has_mtime and has_commit):
+                missing = [name for name, ok in (("路径", has_path), ("mtime", has_mtime), ("commit", has_commit)) if not ok]
+                warnings.append("{} 行 accepted 缺证据三件套（{}）——P-17 生效后翻转的行须补;历史行归 R-35/#37 处置面".format(row["id"], "+".join(missing)))
 
     for w in warnings:
         print("[P-17 警示] " + w)
     if drifts:
         for d in drifts:
             print("[漂移] " + d)
+    if structure_faults:
+        verdict = "表损坏 {} 处——P 表结构断言触发，先修表再对账（④⑤ 语义腿已跳过，「零漂移」结论不可作数）".format(len(structure_faults))
+    elif drifts:
         verdict = "发现 {} 项漂移".format(len(drifts))
     else:
         verdict = "本地腿零漂移" + ("；平台腿未执行" if issues is None else "；两腿一致")
@@ -227,6 +319,8 @@ def main():
     if args.dry_run:
         print("（--dry-run：只报不判,恒 exit 0）")
         return 0
+    if structure_faults:
+        return 1  # 表损坏 = 本地腿硬证据失败，优先于「无 token 不完整」判定（演练无 token 可复现红）
     if issues is None and token is None:
         return 2
     return 1 if drifts else 0
