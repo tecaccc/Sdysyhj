@@ -1391,6 +1391,108 @@ describe("FR-CHAT-11 用户消息单次展示（TASK-008 §10.12 D2/D3/D9 单元
   });
 });
 
+describe("Issue #46：会话重建操作防重入与失败复位（TASK-025）", () => {
+  /** 在途窗口注入：newSession/switchSession 悬挂至手动 resolve（无时钟、确定性）。 */
+  function gate(): { promise: Promise<void>; release: () => void } {
+    let release!: () => void;
+    const promise = new Promise<void>((r) => (release = r));
+    return { promise, release };
+  }
+
+  it("防重入：newSession 在途时重复调用零二次派发（fake 调用计数）+ debug 留痕；成功后复位可再派发", async () => {
+    const { bridge, fakes, events, logger } = makeBridge();
+    await bridge.start();
+    const fake = fakes[0];
+    const g = gate();
+    fake.newSessionGate = g.promise;
+
+    const first = bridge.newSession(); // 进入在途（newSession RPC 悬挂）
+    const dup1 = bridge.newSession(); // 在途重复 → 吞并（不派发第二个 RPC）
+    const dup2 = bridge.newSession();
+    expect(logger.lines.some((l) => l.startsWith("[debug] 忽略重复新建会话请求"))).toBe(true); // 吞并留痕口径
+    await waitFor(() => fake.newSessions === 1, 2000, "首次 new_session 派发（微任务链落地）");
+    expect(fake.newSessions).toBe(1); // 零二次派发：三个在途调用收敛为一次派发
+
+    g.release();
+    await Promise.all([first, dup1, dup2]);
+    expect(fake.newSessions).toBe(1); // 吞并后不补派（不是排队而是丢弃）
+    expect(kinds(events)).toContain("session_reset"); // 成功路径权威清场信号照发
+
+    await bridge.newSession(); // 复位后恢复派发
+    expect(fake.newSessions).toBe(2);
+    await bridge.dispose();
+  });
+
+  it("失败复位：new_session RPC 拒绝 → 错误原样上抛（chatPanel guard 通道承接）+ 标志复位可再派发", async () => {
+    const { bridge, fakes } = makeBridge();
+    await bridge.start();
+    const fake = fakes[0];
+    fake.newSessionError = new Error("mock new_session rpc failure");
+
+    await expect(bridge.newSession()).rejects.toThrow("mock new_session rpc failure");
+    expect(fake.newSessions).toBe(1);
+
+    fake.newSessionError = null; // 失败为一次性：复位标志后下次调用正常派发
+    await bridge.newSession();
+    expect(fake.newSessions).toBe(2); // 失败后未死锁：恢复派发
+    await bridge.dispose();
+  });
+
+  it("失败恢复一致性（保守版②）：new_session RPC 失败时权威快照不清空（消息区不空屏的宿主侧基线）", async () => {
+    const { bridge, fakes } = makeBridge();
+    await bridge.start();
+    const fake = fakes[0];
+    fake.messages = [{ role: "user", content: "keep me", timestamp: 1 }] as AgentMessage[];
+    await bridge.reloadHistory();
+    const before = bridge.getUiMessages();
+    expect(before).toHaveLength(1);
+
+    fake.newSessionError = new Error("mock new_session rpc failure");
+    await expect(bridge.newSession()).rejects.toThrow("mock new_session rpc failure");
+    expect(bridge.getUiMessages()).toEqual(before); // 旧消息保留：失败不清权威快照
+    await bridge.dispose();
+  });
+
+  it("同标志覆盖 switch/refresh 入口：newSession 在途时两者均吞并，完成后恢复派发", async () => {
+    const { bridge, fakes, events } = makeBridge();
+    await bridge.start();
+    const fake = fakes[0];
+    const g = gate();
+    fake.newSessionGate = g.promise;
+
+    const op = bridge.newSession();
+    await bridge.switchSession("/tmp/other.jsonl"); // 在途 → 吞并
+    await bridge.reloadHistory(); // 在途 → 吞并
+    expect(fake.switchSessions).toEqual([]); // 零派发（refresh 亦未发 get_messages/事件）
+    expect(events.filter((e) => e.kind === "history_loaded")).toHaveLength(1); // 仅启动时一次：吞并的 reloadHistory 未发事件
+    expect(events.some((e) => e.kind === "toast" && (e as { text: string }).text === "会话已刷新")).toBe(false);
+
+    g.release();
+    await op;
+    await bridge.switchSession("/tmp/other.jsonl"); // 复位后恢复派发
+    expect(fake.switchSessions).toEqual(["/tmp/other.jsonl"]);
+    await bridge.dispose();
+  });
+
+  it("互斥对称面：switchSession 在途时 newSession 被吞并，完成后恢复派发", async () => {
+    const { bridge, fakes } = makeBridge();
+    await bridge.start();
+    const fake = fakes[0];
+    const g = gate();
+    fake.switchSessionGate = g.promise;
+
+    const op = bridge.switchSession("/tmp/a.jsonl");
+    await bridge.newSession(); // 在途 → 吞并
+    expect(fake.newSessions).toBe(0);
+
+    g.release();
+    await op;
+    await bridge.newSession(); // 复位后恢复派发
+    expect(fake.newSessions).toBe(1);
+    await bridge.dispose();
+  });
+});
+
 async function waitFor(predicate: () => boolean, timeoutMs = 2000, label = "condition"): Promise<void> {
   const start = Date.now();
   for (;;) {

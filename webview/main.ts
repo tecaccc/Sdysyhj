@@ -187,6 +187,43 @@ function showExternalChangeBanner(detail: string): void {
   errorsEl.appendChild(banner);
 }
 
+// ---------- 新建会话在途反馈（Issue #46：点击即时反馈 + 成败两路复位） ----------
+
+/** 新建会话在途占位条（消息区「正在新建会话…」；在场 = 在途） */
+let newSessionPendingEl: HTMLElement | null = null;
+
+/**
+ * btn-new 点击即时反馈（Issue #46 验收「点击 <100ms 可见」）：同步禁用按钮 + toast +
+ * 消息区占位条（感知层治标——new_session RPC 在 pi 侧含 teardown+runtime 重建，远程 MCP
+ * 时实测 10–12.5s，点击即给可见反馈）。占位为叠加不清场：旧消息保留到 session_reset
+ * 权威 clearMessages 到达（成功路径天然覆盖占位条）；失败（error）仅撤占位 + 复位按钮、
+ * 不清消息列表（保守版②：消息区不空屏）。占位条复用既有 .toast 条样式（styles.css
+ * 属 #47/#48 域，本批不动）。防重入第一道在点击处（disabled 检查），宿主侧 in-flight
+ * 标志（PiBridge.beginSessionOp）为权威兑底。
+ */
+function beginNewSessionFeedback(): void {
+  if (newSessionPendingEl) return; // 已在途：不重复叠加反馈
+  newBtn.disabled = true;
+  showToast("正在新建会话…");
+  const bar = document.createElement("div");
+  bar.id = "new-session-pending";
+  bar.className = "toast";
+  bar.textContent = "正在新建会话…";
+  messagesEl.appendChild(bar);
+  newSessionPendingEl = bar;
+}
+
+/**
+ * 反馈复位（成功/失败两路径收敛点）：按钮恢复 + 撤占位条。消息列表清理只由
+ * session_reset/history_loaded 权威路径执行（成功路径 clearMessages 已清占位，此处撤引用
+ * + 复位按钮；失败路径不清消息——Issue #46 验收「错误卡片可见 / 按钮复位 / 消息区不空屏」）。
+ */
+function endNewSessionFeedback(): void {
+  newBtn.disabled = false;
+  newSessionPendingEl?.remove();
+  newSessionPendingEl = null;
+}
+
 // ---------- 状态展示 ----------
 
 const STATE_TEXT: Record<RunState, string> = {
@@ -228,7 +265,11 @@ function sendInput(): void {
 
 sendBtn.addEventListener("click", sendInput);
 stopBtn.addEventListener("click", () => post({ kind: "abort" }));
-newBtn.addEventListener("click", () => post({ kind: "new_session" }));
+newBtn.addEventListener("click", () => {
+  if (newBtn.disabled) return; // 在途重复点击不发送（jsdom .click() 可穿透 disabled；生产浏览器 disabled 本身不激活，此处兼容兑底）
+  beginNewSessionFeedback(); // Issue #46：点击即时反馈（<100ms 同步可见）
+  post({ kind: "new_session" });
+});
 historyBtn.addEventListener("click", () => post({ kind: "open_history" }));
 settingsBtn.addEventListener("click", () => post({ kind: "open_settings" }));
 sessionNameEl.addEventListener("click", () => post({ kind: "rename_session" }));
@@ -471,11 +512,13 @@ function handleHostMessage(raw: unknown): void {
       clearMessages();
       sessionNameEl.textContent = msg.name || "未命名会话";
       invalidateSlashCommands(); // 会话切换后命令全集重取（prompt 模板/skills 随会话）
+      endNewSessionFeedback(); // Issue #46：新建成功复位（占位条已被 clearMessages 权威清场，此处撤引用 + 复位按钮）
       break;
     }
     case "history_loaded": {
       loadHistory(msg.messages);
       invalidateSlashCommands();
+      endNewSessionFeedback(); // Issue #46：权威重建到达即复位（成功路径兑底——含崩溃重启后的历史重放）
       break;
     }
     case "user_message": {
@@ -551,6 +594,7 @@ function handleHostMessage(raw: unknown): void {
       break;
     }
     case "error": {
+      endNewSessionFeedback(); // Issue #46：失败路径复位按钮 + 撤占位；消息列表不动（保守版②不空屏）
       showError(msg.message, msg.hint);
       break;
     }

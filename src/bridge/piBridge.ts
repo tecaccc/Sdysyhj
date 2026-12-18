@@ -200,6 +200,13 @@ export class PiBridge extends TypedEmitter<BridgeEventMap> {
   private disposed = false;
   /** 会话陈旧（外部修改待刷新）：拦截后续 prompt，直至刷新完成（FR-SESS-07） */
   private sessionStale = false;
+  /**
+   * 会话重建类操作（newSession/switchSession/reloadHistory）在途标志（Issue #46 防重入）：
+   * pi 侧 new_session = 旧会话 teardown + runtime 整体重建（用户级远程 MCP 重连实测 10–12.5s），
+   * 在途期间到达的重复触发一律吞并（debug 日志留痕、零二次 RPC 派发），操作结束（成功/
+   * 失败）后复位——同一标志覆盖 new_session / switch_session / refresh_session 三入口。
+   */
+  private sessionOpInFlight = false;
   /** #D-03：extension_error toast 去重（key=extensionPath+\0+error → 上次 toast 时刻；仅抑制重复 toast，日志始终全量） */
   private extensionErrorToastAt = new Map<string, number>();
 
@@ -447,40 +454,54 @@ export class PiBridge extends TypedEmitter<BridgeEventMap> {
   }
 
   async newSession(): Promise<void> {
-    const client = await this.requireClient();
-    if (!client) return;
-    await this.safeAbort();
-    await client.newSession();
-    this.sessionStale = false;
-    if (this.options.thinkingDefault && this.options.thinkingDefault.length > 0) {
-      // 新会话默认 thinking 等级；枚举由 pi 校验（透传不固化）
-      try {
-        await client.setThinkingLevel(this.options.thinkingDefault);
-      } catch (err) {
-        this.options.logger.warn(`应用 thinkingDefault 失败：${err instanceof Error ? err.message : String(err)}`);
+    if (!this.beginSessionOp("新建会话")) return;
+    try {
+      const client = await this.requireClient();
+      if (!client) return;
+      await this.safeAbort();
+      await client.newSession();
+      this.sessionStale = false;
+      if (this.options.thinkingDefault && this.options.thinkingDefault.length > 0) {
+        // 新会话默认 thinking 等级；枚举由 pi 校验（透传不固化）
+        try {
+          await client.setThinkingLevel(this.options.thinkingDefault);
+        } catch (err) {
+          this.options.logger.warn(`应用 thinkingDefault 失败：${err instanceof Error ? err.message : String(err)}`);
+        }
       }
+      // 失败恢复一致性（Issue #46 保守版②）：权威 uiMessages 仅在 new_session RPC 成功后清空
+      // ——RPC 失败时错误原样上抛（chatPanel guard → error 卡片），宿主快照与 webview 视图
+      // 均保持旧消息（消息区不空屏），webview 撤占位 + 复位按钮即收敛，无需重放 history_loaded。
+      this.uiMessages = [];
+      this.lastQueueSnapshot = null; // 新会话队列为空：旧快照不作数
+      await this.refreshState(true);
+      await this.refreshHistory();
+      this.setRunState("idle");
+      this.emit("toast", { text: "已新建会话（旧会话已保留）" });
+      this.options.logger.info("新建会话");
+    } finally {
+      this.endSessionOp();
     }
-    this.uiMessages = [];
-    this.lastQueueSnapshot = null; // 新会话队列为空：旧快照不作数
-    await this.refreshState(true);
-    await this.refreshHistory();
-    this.setRunState("idle");
-    this.emit("toast", { text: "已新建会话（旧会话已保留）" });
-    this.options.logger.info("新建会话");
   }
 
   async switchSession(sessionPath: string): Promise<void> {
-    const client = await this.requireClient();
-    if (!client) return;
-    await this.safeAbort();
-    await client.switchSession(sessionPath);
-    this.sessionStale = false;
-    this.uiMessages = [];
-    this.lastQueueSnapshot = null; // 切换后会话队列状态未知且与旧快照无关
-    await this.refreshState(true);
-    await this.refreshHistory();
-    this.setRunState("idle");
-    this.options.logger.info(`切换会话：${sessionPath}`);
+    if (!this.beginSessionOp("切换会话")) return;
+    try {
+      const client = await this.requireClient();
+      if (!client) return;
+      await this.safeAbort();
+      await client.switchSession(sessionPath);
+      this.sessionStale = false;
+      // 同 newSession 保守版②：RPC 失败不清权威快照（视图保持旧消息）
+      this.uiMessages = [];
+      this.lastQueueSnapshot = null; // 切换后会话队列状态未知且与旧快照无关
+      await this.refreshState(true);
+      await this.refreshHistory();
+      this.setRunState("idle");
+      this.options.logger.info(`切换会话：${sessionPath}`);
+    } finally {
+      this.endSessionOp();
+    }
   }
 
   async renameSession(name: string): Promise<void> {
@@ -496,10 +517,15 @@ export class PiBridge extends TypedEmitter<BridgeEventMap> {
 
   /** FR-SESS-07：用户确认后刷新，避免静默使用陈旧状态；刷新完成解除交互拦截。 */
   async reloadHistory(): Promise<void> {
-    await this.refreshHistory();
-    this.sessionStale = false;
-    this.watcher.markSynced();
-    this.emit("toast", { text: "会话已刷新" });
+    if (!this.beginSessionOp("刷新会话")) return;
+    try {
+      await this.refreshHistory();
+      this.sessionStale = false;
+      this.watcher.markSynced();
+      this.emit("toast", { text: "会话已刷新" });
+    } finally {
+      this.endSessionOp();
+    }
   }
 
   async listModels(): Promise<ModelInfo[]> {
@@ -583,6 +609,21 @@ export class PiBridge extends TypedEmitter<BridgeEventMap> {
     if (this.client) return this.client;
     this.emit("error", { message: "pi 运行时尚未就绪。", hint: "请稍候或重新打开面板。" });
     return null;
+  }
+
+  /** Issue #46 防重入：会话重建类操作在途时吞并重复触发（debug 留痕），返回 false 不放行。 */
+  private beginSessionOp(op: string): boolean {
+    if (this.sessionOpInFlight) {
+      this.options.logger.debug(`忽略重复${op}请求：会话重建操作在途（Issue #46 防重入）`);
+      return false;
+    }
+    this.sessionOpInFlight = true;
+    return true;
+  }
+
+  /** Issue #46 防重入：会话重建类操作结束（成功/失败均经 finally 到此）复位在途标志。 */
+  private endSessionOp(): void {
+    this.sessionOpInFlight = false;
   }
 
   private async safeAbort(): Promise<void> {

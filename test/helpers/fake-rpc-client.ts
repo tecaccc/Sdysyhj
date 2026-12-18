@@ -20,6 +20,12 @@ export class FakeRpcClient implements PiRpcClient {
   setThinkingLevels: string[] = [];
   cycleThinkingCalls = 0;
   setSessionNames: string[] = [];
+  /** Issue #46 防重入单测：非 null 时 newSession 悬挂至该 Promise resolve（在途窗口注入）。 */
+  newSessionGate: Promise<void> | null = null;
+  /** Issue #46 失败复位单测：非 null 时 newSession 以该错误拒绝（失败路径注入）。 */
+  newSessionError: Error | null = null;
+  /** Issue #46 防重入单测：非 null 时 switchSession 悬挂至该 Promise resolve（在途窗口注入）。 */
+  switchSessionGate: Promise<void> | null = null;
 
   /** 可配置响应 */
   promptResult: PromptAcceptance = { ok: true, disposition: "started" };
@@ -123,13 +129,16 @@ export class FakeRpcClient implements PiRpcClient {
   }
 
   async newSession(): Promise<{ cancelled: boolean }> {
-    this.newSessions += 1;
+    this.newSessions += 1; // 派发即计数（Issue #46 防重入判据：在途二次调用不派发 = 计数不增）
+    if (this.newSessionGate) await this.newSessionGate;
+    if (this.newSessionError) throw this.newSessionError;
     this.messages = [];
     return { cancelled: false };
   }
 
   async switchSession(sessionPath: string): Promise<{ cancelled: boolean }> {
     this.switchSessions.push(sessionPath);
+    if (this.switchSessionGate) await this.switchSessionGate;
     return { cancelled: false };
   }
 

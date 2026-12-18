@@ -5,7 +5,16 @@ import { RpcClient } from "../../src/bridge/rpcClient";
 import type { RpcEvent } from "../../src/bridge/protocol";
 import { FakeChildProcess, makeFakeSpawn } from "../helpers/fake-child-process";
 
-const flush = () => new Promise((resolve) => setTimeout(resolve, 10));
+const flush = async () => {
+  // 定序化（TASK-025 全量门禁跑红发现，#D-11）：agent_settled 等带 stderr 排空屏障的事件
+  // 经 stderrDrainBarrier 的双 setImmediate 链跨两个事件循环迭代才派发；纯 10ms 定时器在
+  // CPU 过载（30 worker × 少核）下可先于第二枚 setImmediate 到期（实测 2/18 全量跑红，
+  // 断言缺 agent_settled）。先跨两个 check 阶段再保留原 10ms 等待：屏障链确定完成，
+  // 其余同步/微任务路径（响应解析、非屏障事件、stderr 行缓冲）不受影响。
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setTimeout(resolve, 10));
+};
 
 function makeClient(overrides: { requestTimeoutMs?: number } = {}): {
   client: RpcClient;

@@ -21,6 +21,10 @@
 // pi 1.8.0 事件流增量用例（TASK-016 研发组 2 / Issue #29 R-31 / P-15）：1.6.0 起 RPC 客户端
 // 新增接收 session_start 处理器事件（如 entry_appended）——idle 期到达 face → markSynced
 // 即时吸收零误报；增量→用例/豁免映射表见 test/fixtures/golden/README.md（R-31 载体）。
+// TASK-025（Issue #46）即时反馈/防重入 DOM 面：new_session 在途窗口注入（RpcClient 边界
+// 包装：时延/拒绝/计数，R-31 同口径）——btn-new 点击同步禁用 + toast + 占位条（<100ms）、
+// 在途二次点击/二次 post 零二次派发、session_reset 成功复位 + 消息区权威清空、失败路径保守版②
+// （error 卡片可见 / 按钮复位 / 占位撤除 / 消息列表保留不空屏）。
 
 // @vitest-environment jsdom
 
@@ -869,5 +873,126 @@ describe("pi 1.8.0 事件流增量用例（R-31 / Issue #29 / P-15；1.6.0 sessi
     );
     await waitFor(() => document.getElementById("external-change-banner") !== null, 5000, "对照写入检出外部修改");
     expect(h.posted.filter((m) => m.kind === "external_change")).toHaveLength(1);
+  }, 30000);
+});
+
+// ---------- Issue #46：新建会话即时反馈与防重入（TASK-025；感知层治标，不动 RPC 顺序） ----------
+
+/**
+ * new_session RPC 注入控制（TASK-025 / Issue #46）：真实 RpcClient 全部面原样透传（真实
+ * 子进程链路不变），仅 new_session 面可控——派发计数（防重入判据：在途二次触发不派发 =
+ * 计数不增）+ 在途窗口时延（真实 10–12.5s 量级的压缩模拟）+ 失败注入（RPC 拒绝 →
+ * chatPanel guard → error 卡片）。注入点 = RpcClient 边界，同 wrapClientWithEventInjection
+ * 先例（R-31 口径）；桥/面板/冻结 bundle 全链路真实。
+ */
+interface NewSessionInjection {
+  /** new_session RPC 派发计数 */
+  calls: number;
+  /** >0 时 new_session 响应延迟该毫秒数（在途窗口） */
+  delayMs: number;
+  /** 非 null 时 new_session 以该错误拒绝（失败路径） */
+  error: Error | null;
+}
+
+function wrapClientForNewSession(inner: PiRpcClient, injection: NewSessionInjection): PiRpcClient {
+  return {
+    get isRunning() {
+      return inner.isRunning;
+    },
+    start: () => inner.start(),
+    stop: () => inner.stop(),
+    onEvent: (listener) => inner.onEvent(listener),
+    onExit: (listener) => inner.onExit(listener),
+    onStderr: (listener) => inner.onStderr(listener),
+    onAnomaly: (listener) => inner.onAnomaly(listener),
+    prompt: (message, streamingBehavior) => inner.prompt(message, streamingBehavior),
+    steer: (message) => inner.steer(message),
+    followUp: (message) => inner.followUp(message),
+    abort: () => inner.abort(),
+    newSession: async () => {
+      injection.calls += 1; // 派发即计数（防重入断言判据）
+      if (injection.delayMs > 0) await new Promise((r) => setTimeout(r, injection.delayMs));
+      if (injection.error) throw injection.error;
+      return inner.newSession();
+    },
+    switchSession: (sessionPath) => inner.switchSession(sessionPath),
+    getState: () => inner.getState(),
+    getMessages: () => inner.getMessages(),
+    setModel: (provider, modelId) => inner.setModel(provider, modelId),
+    getAvailableModels: () => inner.getAvailableModels(),
+    getCommands: () => inner.getCommands(),
+    setThinkingLevel: (level) => inner.setThinkingLevel(level),
+    cycleThinkingLevel: () => inner.cycleThinkingLevel(),
+    getAvailableThinkingLevels: () => inner.getAvailableThinkingLevels(),
+    setSessionName: (name) => inner.setSessionName(name),
+  };
+}
+
+describe("Issue #46：新建会话即时反馈与防重入（TASK-025；经典面板真实链路）", () => {
+  it("成功路径：点击同步禁用 + toast + 占位条（<100ms）；在途二次点击/二次 post 零二次派发；session_reset 后复位且消息区权威清空", async () => {
+    const injection: NewSessionInjection = { calls: 0, delayMs: 600, error: null };
+    const h = await mountAndReady(undefined, {
+      wrapClient: (inner) => wrapClientForNewSession(inner, injection),
+    });
+    // 前置：fake-pi 默认历史 hello/hi there 两条
+    expect(document.querySelectorAll("#messages-col .message").length).toBe(2);
+
+    const newBtn = document.getElementById("btn-new") as HTMLButtonElement;
+    const t0 = Date.now();
+    newBtn.click(); // 用户点击（真实监听链路：webview main.ts btn-new handler）
+    // ① 即时反馈（Issue #46 验收「点击 <100ms 可见」）：点击返回点同步可见——零事件循环回合，
+    //    即 <100ms 判据的最强形式（同步 DOM 写入即用户可见，无任何等待窗口）
+    expect(newBtn.disabled).toBe(true);
+    expect(document.getElementById("new-session-pending")?.textContent).toBe("正在新建会话…");
+    expect([...document.querySelectorAll("#errors .toast")].some((t) => t.textContent === "正在新建会话…")).toBe(true);
+    expect(Date.now() - t0).toBeLessThan(100);
+    // 占位为叠加不清场：旧消息保留（成功信号 session_reset 未到前不消失）
+    expect(document.querySelectorAll("#messages-col .message").length).toBe(2);
+
+    // ② 防重入（webview 第一道）：在途二次点击不再发送消息（jsdom 点击可穿透 disabled，
+    //    与真实浏览器 disabled 不激活等价拦截）
+    newBtn.click();
+    expect(h.sent.filter((m) => (m as { kind?: string }).kind === "new_session")).toHaveLength(1);
+    // ② 防重入（宿主权威）：在途二次 post 消息被 PiBridge in-flight 标志吞并（RPC 不二派）
+    h.post({ kind: "new_session" });
+    await waitFor(() => injection.calls === 1, 5000, "首次 new_session 派发");
+
+    // ③ 成功复位：session_reset + history_loaded → 按钮复位、占位条清场、消息区权威清空
+    await waitFor(() => !newBtn.disabled, 10000, "新建成功按钮复位");
+    expect(document.getElementById("new-session-pending")).toBeNull();
+    await waitFor(() => document.querySelectorAll("#messages-col .message").length === 0, 10000, "新会话消息区权威清空");
+    await waitFor(
+      () => [...document.querySelectorAll("#errors .toast")].some((t) => t.textContent === "已新建会话（旧会话已保留）"),
+      5000,
+      "成功 toast"
+    );
+    expect(injection.calls).toBe(1); // 全程零二次派发（防重入验收）
+  }, 30000);
+
+  it("失败路径（保守版②）：error 卡片可见、按钮复位、占位条撤除、消息列表保留（消息区不空屏）", async () => {
+    const injection: NewSessionInjection = { calls: 0, delayMs: 200, error: new Error("mock new_session rpc failure") };
+    await mountAndReady(undefined, {
+      wrapClient: (inner) => wrapClientForNewSession(inner, injection),
+    });
+    expect(document.querySelectorAll("#messages-col .message").length).toBe(2);
+
+    const newBtn = document.getElementById("btn-new") as HTMLButtonElement;
+    newBtn.click();
+    // 即时反馈先成立（失败路径同样先有反馈，后收敛复位）
+    expect(newBtn.disabled).toBe(true);
+    expect(document.getElementById("new-session-pending")).not.toBeNull();
+
+    // 失败收敛：RPC 拒绝 → chatPanel guard → error 卡片可见（含可读错误文案）
+    await waitFor(() => document.querySelectorAll(".error-card").length >= 1, 10000, "错误卡片可见");
+    const card = document.querySelector(".error-card")!;
+    expect(card.textContent).toContain("新建会话失败");
+    expect(card.textContent).toContain("mock new_session rpc failure");
+
+    // 复位（失败路径收敛点）：按钮恢复 + 占位条撤除（同一 error handler 内同步完成，无二次等待）
+    expect(newBtn.disabled).toBe(false);
+    expect(document.getElementById("new-session-pending")).toBeNull();
+    // 保守版②：消息列表不清（失败不清场——消息区不空屏，Issue #46 验收）
+    expect(document.querySelectorAll("#messages-col .message").length).toBe(2);
+    expect(injection.calls).toBe(1);
   }, 30000);
 });
