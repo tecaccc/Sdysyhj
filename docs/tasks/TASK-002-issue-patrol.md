@@ -90,3 +90,5 @@
 | 42 | feature(R-40) | 2026-12-18 21:3x | 「逐一解决」批次 TASK-024:判据解耦+四向变异+P-18 条款落地(0bca3b6);REST 回写 agent:done+completed;P-18 accepted | closed |
 | 46/47/48 | feature×3 | 2026-12-19 00:0x | 「逐一解决」批次 UI 三连收官:v0.1.18 双通道确认(run 50325985605,含 #D-12 token 补齐复验);三项 REST 回写 agent:done+completed | closed |
 | 49/50 | feature×2(R-44/R-45) | 2026-12-19 01:3x | 第 44 轮圈间回流:R-44 P-18 指纹错指(行本体已即时修复,P-20 盲区跟踪)/R-45 任务编号双轨碰撞;分诊 agent:todo 挂起 | open(agent:todo ×2) |
+| 51 | feature(R-46) | 2026-12-19 01:2x | 第 44 轮 b 槽回流:P-12 执行输入面缺口失去 open 载体(巡检 prompt 463ee3d9 与 TASK-002 均零 audit 条款);REST 201 建号即分诊 type:feature+agent:todo;P-22 提案随呈 | open(agent:todo) |
+| 52 | feature(R-47) | 2026-12-19 01:2x | 第 44 轮 b 槽回流:#D-NN 编号卫生(#D-12 同号双行 + rpcClient.test.ts #D-11 跨号误引);REST 201 建号即分诊 type:feature+agent:todo;与主槽 #49/#50 同批裁决 | open(agent:todo) |
