@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.17 — 供应链安全:semver ReDoS 树级修复(#45/R-43)
+
+- **修复**:npm audit 18 轮连续 0 后翻转的 2 moderate——pi 运行时树传递依赖 semver 7.8.5 命中 GHSA-rfgr-cjwv-66j6(CVE-2026-137201,ReDoS in range parsing)。采用树级窄例外 override 升级至 **7.8.6**(与 minimatch 11.0.10 override 同族处置模式),audit 复归 0
+- **如实注记**:pi 冻结 bundle 内联面仍为 7.8.5(上游 pi@1.10.0 仍锁 7.8.5,升级出口未开)——已记监控项与 override 退休条件;`npm audit fix --force` 建议降级 pi 至 0.79.3 为陷阱,不采纳
+- 追溯:任务单 docs/tasks/TASK-021-r43-semver.md(人类裁决批次首项);发现报告 report-2026-12-16c §1
+
+
 ## 0.1.16 — 性能精化:流式渲染大 buffer 分档节流 + 首个运行时性能门禁(#39/R-37)
 
 - **大 buffer 分档节流**(#39/R-37/#D-09 二次精化):回复正文流式渲染按 buffer 尺寸分档——≤8KB 保留逐帧平滑(rAF),>8KB 自动退让 80ms 节流(32KB 散文实测主线程占空比 194%→~40%),升档悬挂句柄自动清理、终稿全量重排兜底;短回复平滑感不变,长回复不再饱和主线程
