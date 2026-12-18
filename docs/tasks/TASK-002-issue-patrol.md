@@ -82,3 +82,5 @@
 | 45 | feature(R-43) | 2026-12-16 13:1x | 第 39 轮 d 槽独立同判互证 concur(c 槽回流后本会话零重复建号);#45 补双源互证评论 7760136642(d 槽独有增量:P-12 live 失效实证);处置建议维持 override 7.8.6 窄例外,留人类裁决 | open(agent:todo) |
 | 46 | feature | 2026-12-18 15:0x | 对方会话 UI 诊断回流:新建会话点击后 ~10s 无反馈(根因=pi 侧 MCP 重连,github 服务器 ttlMs:0;本仓范围=感知层:即时反馈+防重入+失败收敛);分诊 agent:todo 挂起 | open(agent:todo) |
 | 47 | feature | 2026-12-18 15:0x | 对方会话 UI 诊断回流:思考块头部精简为工具卡同构(去双箭头/中文标签/终稿摘要)+工具卡 emoji 换内联 SVG(currentColor 体系);分诊 agent:todo 挂起 | open(agent:todo) |
+| 46 | feature | 2026-12-18 15:2x | 巡检收讫分诊:新建会话 10s 无反馈(治标:即时反馈+防重入+失败收敛,根因 pi 侧 new_session RPC 量化实测);创建时仅 type:feature 未挂 todo,本轮补齐(REST 200)+评论留档 7833428923;规格成熟度高,进流水线留人类裁决 | open(agent:todo) |
+| 47 | feature | 2026-12-18 15:2x | 巡检收讫分诊:消息流视觉优化(思考块头部工具卡同构+图标内联 SVG);创建时仅 type:feature 未挂 todo,本轮补齐(REST 200)+评论留档 7833435162;与 #36 定宽先例同域,进流水线留人类裁决 | open(agent:todo) |
