@@ -84,3 +84,4 @@
 | 47 | feature | 2026-12-18 15:0x | 对方会话 UI 诊断回流:思考块头部精简为工具卡同构(去双箭头/中文标签/终稿摘要)+工具卡 emoji 换内联 SVG(currentColor 体系);分诊 agent:todo 挂起 | open(agent:todo) |
 | 46 | feature | 2026-12-18 15:2x | 巡检收讫分诊:新建会话 10s 无反馈(治标:即时反馈+防重入+失败收敛,根因 pi 侧 new_session RPC 量化实测);创建时仅 type:feature 未挂 todo,本轮补齐(REST 200)+评论留档 7833428923;规格成熟度高,进流水线留人类裁决 | open(agent:todo) |
 | 47 | feature | 2026-12-18 15:2x | 巡检收讫分诊:消息流视觉优化(思考块头部工具卡同构+图标内联 SVG);创建时仅 type:feature 未挂 todo,本轮补齐(REST 200)+评论留档 7833435162;与 #36 定宽先例同域,进流水线留人类裁决 | open(agent:todo) |
+| 48 | feature | 2026-12-18 17:2x | 巡检收讫分诊:输入区布局与主操作钮现代化(删插话恒显行/发送停止同槽/textarea 自增高/圆形钮);创建时仅 type:feature 未挂 todo,本轮补齐(REST 200)+评论留档 7836148646;与 #46/#47 同族 UI 诊断回流,进流水线留人类裁决 | open(agent:todo) |
