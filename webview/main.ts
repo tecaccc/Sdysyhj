@@ -32,7 +32,6 @@ const messagesEl = document.getElementById("messages-col") as HTMLElement;
 const errorsEl = document.getElementById("errors-col") as HTMLElement;
 const inputEl = document.getElementById("input") as HTMLTextAreaElement;
 const sendBtn = document.getElementById("btn-send") as HTMLButtonElement;
-const stopBtn = document.getElementById("btn-stop") as HTMLButtonElement;
 const newBtn = document.getElementById("btn-new") as HTMLButtonElement;
 const historyBtn = document.getElementById("btn-history") as HTMLButtonElement;
 const settingsBtn = document.getElementById("btn-settings") as HTMLButtonElement;
@@ -245,26 +244,54 @@ function refreshHeader(model: string, thinkingLevel: string, sessionName: string
 function setRunState(state: RunState): void {
   runState = state;
   const running = isRunning();
-  stopBtn.hidden = !running;
-  sendBtn.hidden = running;
+  // Issue #48：发送/停止同槽——#btn-send 常驻输入壳右下，running 时切停止态
+  // （aria-label/title「发送」→「停止」+ .running 驱动图标 crossfade），点击发 abort；#btn-stop 已退役。
+  sendBtn.classList.toggle("running", running);
+  sendBtn.setAttribute("aria-label", running ? "停止" : "发送");
+  sendBtn.title = running ? "停止" : "发送";
+  // Issue #48：插话模式降级为底部行右侧条件 chip（仅 running 显示，idle 零恒显行；
+  // #send-mode 本体即 chip 载体，仍为 <select>，change 路径与 FR-CHAT-06 语义不变）
+  sendModeEl.hidden = !running;
   inputEl.placeholder = running
     ? `运行中：输入消息以 ${sendModeEl.value === "followUp" ? "follow-up" : "steer"} 方式插话…（Enter 发送）`
     : "输入消息…（Enter 发送 / Shift+Enter 换行；@ 引用文件、/ 呼出命令）";
   statusLine.textContent = statusLine.textContent.replace(/· (空闲|启动中|运行中|已中止|错误)$/, `· ${STATE_TEXT[state]}`);
+  refreshSendEnabled();
 }
 
 // ---------- 输入区 ----------
+
+/** Issue #48：空输入时主钮禁用（对齐 Enter 空文本不发送语义；40% 透明由 CSS 承担）；
+ * running 态恒可用——同槽停止语义永不禁用。 */
+function refreshSendEnabled(): void {
+  sendBtn.disabled = isRunning() ? false : inputEl.value.trim().length === 0;
+}
+
+/** Issue #48：textarea 自动增高——JS 只测内容高（scrollHeight），
+ * 行数收口（min 2 行 / 上限 ~8 行内滚动）由 #input 的 CSS min/max-height 承担。 */
+function autoGrowInput(): void {
+  inputEl.style.height = "auto";
+  const contentHeight = inputEl.scrollHeight;
+  if (contentHeight > 0) inputEl.style.height = `${contentHeight}px`;
+}
 
 function sendInput(): void {
   const text = inputEl.value.trim();
   if (text.length === 0) return;
   post({ kind: "prompt", text, mode: isRunning() ? (sendModeEl.value as "steer" | "followUp") : "auto" });
   inputEl.value = "";
-  inputEl.style.height = "auto";
+  autoGrowInput();
+  refreshSendEnabled();
 }
 
-sendBtn.addEventListener("click", sendInput);
-stopBtn.addEventListener("click", () => post({ kind: "abort" }));
+sendBtn.addEventListener("click", () => {
+  // Issue #48：同槽双态——running 时点击 = 中止（原 #btn-stop 行为），否则发送
+  if (isRunning()) {
+    post({ kind: "abort" });
+    return;
+  }
+  sendInput();
+});
 newBtn.addEventListener("click", () => {
   if (newBtn.disabled) return; // 在途重复点击不发送（jsdom .click() 可穿透 disabled；生产浏览器 disabled 本身不激活，此处兼容兑底）
   beginNewSessionFeedback(); // Issue #46：点击即时反馈（<100ms 同步可见）
@@ -311,6 +338,9 @@ inputEl.addEventListener("keydown", (event) => {
 });
 
 inputEl.addEventListener("input", () => {
+  // Issue #48：自动增高（内容高驱动）+ 空输入禁用态刷新（对齐 Enter 语义）
+  autoGrowInput();
+  refreshSendEnabled();
   // `/` 命令补全菜单（FR-CMD-03 ②）：随输入实时过滤
   updateCommandMenu(inputEl.value);
   // @file 触发（FR-FILE-02，唯一文件引用入口）：输入 @ 且前一字符为行首/空白时弹出文件选择器
@@ -640,4 +670,5 @@ window.addEventListener("message", (event: MessageEvent) => {
 });
 
 // 通知宿主就绪（宿主回放配置/状态/历史）
+refreshSendEnabled(); // Issue #48：初始空输入即禁用（HTML disabled 属性同初值，双保险）
 post({ kind: "ready" });

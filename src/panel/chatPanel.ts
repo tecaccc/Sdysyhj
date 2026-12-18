@@ -231,20 +231,15 @@ export class ChatPanel implements vscode.WebviewViewProvider {
   <div id="errors"><div id="errors-col" class="content-col"></div></div>
   <footer id="input-area">
     <div class="content-col" id="input-col">
-      <div class="input-toolbar">
-        <label class="mode-label">插话模式
-          <select id="send-mode" title="运行中插话模式（FR-CHAT-06）">
-            <option value="steer">steer（运行中插话）</option>
-            <option value="followUp">follow-up（本轮后处理）</option>
-          </select>
-        </label>
-      </div>
       <div class="input-shell" id="input-shell">
         <div id="cmd-menu" class="cmd-menu" role="listbox" aria-label="命令补全" hidden></div>
-        <textarea id="input" rows="3" placeholder="输入消息…（Enter 发送 / Shift+Enter 换行；输入 @ 引用文件、/ 呼出命令）"></textarea>
-        <button id="btn-send" aria-label="发送" title="发送">
-          <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false">
-            <path d="M8 13.2V3.6M8 3.6 4.3 7.3M8 3.6l3.7 3.7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+        <textarea id="input" rows="2" placeholder="输入消息…（Enter 发送 / Shift+Enter 换行；输入 @ 引用文件、/ 呼出命令）"></textarea>
+        <button id="btn-send" aria-label="发送" title="发送" disabled>
+          <svg class="btn-send-icon-up" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false">
+            <path d="M6.8 12.9V7.1H3.9L8 3.1l4.1 4H9.2v5.8Z" fill="currentColor" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" />
+          </svg>
+          <svg class="btn-send-icon-stop" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false">
+            <rect x="4.5" y="4.5" width="7" height="7" rx="2" fill="currentColor" />
           </svg>
         </button>
       </div>
@@ -254,7 +249,10 @@ export class ChatPanel implements vscode.WebviewViewProvider {
         </button>
         <span id="usage-line" class="usage-line" title="上下文用量：最近一条助手消息 token / 上下文窗口">—</span>
         <span class="input-bottom-spacer"></span>
-        <button id="btn-stop" hidden>■ Stop</button>
+        <select id="send-mode" class="steer-chip" hidden title="运行中插话模式（FR-CHAT-06）：steer = 运行中插话；follow-up = 本轮结束后处理">
+          <option value="steer">插话 · steer</option>
+          <option value="followUp">插话 · follow-up</option>
+        </select>
         <div id="model-menu" class="model-menu" role="listbox" aria-label="可用模型" hidden></div>
       </div>
     </div>
