@@ -85,3 +85,4 @@
 | 46 | feature | 2026-12-18 15:2x | 巡检收讫分诊:新建会话 10s 无反馈(治标:即时反馈+防重入+失败收敛,根因 pi 侧 new_session RPC 量化实测);创建时仅 type:feature 未挂 todo,本轮补齐(REST 200)+评论留档 7833428923;规格成熟度高,进流水线留人类裁决 | open(agent:todo) |
 | 47 | feature | 2026-12-18 15:2x | 巡检收讫分诊:消息流视觉优化(思考块头部工具卡同构+图标内联 SVG);创建时仅 type:feature 未挂 todo,本轮补齐(REST 200)+评论留档 7833435162;与 #36 定宽先例同域,进流水线留人类裁决 | open(agent:todo) |
 | 48 | feature | 2026-12-18 17:2x | 巡检收讫分诊:输入区布局与主操作钮现代化(删插话恒显行/发送停止同槽/textarea 自增高/圆形钮);创建时仅 type:feature 未挂 todo,本轮补齐(REST 200)+评论留档 7836148646;与 #46/#47 同族 UI 诊断回流,进流水线留人类裁决 | open(agent:todo) |
+| 45/43 | feature×2 | 2026-12-18 18:0x | 「逐一解决」批次:#45(R-43 semver override → v0.1.17 双通道确认 run 50267646271,含 #D-11 CI 修复复验)与 #43(R-41 宣称勘误)REST 回写 agent:done+completed | closed |
