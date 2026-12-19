@@ -121,13 +121,13 @@
             "Always use the bundled pi runtime shipped with the extension"
           ],
           "default": "auto",
-          "description": "How the pi runtime is resolved (FR-CMD-05).下次启动 pi 子进程时生效（新会话即用新运行时，无需重启插件）。 重载窗口后生效（激活期一次性解析；新会话为同进程 RPC，不改运行时）。",
+          "description": "How the pi runtime is resolved (FR-CMD-05). 重载窗口后生效（激活期一次性解析；新会话为同进程 RPC，不改运行时）。",
           "order": 1
         },
         "sdysyhj.piPath": {
           "type": "string",
           "default": "",
-          "description": "Explicit path to the pi executable. Used when sdysyhj.piRuntime is 'path', or as a first candidate in 'auto' mode.下次启动 pi 子进程时生效（新会话即用新路径，无需重启插件）。 重载窗口后生效（激活期一次性解析；新会话为同进程 RPC，不改路径）。",
+          "description": "Explicit path to the pi executable. Used when sdysyhj.piRuntime is 'path', or as a first candidate in 'auto' mode. 重载窗口后生效（激活期一次性解析；新会话为同进程 RPC，不改路径）。",
           "order": 2
         },
         "sdysyhj.thinkingDefault": {
@@ -140,7 +140,7 @@
           "type": "number",
           "default": 200,
           "minimum": 10,
-          "description": "工具输出卡片保留的尾部行数（默认 200）；“复制全部”始终取完整输出。即时生效（输出截断时读取）。 重载窗口后生效（工具卡截断走激活期快照；! Shell 输出卡为即时活读）。",
+          "description": "工具输出卡片保留的尾部行数（默认 200）；“复制全部”始终取完整输出。 重载窗口后生效（工具卡截断走激活期快照；! Shell 输出卡为即时活读）。",
           "order": 6
         },
         "sdysyhj.pasteBadgeThreshold": {

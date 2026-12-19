@@ -1671,7 +1671,7 @@ settingsColEl.appendChild(settingsGroupsEl);
 const settingsFootnoteEl = document.createElement("div");
 settingsFootnoteEl.className = "settings-footnote";
 settingsFootnoteEl.textContent =
-  "改动经 VS Code 配置存储即时写入（与原生设置 UI 同源双轨，重开/刷新即同步）；输出/粘贴/插话/置顶四项即时生效，piRuntime / piPath / thinkingDefault 为启动期取值，新会话或重新激活后生效。";
+  "改动经 VS Code 配置存储即时写入（与原生设置 UI 同源双轨，重开/刷新即同步）；粘贴/插话/置顶即时生效；输出截断在重载窗口后生效（! Shell 输出卡除外，为即时活读）；piRuntime / piPath / thinkingDefault 为激活期一次性取值，变更须重载窗口后生效。";
 settingsColEl.appendChild(settingsFootnoteEl);
 
 /** Issue #60：thinkingDefault 实拉 combobox 建议面（datalist 节点；thinking_levels 消息接入重建；挂屏内随路由可见）。 */
