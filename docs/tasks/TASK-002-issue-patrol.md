@@ -103,3 +103,4 @@
 | 54~57 | feature×3+bug×1(R-48~R-51) | 2026-12-19 13:2x | 第 45 轮 c 槽回流:R-48 粘贴双份(P1,即时修复)/R-49 批内不回填(行已补翻)/R-50 门禁负载闪红(#D-12 同族,待修)/R-51 死 CSS(已删);分诊:R-48 修后随批闭环,其余 todo | open ×3 |
 | 55/56/57 | feature×3 | 2026-12-19 14:2x | 自主裁决授权首单:#55(R-49 行回填+防再犯判据闭环)/#56(R-50 P-23 accepted 复跑窗口径)/#57(R-51 死 CSS 已删亲证);三张 REST 回写 agent:done+completed | closed |
 | 53/54 | feature+bug | 2026-12-19 14:4x | v0.1.19 双通道确认(run 50451743864+vsix),自主裁决授权回写:#53 四阶段闭环(agent:done+completed)/#54 R-48 修复+判据锚闭环 | closed |
+| 58 | feature | 2026-12-19 16:2x | 人类指令直建（Composer 交互调研沉淀，通道 B 输入）：深化第二波三批次——A 纯 webview（行内停止钮/tok/s/计量表/队列条目/草稿搁置）+ B 宿主小增（一键压缩/选择器搜索 pin）+ C Shell 直通（! 前缀变身+run_shell 通道）；#53 阶段三续篇+#48 方案演进（去重关联已呈）；REST 201 建号即分诊 type:feature+agent:todo；无 R-NN 对应（人类输入） | open(agent:todo) |
