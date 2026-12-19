@@ -15,12 +15,40 @@ import type { SdysyhjConfig } from "../util/config";
 import type { Logger } from "../util/log";
 import { SessionFileWatcher, defaultSessionsRoot, encodeSessionDirName, listSessions, mostRecentSession } from "../session/sessionStore";
 import { firstLine, truncateToTail } from "../util/text";
-import { isHostToWebview, type HostToWebview, type SessionSidebarItem, type WebviewToHost } from "./messages";
+import { isHostToWebview, type HostToWebview, type SessionSidebarItem, type SettingsItemState, type SettingsScope, type SettingsValue, type WebviewToHost } from "./messages";
 
 export type { StartupError } from "./hostActions";
 
 /** Issue #58 C-⑩：! shell 直通执行超时上限（spec「如 30s」定值；超时 SIGTERM 终止）。 */
 const SHELL_TIMEOUT_MS = 30_000;
+
+// ---------- Issue #59：内置设置屏（settings 读写宿主面） ----------
+
+/**
+ * Issue #59：sdysyhj.* 设置屏键清单（与 package.json contributes.configuration 同源；
+ * 集中单处 = 漏新增项时设置屏不静默缺行，键面断言在单测锚定）。
+ */
+const SETTINGS_KEYS = [
+  "piRuntime",
+  "piPath",
+  "thinkingDefault",
+  "outputTailLines",
+  "pasteBadgeThreshold",
+  "pinnedModels",
+  "sendMode",
+] as const;
+
+/**
+ * Issue #59：写后即时重推 config 的键集（config 消息四字段承载的 webview 消费面；
+ * 其余键写入仅持久化——启动期消费点[piRuntime/piPath/thinkingDefault]与新会话重建后生效，
+ * 与 VS Code 原生设置 UI 同款边界，非本面可即时化）。
+ */
+const SETTINGS_CONFIG_PUSH_KEYS = new Set<string>([
+  "outputTailLines",
+  "sendMode",
+  "pasteBadgeThreshold",
+  "pinnedModels",
+]);
 
 /** Issue #58 C-⑩：shell 直通 spawn 函数（缺省 = child_process.spawn 直跑；测试注入 fake，
  *  rpcClient SpawnFn 注入缝先例同构）。 */
@@ -165,21 +193,7 @@ export class ChatPanel implements vscode.WebviewViewProvider {
     const msg = raw as unknown as WebviewToHost;
     switch (msg.kind) {
       case "ready": {
-        const config = this.getConfig();
-        // Issue #53 阶段三:粘贴徽标阈值(chatPanel 配置读取路径;SdysyhjConfig 未扩字段,直取工作区配置)
-        const pasteBadge = vscode.workspace.getConfiguration("sdysyhj").get<number>("pasteBadgeThreshold", 15);
-        // Issue #58 B-⑨:预置 pin 直取工作区配置(阶段三同构,SdysyhjConfig 不扩字段;非法项静默剔除)
-        const pinnedModels = (vscode.workspace.getConfiguration("sdysyhj").get<unknown[]>("pinnedModels", []) ?? []).filter(
-          (p): p is string => typeof p === "string" && p.trim().length > 0
-        );
-        this.post({
-          kind: "config",
-          tailLines: config.outputTailLines,
-          sendMode: config.sendMode,
-          workspaceLabel: path.basename(this.cwd),
-          pasteBadgeThreshold: pasteBadge,
-          pinnedModels,
-        });
+        this.pushWebviewConfig();
         const startupError = this.getStartupError();
         if (startupError) {
           this.post({ kind: "error", message: startupError.message, hint: startupError.hint });
@@ -249,8 +263,32 @@ export class ChatPanel implements vscode.WebviewViewProvider {
         await this.guard(() => this.bridge.setModel(msg.provider, msg.modelId), "切换模型失败");
         break;
       case "open_settings":
-        void vscode.commands.executeCommand("workbench.action.openSettings", "sdysyhj");
+      case "request_settings":
+        // Issue #59：open_settings 语义升级——⚙ 入口不再跳转系统设置，webview 内置设置屏
+        // 由 settings_state 权威快照填充（双轨同源：VS Code 原生设置 UI 保留为存储层，
+        // 两轨读同一 vscode.workspace 配置面，零新建存储）；request_settings = 同一读取通道
+        // （设置屏重开/手动刷新重取快照）。写入后亦经 pushSettingsState 回读闭环（读写即时生效）。
+        this.pushSettingsState();
         break;
+      case "update_setting":
+      case "reset_setting": {
+        // Issue #59：settings 写入面（作用域路由三规则：②写目标作用域按序未显式→明确指定；
+        // ③无工作区 → workspace 目标降级 global；重读回推 settings_state 保证双轨一致）。
+        await this.guard(async () => {
+          const scope = this.resolveSettingsScope(msg.scope);
+          const value = msg.kind === "update_setting" ? msg.value : undefined;
+          await vscode.workspace
+            .getConfiguration("sdysyhj")
+            .update(msg.key, value, scope === "workspace" ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global);
+          this.logger.info(
+            `设置更新（Issue #59）：${msg.key} → ${value === undefined ? "（重置）" : typeof value === "string" ? value : JSON.stringify(value)} @${scope}`
+          );
+          this.pushSettingsState();
+          // 读写即时生效（webview 消费面）：config 消息承载四字段重推，面板内行为面同步收敛
+          if (SETTINGS_CONFIG_PUSH_KEYS.has(msg.key)) this.pushWebviewConfig();
+        }, "设置更新失败");
+        break;
+      }
       case "open_external":
         void vscode.env.openExternal(vscode.Uri.parse(msg.url));
         break;
@@ -400,6 +438,56 @@ export class ChatPanel implements vscode.WebviewViewProvider {
     } catch {
       return null;
     }
+  }
+
+  /**
+   * Issue #59：设置项单键快照（vscode.workspace 配置面 inspect 三层 → SettingsItemState；
+   * 生效值 = 作用域路由规则①解析链 workspace > global > 默认，与 VS Code 原生设置 UI
+   * 同源同口径；返回原值不归一——消费面 readConfig 独立兜底，设置屏展示与原生 UI 一致）。
+   */
+  private readSettingsItem(key: string): SettingsItemState {
+    const inspected = vscode.workspace.getConfiguration("sdysyhj").inspect<SettingsValue>(key);
+    const globalValue = inspected?.globalValue;
+    const workspaceValue = inspected?.workspaceValue;
+    const value = workspaceValue !== undefined ? workspaceValue : globalValue !== undefined ? globalValue : inspected?.defaultValue;
+    const effectiveScope = workspaceValue !== undefined ? "workspace" : globalValue !== undefined ? "global" : "default";
+    return { key, value, effectiveScope, globalValue, workspaceValue };
+  }
+
+  /** Issue #59：设置屏快照推送（open_settings/request_settings 读取面 + 写入后回读闭环共源）。 */
+  private pushSettingsState(): void {
+    const items = SETTINGS_KEYS.map((key) => this.readSettingsItem(key));
+    this.post({ kind: "settings_state", items, workspaceScopeAvailable: !this.noWorkspace });
+  }
+
+  /**
+   * Issue #59：config 消息组帧（ready 与写后即时生效重推共源；载荷面 = 既有四字段 + 阶段三/
+   * B-⑨ 扩展字段，零新成员）。原 ready 内联体机械提取，行为零变化。
+   */
+  private pushWebviewConfig(): void {
+    const config = this.getConfig();
+    // Issue #53 阶段三:粘贴徽标阈值(chatPanel 配置读取路径;SdysyhjConfig 未扩字段,直取工作区配置)
+    const pasteBadge = vscode.workspace.getConfiguration("sdysyhj").get<number>("pasteBadgeThreshold", 15);
+    // Issue #58 B-⑨:预置 pin 直取工作区配置(阶段三同构,SdysyhjConfig 不扩字段;非法项静默剔除)
+    const pinnedModels = (vscode.workspace.getConfiguration("sdysyhj").get<unknown[]>("pinnedModels", []) ?? []).filter(
+      (p): p is string => typeof p === "string" && p.trim().length > 0
+    );
+    this.post({
+      kind: "config",
+      tailLines: config.outputTailLines,
+      sendMode: config.sendMode,
+      workspaceLabel: path.basename(this.cwd),
+      pasteBadgeThreshold: pasteBadge,
+      pinnedModels,
+    });
+  }
+
+  /**
+   * Issue #59：作用域路由规则③——写入目标作用域解析：无工作区时 workspace 目标降级 global
+   * （写入不失败不静默丢弃；webview 侧工作区档同面禁用，此处为宿主兑底）。
+   */
+  private resolveSettingsScope(scope: SettingsScope): SettingsScope {
+    return scope === "workspace" && this.noWorkspace ? "global" : scope;
   }
 
   /**

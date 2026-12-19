@@ -5,6 +5,9 @@ import type {
   ModelSummary,
   RunState,
   SessionSidebarItem,
+  SettingsItemState,
+  SettingsScope,
+  SettingsValue,
   SlashCommandInfo,
   UiMessage,
   WebviewToHost,
@@ -1120,7 +1123,12 @@ newBtn.addEventListener("click", () => {
   post({ kind: "new_session" });
 });
 historyBtn.addEventListener("click", () => post({ kind: "open_history" }));
-settingsBtn.addEventListener("click", () => post({ kind: "open_settings" }));
+settingsBtn.addEventListener("click", () => {
+  // Issue #59：⚙ 语义升级——本地路由设置屏（再点返回聊天）；open_settings 仅在进入时
+  // 请求权威快照（不再跳转 VS Code 系统设置；原生 UI 保留为存储层双轨）
+  if (settingsRouteActive) exitSettingsRoute();
+  else enterSettingsRoute();
+});
 sessionNameEl.addEventListener("click", () => post({ kind: "rename_session" }));
 statusLine.addEventListener("click", () => post({ kind: "switch_model" }));
 statusLine.addEventListener("dblclick", () => post({ kind: "switch_thinking" }));
@@ -1456,6 +1464,427 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") handleModelMenuDismiss(null, "Escape");
 });
 
+// ---------- Issue #59：聊天面板内置设置屏（webview 路由页 + settings 读写通道） ----------
+// ⚙ 既有 open_settings 语义升级：不再跳转 VS Code 系统设置，面板内路由到内置设置屏
+// （双轨同源：存储层 = VS Code 配置面，原生设置 UI 保留可继续直接编辑同一存储；本屏「↻」
+// 经 request_settings 重取快照同步）。节点全部 webview 层手术创建（#58 批次 A/C 同口径，
+// chatPanel 模板零改动）；路由 = 隐藏聊天列（消息/错误/输入区）+ 显示设置屏，头部与侧栏保留。
+
+/** 路由隐藏面（#chat-main 内三节点；hidden 属性 UA display:none 生效——无 display 覆盖规则）。 */
+const errorsWrapEl = document.getElementById("errors") as HTMLElement;
+const inputAreaEl = document.getElementById("input-area") as HTMLElement;
+
+/**
+ * Issue #59：设置屏静态文案/控件表（现有 sdysyhj.* 全部 7 键；分组呈现）。
+ * 控件原生形态（select/input/textarea）= #59 交付面；enum 分段/stepper/路径浏览/
+ * thinkingDefault 实拉 combobox = #60 排队域，不在本面。数值下界与 package.json
+ * minimum 同源（outputTailLines 10 / pasteBadgeThreshold 0）。
+ */
+interface SettingsFieldDef {
+  key: string;
+  group: string;
+  label: string;
+  desc: string;
+  type: "enum" | "string" | "number" | "stringArray";
+  options?: Array<{ value: string; label: string }>;
+  minimum?: number;
+  placeholder?: string;
+}
+
+const SETTINGS_FIELDS: SettingsFieldDef[] = [
+  {
+    key: "piRuntime",
+    group: "运行时",
+    label: "pi 运行时来源",
+    desc: "auto = 优先 PATH 回退内置；path = 固定用下方路径；bundled = 恒用内置运行时。",
+    type: "enum",
+    options: [
+      { value: "auto", label: "auto · PATH 优先" },
+      { value: "path", label: "path · 指定路径" },
+      { value: "bundled", label: "bundled · 内置" },
+    ],
+  },
+  {
+    key: "piPath",
+    group: "运行时",
+    label: "pi 可执行路径",
+    desc: "显式 pi 可执行文件路径；piRuntime = auto 时作为首选候选。",
+    type: "string",
+    placeholder: "如 /usr/local/bin/pi",
+  },
+  {
+    key: "thinkingDefault",
+    group: "会话与生成",
+    label: "新建会话 thinking 等级",
+    desc: "新建会话应用的 thinking 等级，原样透传给 pi；空 = 继承 pi 自身设置。",
+    type: "string",
+  },
+  {
+    key: "sendMode",
+    group: "会话与生成",
+    label: "运行中插话模式",
+    desc: "运行中发送消息的缺省模式：steer = 运行中插话；follow-up = 本轮结束后处理。",
+    type: "enum",
+    options: [
+      { value: "steer", label: "steer · 插话" },
+      { value: "followUp", label: "follow-up · 排队" },
+    ],
+  },
+  {
+    key: "outputTailLines",
+    group: "输入与输出",
+    label: "工具输出保留尾部行数",
+    desc: "工具输出卡与 shell 输出卡保留的尾部行数；「复制全部」始终取完整输出。",
+    type: "number",
+    minimum: 10,
+  },
+  {
+    key: "pasteBadgeThreshold",
+    group: "输入与输出",
+    label: "粘贴折叠阈值（行数）",
+    desc: "输入框粘贴超过该行数折叠为「[粘贴 N 行]」徽标（可展开，发送仍全文）；0 = 关闭。",
+    type: "number",
+    minimum: 0,
+  },
+  {
+    key: "pinnedModels",
+    group: "模型选择器",
+    label: "置顶模型",
+    desc: "每行一条「provider/modelId」（如 anthropic/claude-sonnet-4-5）；底部选择器置顶分组；空 = 无置顶。",
+    type: "stringArray",
+  },
+];
+
+// ---------- 设置屏状态 ----------
+
+/** 路由态（true = 设置屏在位，聊天列隐藏；会话内瞬时 UI 状态，不持久化——FR-CHAT-09 跟随态先例）。 */
+let settingsRouteActive = false;
+/** 工作区写入档可用（宿主 settings_state.workspaceScopeAvailable 同面；false → 选择器锁定全局）。 */
+let settingsWorkspaceScopeAvailable = false;
+/** 写入目标作用域（三规则②的 webview 面：屏级选择器，缺省工作区档）。 */
+let settingsWriteScope: SettingsScope = "workspace";
+/** 用户已显式选档（true 后缺省工作区档不再随可用性校正——用户选择优先）。 */
+let settingsScopeUserPicked = false;
+/** 在途写入键（settings_state 到达时「已保存」反馈的判别；写后回读闭环）。 */
+let settingsPendingWriteKey: string | null = null;
+
+// ---------- 设置屏 DOM（手术创建） ----------
+
+const settingsScreenEl = document.createElement("section");
+settingsScreenEl.id = "settings-screen";
+settingsScreenEl.setAttribute("aria-label", "设置");
+settingsScreenEl.hidden = true;
+
+const settingsColEl = document.createElement("div");
+settingsColEl.className = "content-col settings-col";
+settingsScreenEl.appendChild(settingsColEl);
+
+// 头部：标题 + 刷新（request_settings 读取通道）+ 返回
+const settingsHeadEl = document.createElement("div");
+settingsHeadEl.className = "settings-head";
+const settingsTitleEl = document.createElement("span");
+settingsTitleEl.className = "settings-title";
+settingsTitleEl.textContent = "设置";
+const settingsHeadActionsEl = document.createElement("span");
+settingsHeadActionsEl.className = "settings-head-actions";
+const settingsRefreshBtn = document.createElement("button");
+settingsRefreshBtn.type = "button";
+settingsRefreshBtn.id = "settings-refresh";
+settingsRefreshBtn.className = "settings-head-btn";
+settingsRefreshBtn.textContent = "↻ 刷新";
+settingsRefreshBtn.title = "重新读取设置（在 VS Code 原生设置中改动后同步——双轨同源）";
+settingsRefreshBtn.setAttribute("aria-label", "重新读取设置");
+settingsRefreshBtn.addEventListener("click", () => {
+  setSettingsStatus("读取中…");
+  post({ kind: "request_settings" });
+});
+const settingsBackBtn = document.createElement("button");
+settingsBackBtn.type = "button";
+settingsBackBtn.id = "settings-back";
+settingsBackBtn.className = "settings-head-btn";
+settingsBackBtn.textContent = "← 返回聊天";
+settingsBackBtn.title = "返回聊天（Esc）";
+settingsBackBtn.setAttribute("aria-label", "返回聊天");
+settingsBackBtn.addEventListener("click", () => exitSettingsRoute());
+settingsHeadActionsEl.append(settingsRefreshBtn, settingsBackBtn);
+settingsHeadEl.append(settingsTitleEl, settingsHeadActionsEl);
+settingsColEl.appendChild(settingsHeadEl);
+
+// 作用域选择行（三规则②：屏级写入目标；三规则③：无工作区锁定全局）
+const settingsScopeRowEl = document.createElement("div");
+settingsScopeRowEl.className = "settings-scope-row";
+const settingsScopeLabelEl = document.createElement("span");
+settingsScopeLabelEl.className = "settings-scope-label";
+settingsScopeLabelEl.textContent = "写入作用域";
+const settingsScopeWorkspaceBtn = document.createElement("button");
+settingsScopeWorkspaceBtn.type = "button";
+settingsScopeWorkspaceBtn.id = "settings-scope-workspace";
+settingsScopeWorkspaceBtn.className = "settings-scope-btn";
+settingsScopeWorkspaceBtn.textContent = "工作区";
+settingsScopeWorkspaceBtn.setAttribute("aria-pressed", "false");
+settingsScopeWorkspaceBtn.title = "写入工作区设置（随项目存储；优先于全局生效）";
+settingsScopeWorkspaceBtn.addEventListener("click", () => {
+  settingsWriteScope = "workspace";
+  settingsScopeUserPicked = true;
+  applySettingsScopeSelector();
+});
+const settingsScopeGlobalBtn = document.createElement("button");
+settingsScopeGlobalBtn.type = "button";
+settingsScopeGlobalBtn.id = "settings-scope-global";
+settingsScopeGlobalBtn.className = "settings-scope-btn";
+settingsScopeGlobalBtn.textContent = "全局";
+settingsScopeGlobalBtn.setAttribute("aria-pressed", "false");
+settingsScopeGlobalBtn.title = "写入用户（全局）设置（所有工作区生效）";
+settingsScopeGlobalBtn.addEventListener("click", () => {
+  settingsWriteScope = "global";
+  settingsScopeUserPicked = true;
+  applySettingsScopeSelector();
+});
+const settingsScopeNoteEl = document.createElement("span");
+settingsScopeNoteEl.className = "settings-scope-note";
+settingsScopeRowEl.append(settingsScopeLabelEl, settingsScopeWorkspaceBtn, settingsScopeGlobalBtn, settingsScopeNoteEl);
+settingsColEl.appendChild(settingsScopeRowEl);
+
+// 状态行（写入反馈/错误镜像面：设置屏在位时 error 卡镜像首行于此——聊天错误列已被路由隐藏）
+const settingsStatusEl = document.createElement("div");
+settingsStatusEl.className = "settings-status";
+settingsStatusEl.textContent = "未读取";
+settingsColEl.appendChild(settingsStatusEl);
+
+// 分组行容器
+const settingsGroupsEl = document.createElement("div");
+settingsGroupsEl.className = "settings-groups";
+settingsColEl.appendChild(settingsGroupsEl);
+
+// 尾注（双轨同源说明 + 生效边界）
+const settingsFootnoteEl = document.createElement("div");
+settingsFootnoteEl.className = "settings-footnote";
+settingsFootnoteEl.textContent =
+  "改动经 VS Code 配置存储即时写入（与原生设置 UI 同源双轨，重开/刷新即同步）；输出/粘贴/插话/置顶四项即时生效，piRuntime / piPath / thinkingDefault 为启动期取值，新会话或重新激活后生效。";
+settingsColEl.appendChild(settingsFootnoteEl);
+
+/** 行引用（渲染/回写面）。 */
+interface SettingsRowRefs {
+  row: HTMLElement;
+  control: HTMLSelectElement | HTMLInputElement | HTMLTextAreaElement;
+  badge: HTMLElement;
+}
+const settingsRows = new Map<string, SettingsRowRefs>();
+
+/** 控件值写入（类型面分派；undefined → 各控件空值呈现）。 */
+function applySettingsControlValue(
+  control: HTMLSelectElement | HTMLInputElement | HTMLTextAreaElement,
+  value: SettingsValue | undefined
+): void {
+  if (control instanceof HTMLSelectElement) {
+    control.value = typeof value === "string" ? value : "";
+  } else if (control instanceof HTMLTextAreaElement) {
+    control.value = Array.isArray(value) ? value.filter((v): v is string => typeof v === "string").join("\n") : "";
+  } else {
+    control.value = typeof value === "number" ? String(value) : typeof value === "string" ? value : "";
+  }
+}
+
+/** 控件行控件构造（按字段类型面；change 提交 = 读写即时生效，无保存按钮——VS Code 设置同源模型）。 */
+function buildSettingsControl(field: SettingsFieldDef): HTMLSelectElement | HTMLInputElement | HTMLTextAreaElement {
+  if (field.type === "enum") {
+    const select = document.createElement("select");
+    select.className = "settings-control";
+    for (const opt of field.options ?? []) {
+      const option = document.createElement("option");
+      option.value = opt.value;
+      option.textContent = opt.label;
+      select.appendChild(option);
+    }
+    select.addEventListener("change", () => postSettingUpdate(field, select.value));
+    return select;
+  }
+  if (field.type === "stringArray") {
+    const area = document.createElement("textarea");
+    area.className = "settings-control settings-control-area";
+    area.rows = 3;
+    area.placeholder = "每行一条 provider/modelId";
+    area.spellcheck = false;
+    area.addEventListener("change", () => postSettingUpdate(field, area.value));
+    return area;
+  }
+  const input = document.createElement("input");
+  input.className = "settings-control";
+  if (field.type === "number") {
+    input.type = "number";
+    if (field.minimum !== undefined) input.min = String(field.minimum);
+  } else {
+    input.type = "text";
+    input.spellcheck = false;
+    if (field.placeholder) input.placeholder = field.placeholder;
+  }
+  input.addEventListener("change", () => postSettingUpdate(field, input.value));
+  return input;
+}
+
+/** 单行构造：主行（标签 + 来源徽标）+ 描述 + 控件 + 重置钮。 */
+function buildSettingsRow(field: SettingsFieldDef): SettingsRowRefs {
+  const row = document.createElement("div");
+  row.className = "settings-row";
+  row.dataset.settingsKey = field.key;
+  const main = document.createElement("div");
+  main.className = "settings-row-main";
+  const labelEl = document.createElement("span");
+  labelEl.className = "settings-row-label";
+  labelEl.textContent = field.label;
+  const badge = document.createElement("span");
+  badge.className = "settings-scope-badge";
+  badge.dataset.scope = "default";
+  badge.textContent = "默认值";
+  badge.title = "生效值来源（工作区 > 全局 > 默认）";
+  main.append(labelEl, badge);
+  const descEl = document.createElement("div");
+  descEl.className = "settings-row-desc";
+  descEl.textContent = field.desc;
+  const controlRow = document.createElement("div");
+  controlRow.className = "settings-row-controls";
+  const control = buildSettingsControl(field);
+  controlRow.appendChild(control);
+  const resetBtn = document.createElement("button");
+  resetBtn.type = "button";
+  resetBtn.className = "settings-reset";
+  resetBtn.textContent = "重置";
+  resetBtn.title = "清除该作用域已存值（update(key, undefined)：恢复上层/默认值）";
+  resetBtn.setAttribute("aria-label", `重置 ${field.label}`);
+  resetBtn.addEventListener("click", () => postSettingReset(field));
+  controlRow.appendChild(resetBtn);
+  row.append(main, descEl, controlRow);
+  return { row, control, badge };
+}
+
+// 行按分组顺序入列（组界即分组标签插入点；静态文案表单源）
+{
+  let currentGroup = "";
+  for (const field of SETTINGS_FIELDS) {
+    if (field.group !== currentGroup) {
+      currentGroup = field.group;
+      const groupLabel = document.createElement("div");
+      groupLabel.className = "settings-group-label";
+      groupLabel.textContent = field.group;
+      settingsGroupsEl.appendChild(groupLabel);
+    }
+    settingsRows.set(field.key, buildSettingsRow(field));
+    settingsGroupsEl.appendChild(settingsRows.get(field.key)!.row);
+  }
+}
+
+document.getElementById("chat-main")!.appendChild(settingsScreenEl);
+
+// ---------- 设置屏交互 ----------
+
+/** 状态行写入（错误态变色；写入反馈/同步反馈/错误镜像三源共用）。 */
+function setSettingsStatus(text: string, isError = false): void {
+  settingsStatusEl.textContent = text;
+  settingsStatusEl.classList.toggle("settings-status-error", isError);
+}
+
+/** 作用域选择器收敛（三规则③：工作区档不可用 → 锁定全局 + 注记；可用且未显式选档 → 缺省工作区档）。 */
+function applySettingsScopeSelector(): void {
+  if (!settingsWorkspaceScopeAvailable) settingsWriteScope = "global"; // 锁定（宿主降级兑底同面）
+  else if (!settingsScopeUserPicked) settingsWriteScope = "workspace"; // 缺省工作区档（首次快照前与不可用态校正后均归位）
+  settingsScopeWorkspaceBtn.disabled = !settingsWorkspaceScopeAvailable;
+  settingsScopeWorkspaceBtn.setAttribute("aria-pressed", String(settingsWriteScope === "workspace"));
+  settingsScopeGlobalBtn.setAttribute("aria-pressed", String(settingsWriteScope === "global"));
+  settingsScopeNoteEl.textContent = settingsWorkspaceScopeAvailable
+    ? "生效值 = 工作区覆盖全局；未选时缺省写入工作区档。"
+    : "未打开工作区：仅可写全局档（宿主作用域路由规则③降级同面）。";
+}
+
+/** 值文本化（徽标 title 双轨原始值呈现）。 */
+function settingsValueText(value: SettingsValue | undefined): string {
+  if (value === undefined) return "（未设置）";
+  if (Array.isArray(value)) return value.length > 0 ? value.join(", ") : "（空）";
+  return String(value);
+}
+
+/**
+ * settings_state 接入（读取面终点 + 写后回读闭环）：行值收敛（焦点中控件不覆写——防回显打断
+ * 打字）+ 来源徽标（双轨原始值入 title）+ 作用域选择器可用性 + 写入反馈「已保存」。
+ */
+function applySettingsState(items: SettingsItemState[], workspaceScopeAvailable: boolean): void {
+  settingsWorkspaceScopeAvailable = workspaceScopeAvailable;
+  applySettingsScopeSelector();
+  for (const item of items) {
+    const refs = settingsRows.get(item.key);
+    if (!refs) continue; // 未知键零渲染（静态表为 UI 单源）
+    if (document.activeElement !== refs.control) applySettingsControlValue(refs.control, item.value);
+    refs.badge.dataset.scope = item.effectiveScope;
+    refs.badge.textContent =
+      item.effectiveScope === "workspace" ? "工作区" : item.effectiveScope === "global" ? "全局" : "默认值";
+    refs.badge.title = `生效值来源（工作区 > 全局 > 默认）｜全局侧：${settingsValueText(item.globalValue)}｜工作区侧：${settingsValueText(item.workspaceValue)}`;
+  }
+  if (settingsPendingWriteKey !== null) {
+    setSettingsStatus(`已保存：sdysyhj.${settingsPendingWriteKey}`);
+    settingsPendingWriteKey = null;
+  } else {
+    setSettingsStatus("已同步");
+  }
+}
+
+/** 写入提交（读写即时生效：change 即发；类型面归一——字符串 trim / 数值空串零派发）。 */
+function postSettingUpdate(field: SettingsFieldDef, raw: string): void {
+  let value: SettingsValue;
+  if (field.type === "number") {
+    if (raw.trim() === "") return; // 空输入零派发（防误清）；待下次权威快照回填
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed)) return;
+    value = parsed;
+  } else if (field.type === "stringArray") {
+    value = raw.split("\n").map((line) => line.trim()).filter((line) => line.length > 0);
+  } else {
+    value = raw.trim();
+  }
+  post({ kind: "update_setting", key: field.key, value, scope: settingsWriteScope });
+  settingsPendingWriteKey = field.key;
+  setSettingsStatus(`保存中：sdysyhj.${field.key}…`);
+}
+
+/** 重置提交（清除该作用域已存值；恢复上层默认/全局值）。 */
+function postSettingReset(field: SettingsFieldDef): void {
+  post({ kind: "reset_setting", key: field.key, scope: settingsWriteScope });
+  settingsPendingWriteKey = field.key;
+  setSettingsStatus(`重置中：sdysyhj.${field.key}…`);
+}
+
+// ---------- 路由切换 ----------
+
+/** 路由应用（会话内瞬时 UI 状态，不持久化：头部/侧栏保留导航，聊天三列隐藏）。 */
+function applySettingsRoute(active: boolean): void {
+  settingsRouteActive = active;
+  settingsScreenEl.hidden = !active;
+  messagesScrollEl.hidden = active;
+  errorsWrapEl.hidden = active;
+  inputAreaEl.hidden = active;
+}
+
+/** 进入设置屏（⚙ 语义升级入口：本地即时路由 + open_settings 请求权威快照）。 */
+function enterSettingsRoute(): void {
+  if (settingsRouteActive) return;
+  applySettingsRoute(true);
+  setSettingsStatus("读取中…");
+  post({ kind: "open_settings" });
+  settingsBackBtn.focus(); // 键盘可达（Esc 同路返回）
+}
+
+/** 退出设置屏（返回聊天；焦点回流输入框）。 */
+function exitSettingsRoute(): void {
+  if (!settingsRouteActive) return;
+  applySettingsRoute(false);
+  inputEl.focus();
+}
+
+// Esc 返回聊天（设置屏在位时；模型菜单关闭监听同键独立不冲突——菜单在设置路由下不可开）
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && settingsRouteActive) exitSettingsRoute();
+});
+
+applySettingsScopeSelector(); // 初值（可用性待首次 settings_state 权威校正）
+
 // ---------- 会话侧栏：渲染与交互（Issue #53 阶段四） ----------
 
 /** 当前快照缓存（run_state 翻转/点击时重渲染用）。 */
@@ -1704,6 +2133,13 @@ function handleHostMessage(raw: unknown): void {
         compactionInFlight = false;
         refreshCompactBtn();
       }
+      // Issue #59：设置路由在位时错误列被路由隐藏——设置写入失败（guard error 卡）镜像
+      // 首行于屏内状态行，屏内可见；聊天错误列仍照常入卡（退出设置后可见）。
+      // pendingWriteKey 同步撤销：失败后到达的下一帧快照不再误报「已保存」
+      if (settingsRouteActive) {
+        settingsPendingWriteKey = null;
+        setSettingsStatus(`⚠ ${msg.message}`, true);
+      }
       showError(msg.message, msg.hint);
       break;
     }
@@ -1766,6 +2202,12 @@ function handleHostMessage(raw: unknown): void {
     case "sessions_list": {
       // 阶段四：宿主快照接入（未读差分/折叠态不受影响，全量重建列表）
       applySessionsSnapshot(msg.sessions, msg.activeSessionId);
+      break;
+    }
+    case "settings_state": {
+      // Issue #59：设置屏快照接入（读取面 + 写后回读闭环；路由不在位也收敛缓存——
+      // 写入后宿主恒回推，屏重开零额外请求即呈现已同步态）
+      applySettingsState(msg.items, msg.workspaceScopeAvailable);
       break;
     }
     default:

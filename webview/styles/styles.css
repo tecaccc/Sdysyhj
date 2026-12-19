@@ -1874,3 +1874,217 @@ pre code.hljs {
   background: var(--sd-surface-hover);
   color: var(--sd-fg);
 }
+
+/* ---------- Issue #59：聊天面板内置设置屏（webview 路由页；--sd-* token 引用零裸色） ----------
+   路由形态：#chat-main 内 section（头部/侧栏保留导航，消息/错误/输入三列由 JS hidden 隐藏）；
+   控件原生形态（select/input/textarea）= #59 交付面，#60 排队升级分段/stepper/浏览/combobox。 */
+
+#settings-screen {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding: var(--sd-gap);
+  background: var(--sd-bg);
+}
+
+/* display 覆盖须显式恢复 hidden 语义（UA display:none 会被本规则覆盖——.steer-chip 反面教训） */
+#settings-screen[hidden] {
+  display: none;
+}
+
+.settings-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sd-gap);
+}
+
+.settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sd-gap);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--sd-border);
+}
+
+.settings-title {
+  font-size: 13px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.settings-head-actions {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.settings-head-btn {
+  background: var(--sd-btn-secondary);
+  color: var(--sd-btn-secondary-fg);
+  border: none;
+  border-radius: 3px;
+  font-size: 11px;
+  padding: 3px 8px;
+  cursor: pointer;
+}
+
+.settings-head-btn:hover {
+  background: var(--sd-btn-secondary-hover);
+}
+
+.settings-scope-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.settings-scope-label {
+  font-size: 11px;
+  color: var(--sd-fg-muted);
+}
+
+.settings-scope-btn {
+  background: var(--sd-chip-bg);
+  color: var(--sd-chip-fg);
+  border: 1px solid var(--sd-chip-border);
+  border-radius: 999px;
+  font-size: 11px;
+  padding: 1px 10px;
+  cursor: pointer;
+}
+
+.settings-scope-btn:hover:not(:disabled) {
+  background: var(--sd-surface-hover);
+}
+
+.settings-scope-btn[aria-pressed="true"] {
+  background: var(--sd-selection-bg);
+  color: var(--sd-selection-fg);
+  border-color: var(--sd-accent);
+}
+
+.settings-scope-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.settings-scope-note {
+  font-size: 10px;
+  color: var(--sd-fg-muted);
+}
+
+.settings-status {
+  font-size: 11px;
+  color: var(--sd-fg-muted);
+}
+
+.settings-status-error {
+  color: var(--sd-error);
+}
+
+.settings-group-label {
+  font-size: 10px;
+  color: var(--sd-fg-faint);
+  padding: 4px 0 2px;
+  user-select: none;
+}
+
+.settings-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 8px;
+  border: 1px solid var(--sd-border-subtle);
+  border-radius: 6px;
+  background: var(--sd-surface);
+}
+
+.settings-row-main {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.settings-row-label {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.settings-scope-badge {
+  font-size: 10px;
+  color: var(--sd-fg-muted);
+  border: 1px solid var(--sd-border-subtle);
+  border-radius: 999px;
+  padding: 0 6px;
+  flex-shrink: 0;
+}
+
+.settings-scope-badge[data-scope="workspace"] {
+  color: var(--sd-accent);
+  border-color: var(--sd-accent);
+}
+
+.settings-scope-badge[data-scope="global"] {
+  color: var(--sd-fg);
+  border-color: var(--sd-border);
+}
+
+.settings-row-desc {
+  font-size: 11px;
+  color: var(--sd-fg-muted);
+}
+
+.settings-row-controls {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.settings-control {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 0;
+  background: var(--sd-input-bg);
+  color: var(--sd-input-fg);
+  border: 1px solid var(--sd-input-border);
+  border-radius: 3px;
+  font-family: var(--sd-font);
+  font-size: 12px;
+  padding: 3px 6px;
+}
+
+.settings-control:focus {
+  outline: none;
+  border-color: var(--sd-focus-border);
+}
+
+.settings-control-area {
+  font-family: var(--sd-font-mono);
+  resize: vertical;
+}
+
+.settings-reset {
+  background: transparent;
+  border: none;
+  color: var(--sd-fg-muted);
+  cursor: pointer;
+  font-size: 11px;
+  padding: 3px 6px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.settings-reset:hover {
+  background: var(--sd-surface-hover);
+  color: var(--sd-fg);
+}
+
+.settings-footnote {
+  font-size: 11px;
+  color: var(--sd-fg-muted);
+  padding-top: 4px;
+}

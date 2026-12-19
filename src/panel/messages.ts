@@ -65,6 +65,31 @@ export interface SessionSidebarItem {
   messageCount: number;
 }
 
+// ---------- Issue #59：内置设置屏（settings 读写协议恰四条新成员 + 共享类型） ----------
+
+/** Issue #59：设置写入作用域（VS Code 配置作用域的可序列化子集；作用域路由三规则见任务单 TASK-036）。 */
+export type SettingsScope = "global" | "workspace";
+
+/** Issue #59：设置项值的类型面（panel.json 声明类型同源：enum/string/number/数组）。 */
+export type SettingsValue = string | number | string[];
+
+/**
+ * Issue #59：设置屏单行状态（宿主单源快照子集；sdysyhj.* 配置键去前缀单名）。
+ * 读写即时生效闭环：写入后宿主重读回推 settings_state，行显示值 = 回读生效值（非乐观本地值）。
+ */
+export interface SettingsItemState {
+  /** 配置键（如 "piRuntime"；update_setting 同键口径） */
+  key: string;
+  /** 生效值（作用域路由三规则①解析链：workspace > global > 声明默认；与 VS Code 原生设置 UI 同源显示原值，非法值不在读取面归一——消费面 readConfig 独立兑底） */
+  value: SettingsValue | undefined;
+  /** 生效值来源作用域（"default" = 两侧均未显式设置） */
+  effectiveScope: "global" | "workspace" | "default";
+  /** 全局侧已存值（未显式设置 = undefined；双轨同源展示面） */
+  globalValue: SettingsValue | undefined;
+  /** 工作区侧已存值（未显式设置/无工作区 = undefined） */
+  workspaceValue: SettingsValue | undefined;
+}
+
 /** 宿主 → Webview */
 export type HostToWebview =
   | {
@@ -100,6 +125,15 @@ export type HostToWebview =
   | { kind: "usage_info"; totalTokens: number | null; contextWindow: number | null }
   | { kind: "sessions_list"; sessions: SessionSidebarItem[]; activeSessionId: string | null }
   | {
+      /** Issue #59：设置屏读取响应（open_settings/request_settings → 回推权威快照；
+       * 到达即屏内值/作用域标注收敛——写入后亦经本成员回读闭环（读写即时生效））。 */
+      kind: "settings_state";
+      /** 全部 sdysyhj.* 配置项（现有 7 键；分组呈现由 webview 静态文案表承担） */
+      items: SettingsItemState[];
+      /** 工作区写入作用域可用（无工作区 = false → 三规则③降级全局，webview 工作区档禁用） */
+      workspaceScopeAvailable: boolean;
+    }
+  | {
       /** Issue #58 C-⑩：shell 直通执行结果（宿主 child_process 直跑回发；不入 pi 会话存储）。 */
       kind: "shell_result";
       /** 执行 id（宿主单源序号；webview 输出卡关联键） */
@@ -130,7 +164,8 @@ export type WebviewToHost =
   | { kind: "switch_thinking" }
   | { kind: "rename_session" }
   | { kind: "insert_file_ref" }
-  | { kind: "open_settings" }
+  | { kind: "open_settings" } // Issue #59：语义升级——webview 内置设置屏入口（双轨同源：VS Code 原生设置 UI 保留为存储层，本消息不再跳转系统设置）
+  | { kind: "request_settings" } // Issue #59：settings 读写协议 ②/④ —— 读取通道（设置屏重开/手动刷新重取快照；① = settings_state 回推）
   | { kind: "open_external"; url: string }
   | { kind: "refresh_session" }
   | { kind: "copy_output"; toolCallId: string }
@@ -139,6 +174,8 @@ export type WebviewToHost =
   | { kind: "set_model"; provider: string; modelId: string }
   | { kind: "switch_session"; sessionPath: string }
   | { kind: "request_compact" } // Issue #58 B-⑧：一键压缩入口（协议第三增，阶段四 sessions_list/switch_session 演进先例；恰一条新成员）
+  | { kind: "update_setting"; key: string; value: SettingsValue; scope: SettingsScope } // Issue #59：settings 读写协议 ③/④ —— 写入通道（作用域路由规则②/③在宿主解析）
+  | { kind: "reset_setting"; key: string; scope: SettingsScope } // Issue #59：settings 读写协议 ④/④ —— 删除侧覆写值（更新 update(key, undefined) 语义；settings_state 回推闭环）
   | {
       /** Issue #58 C-⑩：! shell 直通执行入口（宿主 child_process 工作区直跑，不入 pi 子进程）。 */
       kind: "run_shell";
