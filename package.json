@@ -145,6 +145,14 @@
           "minimum": 0,
           "description": "输入框粘贴超过该行数时折叠为「[粘贴 N 行]」徽标（可展开预览，发送仍为全文）。0 = 关闭折叠。"
         },
+        "sdysyhj.pinnedModels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "预置 pin 的模型（底部模型选择器置顶分组）。格式为 “provider/modelId”（如 “anthropic/claude-sonnet-4-5”）；切换仍走既有 set_model 通道，零新增语义。未配置或为空 = 无置顶分组。"
+        },
         "sdysyhj.sendMode": {
           "type": "string",
           "enum": [

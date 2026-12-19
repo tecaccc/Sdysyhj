@@ -85,6 +85,19 @@ usageBarEl.appendChild(usageFillEl);
 usageEl.append(usageLabelEl, usageRemainingEl, usageBarEl);
 usageSpan.replaceWith(usageEl);
 
+// Issue #58 B-⑧ 一键压缩入口（计量表旁按钮形态；webview 层手术创建——批次 A 同口径，chatPanel 模板零改动）。
+// 核验结论 = pi RPC compact 支持 → 全功能路径：点击 post request_compact → 宿主桥层手动压缩；
+// busy/禁用态由 compaction_start/end 既有事件驱动的 toast 文本联动（与 piBridge 翻译同文契约，单测双面锚定）；
+// running 态禁用（pi 侧 compact 会先 abort 当前运行轮，误触即中断）。降级路径（建议新开会话）核验不支持故未启用。
+const compactBtn = document.createElement("button");
+compactBtn.id = "btn-compact";
+compactBtn.type = "button";
+compactBtn.title = "压缩上下文（生成前情摘要释放窗口）";
+compactBtn.setAttribute("aria-label", "压缩上下文");
+compactBtn.innerHTML =
+  '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2.5 4.5h11M2.5 11.5h11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M6.3 6.9 8 8.6l1.7-1.7M6.3 9.1 8 7.4l1.7 1.7" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+usageEl.after(compactBtn);
+
 // A-⑤ 停止钮行内化（#48 演进）：同槽双 SVG 拆分——#btn-send 恒发送语义（死 stop 图标
 // 手术摘除），独立 #btn-stop 在 textarea 行内右端（绝对定位 z-4、红色系、点击幂等）。
 sendBtn.querySelector(".btn-send-icon-stop")?.remove();
@@ -182,6 +195,30 @@ let frozenSpeed: number | null = null;
 
 /** A-① idle 占位符：! 直通 shell 提示行（C-⑩ 未落地 → 「（规划中）」注记不误导；与 chatPanel 模板同文）。 */
 const IDLE_PLACEHOLDER = "输入消息…（Enter 发送 / Shift+Enter 换行；@ 引用文件、/ 呼出命令、! shell 直通（规划中））";
+
+// Issue #58 B-⑧：压缩在途本地标志（busy 态单源）。驱动源 = compaction_start/end 事件翻译的
+// toast 文本（宿主零新增协议事件 → webview 侧在 toast 接入点同文联动，双面同源收敛）。
+let compactionInFlight = false;
+
+/** B-⑧ 压缩钮态收敛单源：busy（压缩中…）/ running（禁用：pi compact 先 abort 当前运行）/ 常态。 */
+function refreshCompactBtn(): void {
+  if (compactionInFlight) {
+    compactBtn.disabled = true;
+    compactBtn.title = "上下文压缩中…";
+    compactBtn.setAttribute("aria-label", "上下文压缩中");
+    compactBtn.classList.add("compacting");
+  } else if (isRunning()) {
+    compactBtn.disabled = true;
+    compactBtn.title = "运行中不可压缩（会中断本轮，结束后再试）";
+    compactBtn.setAttribute("aria-label", "压缩上下文（运行中不可用）");
+    compactBtn.classList.remove("compacting");
+  } else {
+    compactBtn.disabled = false;
+    compactBtn.title = "压缩上下文（生成前情摘要释放窗口）";
+    compactBtn.setAttribute("aria-label", "压缩上下文");
+    compactBtn.classList.remove("compacting");
+  }
+}
 
 function isRunning(): boolean {
   return runState === "starting" || runState === "streaming";
@@ -413,6 +450,10 @@ function setRunState(state: RunState): void {
   }
   // A-②：模型按钮运行中 wait 态（仅样式：cursor:wait + opacity .62；点击行为不变）
   modelBtn.classList.toggle("running", running);
+  // Issue #58 B-⑨：运行中菜单整体 wait 态（仅样式，A-② 同口径——点击路由不动，切模型仍走既有 set_model）
+  modelMenuEl.classList.toggle("running", running);
+  // Issue #58 B-⑧：压缩钮随运行态联动（running 禁用；压缩在途优先）
+  refreshCompactBtn();
   // Issue #48：插话模式降级为底部行右侧条件 chip（仅 running 显示，idle 零恒显行；
   // #send-mode 本体即 chip 载体，仍为 <select>，change 路径与 FR-CHAT-06 语义不变）
   sendModeEl.hidden = !running;
@@ -830,6 +871,11 @@ asideBtn.addEventListener("click", () => {
   if (asideBtn.disabled) return;
   setAsideDraft();
 });
+// Issue #58 B-⑧：一键压缩点击（宿主 #46 守卫吞并在途重复；webview 侧 disabled 兑底幂等）
+compactBtn.addEventListener("click", () => {
+  if (compactBtn.disabled) return;
+  post({ kind: "request_compact" });
+});
 newBtn.addEventListener("click", () => {
   if (newBtn.disabled) return; // 在途重复点击不发送（jsdom .click() 可穿透 disabled；生产浏览器 disabled 本身不激活，此处兼容兑底）
   beginNewSessionFeedback(); // Issue #46：点击即时反馈（<100ms 同步可见）
@@ -1014,13 +1060,29 @@ function invalidateSlashCommands(): void {
   cmdMenu.setCommands([]);
 }
 
-// ---------- 底部内联模型选择器（FR-MOD-01③/FR-MOD-03） ----------
+// ---------- 底部内联模型选择器（FR-MOD-01③/FR-MOD-03；#58 B-⑨ 搜索 + pin） ----------
 
 let modelsCache: ModelSummary[] | null = null;
+/** Issue #58 B-⑨ 预置 pin（宿主 config 载荷下发，「provider/modelId」数组；旧 host 缺省 = 空 = 无置顶分组）。 */
+let pinnedModels: string[] = [];
+/** B-⑨ 菜单内搜索过滤词（即时过滤 modelsCache；空 = 全量）。 */
+let modelSearchText = "";
 
 function closeModelMenu(): void {
   modelMenuEl.hidden = true;
   modelMenuEl.innerHTML = "";
+  modelSearchText = ""; // 关闭即复位（下次打开全新过滤面）
+}
+
+/** B-⑨ 即时过滤：按名称（provider/modelId/name）大小写不敏感子串匹配；空过滤词 = 全量。 */
+function filterModels(models: ModelSummary[]): ModelSummary[] {
+  const q = modelSearchText.trim().toLowerCase();
+  if (q.length === 0) return models;
+  return models.filter(
+    (m) =>
+      `${m.provider}/${m.id}`.toLowerCase().includes(q) ||
+      (typeof m.name === "string" && m.name.toLowerCase().includes(q))
+  );
 }
 
 function renderModelMenu(models: ModelSummary[] | null): void {
@@ -1031,6 +1093,34 @@ function renderModelMenu(models: ModelSummary[] | null): void {
     el.textContent = text;
     modelMenuEl.appendChild(el);
   };
+  // B-⑨ 菜单顶部搜索框（即时过滤；输入不进入消息流，Enter 不选中不发送）
+  const search = document.createElement("input");
+  search.id = "model-search";
+  search.type = "search";
+  search.className = "model-search";
+  search.placeholder = "搜索模型（名称 / provider）…";
+  search.setAttribute("aria-label", "搜索模型");
+  search.autocomplete = "off";
+  search.spellcheck = false;
+  search.value = modelSearchText;
+  search.addEventListener("input", () => {
+    modelSearchText = search.value;
+    renderModelMenu(modelsCache);
+    const fresh = document.getElementById("model-search") as HTMLInputElement | null;
+    if (fresh) {
+      fresh.focus();
+      fresh.setSelectionRange(fresh.value.length, fresh.value.length); // 光标归位尾部（重渲染后焦点保持）
+    }
+  });
+  search.addEventListener("keydown", (event) => {
+    // Esc 就地关菜单（止传播防全局路径双触发）；Enter 在搜索框无选中语义，仅止传播防误触外层链
+    if (event.key === "Escape") {
+      event.stopPropagation();
+      closeModelMenu();
+    }
+    if (event.key === "Enter") event.stopPropagation();
+  });
+  modelMenuEl.appendChild(search);
   if (models === null) {
     note("加载可用模型…");
     return;
@@ -1039,7 +1129,12 @@ function renderModelMenu(models: ModelSummary[] | null): void {
     note("没有可用模型（先运行 pi auth / pi config）");
     return;
   }
-  models.forEach((model) => {
+  const filtered = filterModels(models);
+  if (filtered.length === 0) {
+    note("无匹配模型");
+    return;
+  }
+  const buildItem = (model: ModelSummary): HTMLButtonElement => {
     const label = `${model.provider}/${model.id}`;
     const option = document.createElement("button");
     option.type = "button";
@@ -1055,11 +1150,33 @@ function renderModelMenu(models: ModelSummary[] | null): void {
     desc.textContent = [model.name, model.reasoning ? "reasoning" : ""].filter(Boolean).join(" · ");
     option.appendChild(desc);
     option.addEventListener("click", () => {
-      post({ kind: "set_model", provider: model.provider, modelId: model.id }); // 切换经既有 setModel 通道，model_info 同步三入口
+      post({ kind: "set_model", provider: model.provider, modelId: model.id }); // 切换经既有 setModel 通道，model_info 同步三入口（零新增语义）
       closeModelMenu();
     });
-    modelMenuEl.appendChild(option);
-  });
+    return option;
+  };
+  // B-⑨ 置顶分组：pinned 命中项按配置序置顶（用户优先级序；重复引用去重；搜索过滤后仍按
+  // 命中归组；未配置/未命中 = 空分组零渲染——未在 modelsCache 的引用静默忽略不杜撰）
+  const pinnedRefs = [...new Set(pinnedModels)];
+  const pinnedSet = new Set(pinnedRefs);
+  const pinnedHits = pinnedRefs
+    .map((ref) => filtered.find((m) => `${m.provider}/${m.id}` === ref))
+    .filter((m): m is ModelSummary => m !== undefined);
+  const rest = filtered.filter((m) => !pinnedSet.has(`${m.provider}/${m.id}`));
+  if (pinnedHits.length > 0) {
+    const groupLabel = document.createElement("div");
+    groupLabel.className = "model-group-label";
+    groupLabel.textContent = "置顶";
+    modelMenuEl.appendChild(groupLabel);
+    for (const model of pinnedHits) modelMenuEl.appendChild(buildItem(model));
+    if (rest.length > 0) {
+      const allLabel = document.createElement("div");
+      allLabel.className = "model-group-label";
+      allLabel.textContent = "全部模型";
+      modelMenuEl.appendChild(allLabel);
+    }
+  }
+  for (const model of rest) modelMenuEl.appendChild(buildItem(model));
 }
 
 modelBtn.addEventListener("click", () => {
@@ -1068,8 +1185,11 @@ modelBtn.addEventListener("click", () => {
     return;
   }
   modelMenuEl.hidden = false;
+  modelSearchText = ""; // 每次打开全新过滤面
   renderModelMenu(modelsCache);
   post({ kind: "request_models" }); // 每次打开刷新列表（与状态栏/命令面板入口同源）
+  const search = document.getElementById("model-search") as HTMLInputElement | null;
+  search?.focus(); // 搜索框随打开即聚焦（键盘直达）；焦点回流由 Esc/外点关闭承接
 });
 
 // 点击菜单外区域 / Esc 关闭模型列表
@@ -1222,6 +1342,10 @@ function handleHostMessage(raw: unknown): void {
       sendModeEl.value = msg.sendMode;
       // Issue #53 阶段三:粘贴徽标阈值(宿主传入;旧 host 不发 → 默认 15)
       if (typeof msg.pasteBadgeThreshold === "number") pasteBadgeThreshold = msg.pasteBadgeThreshold;
+      // Issue #58 B-⑨ 预置 pin：宿主 config 载荷传入（阶段三同构）；旧 host 不发 → 缺省空数组 = 无置顶分组
+      pinnedModels = Array.isArray(msg.pinnedModels)
+        ? msg.pinnedModels.filter((p): p is string => typeof p === "string")
+        : [];
       break;
     }
     case "session_reset": {
@@ -1321,10 +1445,25 @@ function handleHostMessage(raw: unknown): void {
     }
     case "error": {
       endNewSessionFeedback(); // Issue #46：失败路径复位按钮 + 撤占位；消息列表不动（保守版②不空屏）
+      // Issue #58 B-⑧：压缩失败（RPC 拒绝——Already compacted / Nothing to compact / 未知错误）
+      // → error 卡到达即收敛 busy 态（compaction_end 非必达：请求失败时 pi 侧不补发事件）
+      if (compactionInFlight) {
+        compactionInFlight = false;
+        refreshCompactBtn();
+      }
       showError(msg.message, msg.hint);
       break;
     }
     case "toast": {
+      // Issue #58 B-⑧：压缩钮 busy 态与宿主 compaction_start/end toast 翻译同文联动
+      // （宿主零新增协议事件；文本契约双面锚定于单测，同源收敛零漂移）
+      if (msg.text === "上下文压缩中…") {
+        compactionInFlight = true;
+        refreshCompactBtn();
+      } else if (msg.text === "上下文压缩完成" || msg.text === "上下文压缩已中止" || msg.text.startsWith("上下文压缩失败：")) {
+        compactionInFlight = false;
+        refreshCompactBtn();
+      }
       showToast(msg.text);
       break;
     }

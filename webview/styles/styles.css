@@ -1643,3 +1643,66 @@ pre code.hljs {
     transition: none;
   }
 }
+
+/* ---------- Issue #58 批次 B：宿主小增两项（一键压缩入口 + 模型选择器增强；--sd-* token 引用零裸色） ---------- */
+
+/* B-⑧ 一键压缩：计量表旁图标钮（busy 态 .compacting 承载提示色；running 禁用降权）。 */
+#btn-compact {
+  display: inline-flex;
+  align-items: center;
+  background: transparent;
+  border: none;
+  color: var(--sd-fg-muted);
+  cursor: pointer;
+  padding: 1px 4px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+#btn-compact:hover:not(:disabled) {
+  color: var(--sd-fg);
+  background: var(--sd-surface-hover);
+}
+
+#btn-compact.compacting {
+  color: var(--sd-accent);
+}
+
+#btn-compact:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* B-⑨ 菜单顶部搜索框（即时过滤面）。 */
+.model-search {
+  display: block;
+  box-sizing: border-box;
+  width: calc(100% - 16px);
+  margin: 6px 8px 4px;
+  background: var(--sd-bg);
+  border: 1px solid var(--sd-border);
+  border-radius: 3px;
+  color: var(--sd-fg);
+  font-size: 12px;
+  padding: 3px 6px;
+}
+
+.model-search:focus {
+  outline: none;
+  border-color: var(--sd-accent);
+}
+
+/* B-⑨ 置顶/全部分组标签（.sidebar-group-label 同口径）。 */
+.model-group-label {
+  font-size: 10px;
+  color: var(--sd-fg-faint);
+  padding: 4px 8px 2px;
+  user-select: none;
+}
+
+/* B-⑨ 运行中菜单整体 wait 态（仅样式：cursor wait + opacity .62——A-② #model-selector.running 同口径，
+   点击路由不动，切换仍走既有 set_model）。 */
+.model-menu.running {
+  cursor: wait;
+  opacity: 0.62;
+}

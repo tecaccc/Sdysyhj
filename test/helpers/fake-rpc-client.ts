@@ -184,6 +184,18 @@ export class FakeRpcClient implements PiRpcClient {
     this.setSessionNames.push(name);
     this.state.sessionName = name;
   }
+
+  /** Issue #58 B-⑧：手动压缩调用记录；非 null 时以该错误拒绝（失败路径注入）。 */
+  compacts = 0;
+  compactError: Error | null = null;
+  /** Issue #58 B-⑧ 防重入单测：非 null 时 compact 悬挂至该 Promise resolve（在途窗口注入）。 */
+  compactGate: Promise<void> | null = null;
+
+  async compact(): Promise<void> {
+    this.compacts += 1; // 派发即计数（防重入判据：在途二次调用不派发 = 计数不增）
+    if (this.compactGate) await this.compactGate;
+    if (this.compactError) throw this.compactError;
+  }
 }
 
 /** 等待条件成立（轮询），超时抛错。 */

@@ -148,7 +148,18 @@ export class ChatPanel implements vscode.WebviewViewProvider {
         const config = this.getConfig();
         // Issue #53 阶段三:粘贴徽标阈值(chatPanel 配置读取路径;SdysyhjConfig 未扩字段,直取工作区配置)
         const pasteBadge = vscode.workspace.getConfiguration("sdysyhj").get<number>("pasteBadgeThreshold", 15);
-        this.post({ kind: "config", tailLines: config.outputTailLines, sendMode: config.sendMode, workspaceLabel: path.basename(this.cwd), pasteBadgeThreshold: pasteBadge });
+        // Issue #58 B-⑨:预置 pin 直取工作区配置(阶段三同构,SdysyhjConfig 不扩字段;非法项静默剔除)
+        const pinnedModels = (vscode.workspace.getConfiguration("sdysyhj").get<unknown[]>("pinnedModels", []) ?? []).filter(
+          (p): p is string => typeof p === "string" && p.trim().length > 0
+        );
+        this.post({
+          kind: "config",
+          tailLines: config.outputTailLines,
+          sendMode: config.sendMode,
+          workspaceLabel: path.basename(this.cwd),
+          pasteBadgeThreshold: pasteBadge,
+          pinnedModels,
+        });
         const startupError = this.getStartupError();
         if (startupError) {
           this.post({ kind: "error", message: startupError.message, hint: startupError.hint });
@@ -234,6 +245,11 @@ export class ChatPanel implements vscode.WebviewViewProvider {
         // 阶段四：侧栏点击切换 —— 既有 bridge.switchSession 同一 RPC 通道（QuickPick 同源；
         // #46 防重入由桥 sessionOpInFlight 覆盖三入口，宿主零新增守卫）
         await this.guard(() => this.bridge.switchSession(msg.sessionPath), "切换会话失败");
+        break;
+      case "request_compact":
+        // Issue #58 B-⑧：一键压缩 —— 宿主路由桥层 compact 通道（#46 防重入由桥
+        // sessionOpInFlight 覆盖，宿主零新增守卫；失败 = error 卡承接，成功 = compaction 事件 toast）
+        await this.guard(() => this.bridge.compact(), "上下文压缩失败");
         break;
       default:
         break;

@@ -248,6 +248,17 @@ export class RpcClient {
     await this.request({ type: "set_session_name", name }, 15_000);
   }
 
+  /**
+   * Issue #58 B-⑧：手动压缩会话上下文（rpc-commands.md §Compaction，{"type":"compact"}）。
+   * 压缩含模型调用（摘要生成），超时取 120s（长于常规命令的 30s 口径）；
+   * success:false 抛 pi 错误原文（如 Already compacted / Nothing to compact (session too small)），
+   * 由宿主 guard → error 卡承接；完成反馈由 compaction_start/end 既有事件 toast 驱动。
+   */
+  async compact(): Promise<void> {
+    const res = await this.request({ type: "compact" }, 120_000);
+    if (!res.success) throw new Error(res.error ?? "未知错误");
+  }
+
   async clearQueue(): Promise<{ steering: string[]; followUp: string[] }> {
     const res = await this.request({ type: "clear_queue" }, 15_000);
     return (res.data ?? { steering: [], followUp: [] }) as { steering: string[]; followUp: string[] };

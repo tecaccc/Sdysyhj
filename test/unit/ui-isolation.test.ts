@@ -64,9 +64,9 @@ describe("① package.json 单面板结构断言（还原后契约面）", () =>
     expect(pkg.contributes.commands).toEqual(frozen);
   });
 
-  it("5 项配置项零变更；activationEvents = 单 viewType 惰性；「实验/Lab」命名清零", () => {
+  it("7 项配置项零变更（#58 B-⑨ pinnedModels 合法新增后基线）；activationEvents = 单 viewType 惰性；「实验/Lab」命名清零", () => {
     expect(Object.keys(pkg.contributes.configuration.properties).sort()).toEqual(
-      ["sdysyhj.outputTailLines", "sdysyhj.pasteBadgeThreshold", "sdysyhj.piPath", "sdysyhj.piRuntime", "sdysyhj.sendMode", "sdysyhj.thinkingDefault"].sort()
+      ["sdysyhj.outputTailLines", "sdysyhj.pasteBadgeThreshold", "sdysyhj.pinnedModels", "sdysyhj.piPath", "sdysyhj.piRuntime", "sdysyhj.sendMode", "sdysyhj.thinkingDefault"].sort()
     );
     expect(pkg.activationEvents).toEqual(["onView:sdysyhj.chatView"]);
     expect(pkg.main).toBe("./dist/extension.js");

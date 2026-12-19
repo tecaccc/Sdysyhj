@@ -67,7 +67,16 @@ export interface SessionSidebarItem {
 
 /** 宿主 → Webview */
 export type HostToWebview =
-  | { kind: "config"; tailLines: number; sendMode: "steer" | "followUp"; workspaceLabel: string; pasteBadgeThreshold?: number }
+  | {
+      kind: "config";
+      tailLines: number;
+      sendMode: "steer" | "followUp";
+      workspaceLabel: string;
+      pasteBadgeThreshold?: number;
+      /** Issue #58 B-⑨ 预置 pin（阶段三 pasteBadgeThreshold 载荷扩展示先例，config 成员扩字段非新 union 成员）。
+       * 格式 = 「provider/modelId」字符串数组；旧宿主不发 → webview 缺省空数组 = 无置顶分组。 */
+      pinnedModels?: string[];
+    }
   | { kind: "session_reset"; sessionId: string; name: string }
   | { kind: "history_loaded"; messages: UiMessage[] }
   | { kind: "user_message"; id: string; text: string }
@@ -109,7 +118,8 @@ export type WebviewToHost =
   | { kind: "request_commands" }
   | { kind: "request_models" }
   | { kind: "set_model"; provider: string; modelId: string }
-  | { kind: "switch_session"; sessionPath: string };
+  | { kind: "switch_session"; sessionPath: string }
+  | { kind: "request_compact" }; // Issue #58 B-⑧：一键压缩入口（协议第三增，阶段四 sessions_list/switch_session 演进先例；恰一条新成员）
 
 export function isHostToWebview(msg: unknown): msg is HostToWebview {
   return typeof msg === "object" && msg !== null && typeof (msg as { kind?: unknown }).kind === "string";

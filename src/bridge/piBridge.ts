@@ -87,6 +87,8 @@ export interface PiRpcClient {
   cycleThinkingLevel(): Promise<{ level: string } | null>;
   getAvailableThinkingLevels(): Promise<string[]>;
   setSessionName(name: string): Promise<void>;
+  /** Issue #58 B-⑧：手动压缩当前会话上下文（RPC compact；success:false 由实现方抛 pi 错误原文）。 */
+  compact(): Promise<void>;
 }
 
 export interface SessionWatcherLike {
@@ -528,6 +530,29 @@ export class PiBridge extends TypedEmitter<BridgeEventMap> {
     }
   }
 
+  /**
+   * Issue #58 B-⑧：一键压缩入口（宿主路由桥层 compact 通道）。
+   * - #46 防重入守卫复用（零新建）：compact 在途期间重复 compact / new_session /
+   *   switch_session / 刷新一律吞并（debug 留痕）；pi 侧 compact 先 abort 当前运行，
+   *   属会话重建类操作，与既有三入口同标志覆盖。
+   * - 完成反馈 = compaction_start/end 既有事件 toast 翻译（零新增协议事件）
+   *   ＋压缩期间 watcher 挂起（compaction 条目落盘无 entry_appended 信号，
+   *   #D-01 同族：吸收本插件 pi 子进程写入防外部修改误报；运行中自动压缩已由
+   *   run 态挂起覆盖，此处幂等重复挂起零副作用）。
+   * - 失败路径：RPC success:false → pi 错误原文上抛 → chatPanel guard error 卡承接。
+   */
+  async compact(): Promise<void> {
+    if (!this.beginSessionOp("上下文压缩")) return;
+    try {
+      const client = await this.requireClient();
+      if (!client) return;
+      this.options.logger.info("手动压缩当前会话上下文（RPC compact）");
+      await client.compact();
+    } finally {
+      this.endSessionOp();
+    }
+  }
+
   async listModels(): Promise<ModelInfo[]> {
     const client = await this.requireClient();
     if (!client) return [];
@@ -883,10 +908,23 @@ export class PiBridge extends TypedEmitter<BridgeEventMap> {
         }
         break;
       case "compaction_start":
+        // B-⑧：压缩期间挂起 watcher 吸收 pi 侧 compaction 条目落盘（idle 态手动压缩的
+        // 防误报面；运行中自动压缩已被 run 态挂起，此处幂等）；webview 侧压缩钮 busy 态由本 toast 驱动
+        this.watcher.setSuspended(true);
         this.emit("toast", { text: "上下文压缩中…" });
         break;
       case "compaction_end":
-        this.emit("toast", { text: event.aborted ? "上下文压缩已中止" : "上下文压缩完成" });
+        // 恢复口径：仅在非运行态解除挂起（运行中自动压缩的解除由 run 态迁移接管，不得提前恢复检测）；
+        // toast 文案随 #58 B-⑧ 演进：失败路径（errorMessage）不再误报「完成」，原文首行携带
+        this.watcher.markSynced();
+        if (this.runState !== "starting" && this.runState !== "streaming") this.watcher.setSuspended(false);
+        this.emit("toast", {
+          text: event.aborted
+            ? "上下文压缩已中止"
+            : event.errorMessage
+              ? `上下文压缩失败：${firstLine(event.errorMessage, 80)}`
+              : "上下文压缩完成",
+        });
         break;
       case "extension_error":
         this.handleExtensionError(event);

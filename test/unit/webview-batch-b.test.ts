@@ -1,0 +1,376 @@
+// Issue #58 批次 B（TASK-034）webview 层单测——B-⑧ 一键压缩入口（按钮形态）+ B-⑨ 模型选择器增强：
+//   B-⑧（核验结论 = pi RPC compact 支持 → 全功能按钮形态）：
+//     · 计量表旁 #btn-compact（usage-line 之后同排；chatPanel 模板零改动——webview 层手术创建，
+//       批次 A 同口径）；
+//     · 点击 post request_compact（非 new_session——核验结论形态判据）；disabled 兑底幂等；
+//     · busy 态 = compaction_start/end 事件翻译的 toast 文本联动（宿主零新增协议事件 →
+//       webview 侧 toast 接入点同文判定，与 piBridge 翻译双面同源收敛）；
+//     · running 态禁用（pi compact 先 abort 当前运行，误触即中断）；失败路径（error 卡）busy 收敛。
+//   B-⑨：
+//     · 菜单顶部搜索框（按名称/provider 即时过滤 modelsCache；空 = 全量；无匹配注记；
+//       Enter 不选中不发送，Esc 就地关闭）；
+//     · 预设 pin 置顶分组：宿主 config.pinnedModels 载荷透传（旧 host 不发 → 缺省 = 无置顶分组）；
+//       命中按配置序置顶；未命中/重复引用不杜撰不重复；切换仍走既有 set_model 零新增语义；
+//     · 运行中菜单整体 wait 态（.running 类切换——A-② #model-selector.running 同口径仅样式）。
+// R-48 教训锚定：交互行为判据 = 消息载荷（request_compact/set_model objects）+ DOM 状态
+//   （hidden/disabled/aria/类）双面，不以样式为唯一判据；CSS 契约静态断言（#D-10 口径）。
+// 挂载口径：ChatPanel.getHtml 真实模板 → jsdom body → 冻结入口源码直载（composer-batch-a.test.ts 同链路）。
+// P-10 变异自证红点（/tmp 备份→变异→跑→还原，零仓库污染，留痕 docs/tasks/TASK-034-batchB-host.md）：
+//   变异 3「去搜索过滤」= filterModels 恒返回全量 → B-⑨ 过滤用例红；
+//   变异 4「去 pin 置顶」= renderModelMenu 删 pinnedHits 分组 → B-⑨ pin 置顶用例红。
+
+// @vitest-environment jsdom
+
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ChatPanel } from "../../src/panel/chatPanel";
+import type { PiBridge } from "../../src/bridge/piBridge";
+import { DEFAULT_CONFIG, type SdysyhjConfig } from "../../src/util/config";
+import { MemoryLogger } from "../../src/util/log";
+
+// jsdom 环境内 URL 构造器按 document base 解析、Node fileURLToPath 品牌检查不兼容——对
+// import.meta.url（file://）做字符串归一（先例 = test/unit/composer-batch-a.test.ts 同口径）。
+function fileUrlToDir(u: string): string {
+  let p = decodeURIComponent(u.replace(/^file:\/\//, ""));
+  if (/^\/[A-Za-z]:\//.test(p)) p = p.slice(1);
+  return p.replace(/\/[^/]*$/, "");
+}
+const root = path.join(fileUrlToDir(import.meta.url), "..", "..");
+const read = (rel: string): string => fs.readFileSync(path.join(root, rel), "utf8");
+
+/** 提取全部同名选择器规则块合并文本（多块选择器断言面）。 */
+function cssRules(css: string, selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return (css.match(new RegExp(`${escaped}\\s*\\{[^}]*\\}`, "g")) ?? []).join("\n");
+}
+
+// ---------- 挂载：真实 getHtml 模板 + 冻结入口源码直载 ----------
+
+const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "sdysyhj-webview-b-"));
+/** webview → 宿主协议消息（acquireVsCodeApi stub 捕获） */
+const sent: unknown[] = [];
+let panel: ChatPanel | null = null;
+
+beforeAll(async () => {
+  const fakeWebview = {
+    cspSource: "https://test.vscode-cdn.net",
+    asWebviewUri: (u: { path: string }) => ({ toString: () => `vscode-webview-resource://test${u.path}` }),
+    options: {},
+    html: "",
+    postMessage: (): Promise<boolean> => Promise.resolve(true),
+    onDidReceiveMessage: (): { dispose(): void } => ({ dispose(): void {} }),
+  };
+  const bridge = { onAny: (): (() => void) => () => {} } as unknown as PiBridge;
+  panel = new ChatPanel(
+    { extensionUri: { fsPath: workDir, path: workDir } } as never,
+    bridge,
+    new MemoryLogger(),
+    (): SdysyhjConfig => ({ ...DEFAULT_CONFIG }),
+    workDir,
+    false,
+    undefined,
+    () => null
+  );
+  panel.resolveWebviewView({ webview: fakeWebview } as never);
+  const bodyHtml = fakeWebview.html
+    .slice(fakeWebview.html.indexOf("<body"), fakeWebview.html.indexOf("</body>"))
+    .replace(/<script[\s\S]*?<\/script>/g, "")
+    .replace(/^<body[^>]*>/, "");
+  document.body.innerHTML = bodyHtml;
+  // jsdom 无 scrollIntoView（showError 接线用；先例 = session-sidebar.test.ts 同款 polyfill）
+  (window.Element.prototype as unknown as Record<string, unknown>).scrollIntoView = () => {};
+  (window as unknown as Record<string, unknown>).requestAnimationFrame = (cb: (t: number) => void) =>
+    setTimeout(() => cb(Date.now()), 0);
+  (window as unknown as Record<string, unknown>).acquireVsCodeApi = () => ({
+    postMessage: (m: unknown): void => {
+      sent.push(structuredClone(m));
+    },
+    getState: (): undefined => undefined,
+    setState: (): void => {},
+  });
+  await import("../../webview/main");
+});
+
+afterAll(() => {
+  panel?.dispose();
+  fs.rmSync(workDir, { recursive: true, force: true });
+});
+
+// ---------- DOM 引用与驱动 ----------
+
+const usageEl = (): HTMLElement => document.getElementById("usage-line") as HTMLElement;
+const compactBtn = (): HTMLButtonElement => document.getElementById("btn-compact") as HTMLButtonElement;
+const modelBtnEl = (): HTMLButtonElement => document.getElementById("model-selector") as HTMLButtonElement;
+const modelMenuEl = (): HTMLElement => document.getElementById("model-menu") as HTMLElement;
+
+function setRunState(state: string): void {
+  window.dispatchEvent(new MessageEvent("message", { data: { kind: "run_state", state } }));
+}
+
+function sendToast(text: string): void {
+  window.dispatchEvent(new MessageEvent("message", { data: { kind: "toast", text } }));
+}
+
+function sendConfig(pinnedModels?: string[]): void {
+  window.dispatchEvent(
+    new MessageEvent("message", {
+      data: {
+        kind: "config",
+        tailLines: 200,
+        sendMode: "steer",
+        workspaceLabel: "w",
+        ...(pinnedModels !== undefined ? { pinnedModels } : {}),
+      },
+    })
+  );
+}
+
+function sendModels(models: Array<{ id: string; provider: string; name?: string; reasoning?: boolean }>): void {
+  window.dispatchEvent(new MessageEvent("message", { data: { kind: "models_list", models } }));
+}
+
+function messageKinds(): string[] {
+  return sent.map((m) => (m as { kind?: string }).kind ?? "");
+}
+
+const MODELS_FIXTURE = [
+  { id: "alpha", provider: "mock", name: "Mock Alpha" },
+  { id: "beta", provider: "mock", name: "Mock Beta" },
+  { id: "sonnet", provider: "anthropic", name: "Claude Sonnet" },
+];
+
+// ---------- B-⑧ 一键压缩入口 ----------
+
+describe("B-⑧ 一键压缩：计量表旁按钮形态（全功能路径——核验结论支持）", () => {
+  it("#btn-compact 在 usage-line 之后同排（#input-bottom 内）；chatPanel 模板零改动（写域纪律）", () => {
+    const btn = compactBtn();
+    expect(btn).not.toBeNull();
+    expect(btn.previousElementSibling?.id).toBe("usage-line");
+    expect(document.getElementById("input-bottom")?.contains(btn)).toBe(true);
+    expect(read("src/panel/chatPanel.ts")).not.toContain('id="btn-compact"');
+    // 图标钮口径：单 SVG、无文字标签、aria-label 承载语义
+    expect(btn.querySelectorAll("svg").length).toBe(1);
+    expect(btn.textContent?.trim()).toBe("");
+    expect(btn.getAttribute("aria-label")).toBe("压缩上下文");
+    expect(btn.disabled).toBe(false); // idle 常态可用
+  });
+
+  it("点击 post request_compact（核验结论形态判据——非 new_session 降级路径）；在途 disabled 兑底幂等", () => {
+    sent.length = 0;
+    compactBtn().click();
+    const kinds = messageKinds();
+    expect(kinds).toContain("request_compact");
+    expect(kinds).not.toContain("new_session"); // 降级路径未启用（核验 = 支持）
+    // disabled 兑底：jsdom .click() 可穿透 disabled，此处兼容断言（生产浏览器 disabled 本身不激活）
+    compactBtn().disabled = true;
+    compactBtn().click();
+    expect(messageKinds().filter((k) => k === "request_compact")).toHaveLength(1);
+    compactBtn().disabled = false;
+  });
+
+  it("busy 态：compaction_start toast（宿主翻译同文）→ 压缩中… 禁用；compaction_end 完成 toast → 复位", () => {
+    sendToast("上下文压缩中…");
+    const btn = compactBtn();
+    expect(btn.disabled).toBe(true);
+    expect(btn.title).toBe("上下文压缩中…");
+    expect(btn.classList.contains("compacting")).toBe(true);
+    sendToast("上下文压缩完成");
+    expect(btn.disabled).toBe(false);
+    expect(btn.title).toBe("压缩上下文（生成前情摘要释放窗口）");
+    expect(btn.classList.contains("compacting")).toBe(false);
+  });
+
+  it("失败/中止路径：compaction_end 失败 toast（原文首行）/已中止/宿主 error 卡均收敛 busy 态", () => {
+    sendToast("上下文压缩中…");
+    expect(compactBtn().disabled).toBe(true);
+    sendToast("上下文压缩失败：Compaction failed: Already compacted");
+    expect(compactBtn().disabled).toBe(false);
+    // error 卡到达即收敛（RPC 拒绝时 pi 不补发 compaction_end）
+    sendToast("上下文压缩中…");
+    expect(compactBtn().disabled).toBe(true);
+    window.dispatchEvent(
+      new MessageEvent("message", { data: { kind: "error", message: "上下文压缩失败：Nothing to compact" } })
+    );
+    expect(compactBtn().disabled).toBe(false);
+    // 已中止（abort 通道）
+    sendToast("上下文压缩中…");
+    sendToast("上下文压缩已中止");
+    expect(compactBtn().disabled).toBe(false);
+  });
+
+  it("running 态禁用（pi compact 先 abort 当前运行——误触即中断）；回 idle 复位", () => {
+    sent.length = 0; // 用例隔离：清此前用例的载荷残留
+    setRunState("streaming");
+    expect(compactBtn().disabled).toBe(true);
+    expect(compactBtn().title).toContain("运行中不可压缩");
+    compactBtn().click(); // 禁用面零派发
+    expect(messageKinds().filter((k) => k === "request_compact")).toHaveLength(0);
+    setRunState("idle");
+    expect(compactBtn().disabled).toBe(false);
+    expect(compactBtn().title).toBe("压缩上下文（生成前情摘要释放窗口）");
+  });
+
+  it("CSS 契约：图标钮降权/提示色 token（--sd-* 引用零裸色）", () => {
+    const css = read("webview/styles/styles.css");
+    expect(cssRules(css, "#btn-compact")).toMatch(/color:\s*var\(--sd-fg-muted\)/);
+    expect(cssRules(css, "#btn-compact.compacting")).toMatch(/color:\s*var\(--sd-accent\)/);
+    expect(cssRules(css, "#btn-compact:disabled")).toMatch(/opacity:\s*0\.45/);
+  });
+});
+
+// ---------- B-⑨ 模型选择器增强 ----------
+
+describe("B-⑨ 菜单搜索：顶部搜索框 + 即时过滤", () => {
+  it("菜单打开即渲染搜索框（顶部首位）；打开即聚焦；关闭即复位过滤词", () => {
+    setRunState("idle");
+    modelBtnEl().click();
+    const menu = modelMenuEl();
+    expect(menu.hidden).toBe(false);
+    const search = menu.querySelector("#model-search") as HTMLInputElement;
+    expect(menu.firstElementChild?.id).toBe("model-search"); // 菜单顶部
+    expect(search).not.toBeNull();
+    expect(search.getAttribute("aria-label")).toBe("搜索模型");
+    expect(document.activeElement === search).toBe(true); // 打开即聚焦（键盘直达）
+    // 关闭即复位：再打开过滤词清零
+    search.value = "beta";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    document.body.click(); // 菜单外点关闭
+    expect(modelMenuEl().hidden).toBe(true);
+    modelBtnEl().click();
+    const fresh = modelMenuEl().querySelector("#model-search") as HTMLInputElement;
+    expect(fresh.value).toBe(""); // 复位（下次打开全新过滤面）
+    document.body.click();
+  });
+
+  it("即时过滤：按名称/provider 过滤 modelsCache；空 = 全量；大小写不敏感；无匹配注记", () => {
+    sendModels(MODELS_FIXTURE);
+    modelBtnEl().click();
+    const search = modelMenuEl().querySelector("#model-search") as HTMLInputElement;
+    // 空 = 全量（三 fixture 全在场）
+    expect(modelMenuEl().querySelectorAll(".model-item").length).toBe(3);
+    // provider/id 子串过滤
+    search.value = "sonnet";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    const items = [...modelMenuEl().querySelectorAll(".model-item-name")].map((n) => n.textContent);
+    expect(items.length).toBe(1);
+    expect(items[0]).toContain("anthropic/sonnet");
+    // name 字段过滤 + 大小写不敏感
+    search.value = "MOCK ALPHA";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    expect([...modelMenuEl().querySelectorAll(".model-item")].length).toBe(1);
+    // 无匹配 → 注记（不杜撰条目）
+    search.value = "不存在的模型xyz";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(modelMenuEl().querySelectorAll(".model-item").length).toBe(0);
+    expect(modelMenuEl().textContent).toContain("无匹配模型");
+    // 清空 → 全量恢复
+    search.value = "";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(modelMenuEl().querySelectorAll(".model-item").length).toBe(3);
+    document.body.click();
+  });
+
+  it("键盘语义：Enter 不选中不发送（零 prompt 派发）；Esc 就地关闭", () => {
+    sendModels(MODELS_FIXTURE);
+    modelBtnEl().click();
+    const search = modelMenuEl().querySelector("#model-search") as HTMLInputElement;
+    sent.length = 0;
+    search.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(messageKinds().filter((k) => k === "prompt" || k === "set_model")).toHaveLength(0);
+    expect(modelMenuEl().hidden).toBe(false); // Enter 不关闭（继续过滤交互）
+    search.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(modelMenuEl().hidden).toBe(true);
+  });
+});
+
+describe("B-⑨ 预设 pin：置顶分组（config.pinnedModels 载荷透传）", () => {
+  it("宿主 config 携带 pinnedModels → 命中项按配置序置顶「置顶」分组，其余归「全部模型」", () => {
+    sendConfig(["anthropic/sonnet", "mock/beta"]);
+    sendModels(MODELS_FIXTURE);
+    modelBtnEl().click();
+    const labels = [...modelMenuEl().querySelectorAll(".model-group-label")].map((n) => n.textContent);
+    expect(labels).toEqual(["置顶", "全部模型"]);
+    const items = [...modelMenuEl().querySelectorAll(".model-item-name")].map((n) => n.textContent);
+    // 配置序置顶（sonnet 先于 beta，非 modelsCache 序）
+    expect(items[0]).toContain("anthropic/sonnet");
+    expect(items[1]).toContain("mock/beta");
+    expect(items[2]).toContain("mock/alpha"); // 非命中归全部
+    // 切换仍走既有 set_model 通道（零新增语义）：置顶项点击同路由
+    sent.length = 0;
+    (modelMenuEl().querySelectorAll(".model-item")[0] as HTMLElement).click();
+    const setModel = sent.find((m) => (m as { kind?: string }).kind === "set_model") as
+      | { provider: string; modelId: string }
+      | undefined;
+    expect(setModel).toEqual({ kind: "set_model", provider: "anthropic", modelId: "sonnet" });
+    expect(modelMenuEl().hidden).toBe(true); // 选择即关闭（既有行为不变）
+  });
+
+  it("旧 host 不发 pinnedModels（载荷缺省）→ 无置顶分组（空缺省 = 平铺全量）", () => {
+    sendConfig(); // 不携带 pinnedModels 字段
+    sendModels(MODELS_FIXTURE);
+    modelBtnEl().click();
+    expect(modelMenuEl().querySelectorAll(".model-group-label").length).toBe(0);
+    expect(modelMenuEl().querySelectorAll(".model-item").length).toBe(3);
+    document.body.click();
+  });
+
+  it("未命中引用静默忽略 + 重复引用去重（不杜撰不重复）", () => {
+    sendConfig(["mock/alpha", "不存在/provider", "mock/alpha"]);
+    sendModels(MODELS_FIXTURE);
+    modelBtnEl().click();
+    const labels = [...modelMenuEl().querySelectorAll(".model-group-label")].map((n) => n.textContent);
+    expect(labels).toEqual(["置顶", "全部模型"]); // 有命中即分组（未命中忽略）
+    const pinnedNames = [...modelMenuEl().querySelectorAll(".model-item-name")].map((n) => n.textContent);
+    expect(pinnedNames.filter((t) => t.includes("mock/alpha")).length).toBe(1); // 重复去重
+    expect(modelMenuEl().querySelectorAll(".model-item").length).toBe(3); // 非命中仍归全部
+    document.body.click();
+  });
+
+  it("搜索过滤与 pin 归组正交：过滤后命中项仍置顶", () => {
+    sendConfig(["mock/beta"]);
+    sendModels(MODELS_FIXTURE);
+    modelBtnEl().click();
+    const search = modelMenuEl().querySelector("#model-search") as HTMLInputElement;
+    search.value = "mock";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    // 过滤后 beta（pin 命中）置顶，alpha 归全部
+    const labels = [...modelMenuEl().querySelectorAll(".model-group-label")].map((n) => n.textContent);
+    expect(labels).toEqual(["置顶", "全部模型"]);
+    expect([...modelMenuEl().querySelectorAll(".model-item-name")][0].textContent).toContain("mock/beta");
+    // 过滤掉全部 pin 命中 → 分组零渲染（空分组不杜撰）
+    search.value = "alpha";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(modelMenuEl().querySelectorAll(".model-group-label").length).toBe(0);
+    document.body.click();
+  });
+
+  it("package.json 配置声明：sdysyhj.pinnedModels 数组类型（contributes 合法新增）", () => {
+    const pkg = JSON.parse(read("package.json")) as {
+      contributes: { configuration: { properties: Record<string, { type: string; default: unknown }> } };
+    };
+    const prop = pkg.contributes.configuration.properties["sdysyhj.pinnedModels"];
+    expect(prop).toBeTruthy();
+    expect(prop.type).toBe("array");
+    expect(prop.default).toEqual([]);
+  });
+});
+
+describe("B-⑨ 运行中菜单整体 wait 态（仅样式）", () => {
+  it(".running 类切换：starting/streaming 挂载；回 idle/aborted 摘除；CSS 契约同 A-② 口径", () => {
+    setRunState("idle");
+    expect(modelMenuEl().classList.contains("running")).toBe(false);
+    setRunState("streaming");
+    expect(modelMenuEl().classList.contains("running")).toBe(true);
+    setRunState("aborted");
+    expect(modelMenuEl().classList.contains("running")).toBe(false);
+    setRunState("starting");
+    expect(modelMenuEl().classList.contains("running")).toBe(true);
+    setRunState("idle");
+    expect(modelMenuEl().classList.contains("running")).toBe(false);
+    const css = read("webview/styles/styles.css");
+    expect(cssRules(css, ".model-menu.running")).toMatch(/cursor:\s*wait/);
+    expect(cssRules(css, ".model-menu.running")).toMatch(/opacity:\s*0\.62/);
+  });
+});

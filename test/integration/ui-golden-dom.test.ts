@@ -277,6 +277,7 @@ function wrapClientWithEventInjection(inner: PiRpcClient): { client: PiRpcClient
     cycleThinkingLevel: () => inner.cycleThinkingLevel(),
     getAvailableThinkingLevels: () => inner.getAvailableThinkingLevels(),
     setSessionName: (name) => inner.setSessionName(name),
+    compact: () => inner.compact(),
   };
   return {
     client,
@@ -925,6 +926,7 @@ function wrapClientForNewSession(inner: PiRpcClient, injection: NewSessionInject
     cycleThinkingLevel: () => inner.cycleThinkingLevel(),
     getAvailableThinkingLevels: () => inner.getAvailableThinkingLevels(),
     setSessionName: (name) => inner.setSessionName(name),
+    compact: () => inner.compact(),
   };
 }
 
