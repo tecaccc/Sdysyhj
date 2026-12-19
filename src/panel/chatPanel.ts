@@ -40,8 +40,8 @@ const SETTINGS_KEYS = [
 
 /**
  * Issue #59：写后即时重推 config 的键集（config 消息四字段承载的 webview 消费面；
- * 其余键写入仅持久化——启动期消费点[piRuntime/piPath/thinkingDefault]与新会话重建后生效，
- * 与 VS Code 原生设置 UI 同款边界，非本面可即时化）。
+ * 其余键写入仅持久化——激活期一次性消费点[piRuntime/piPath/thinkingDefault/tailLines]，
+ * 变更须重载窗口后生效（与 VS Code 原生设置 UI 同款边界；新会话为同进程 RPC 零 respawn）。
  */
 const SETTINGS_CONFIG_PUSH_KEYS = new Set<string>([
   "outputTailLines",
