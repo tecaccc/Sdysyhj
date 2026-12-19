@@ -1877,7 +1877,8 @@ pre code.hljs {
 
 /* ---------- Issue #59：聊天面板内置设置屏（webview 路由页；--sd-* token 引用零裸色） ----------
    路由形态：#chat-main 内 section（头部/侧栏保留导航，消息/错误/输入三列由 JS hidden 隐藏）；
-   控件原生形态（select/input/textarea）= #59 交付面，#60 排队升级分段/stepper/浏览/combobox。 */
+   控件形态 = Issue #60 升级面：enum 分段按钮组（选中态 accent）/ 数字步进器（−/＋ + 数值域）/
+   piPath 路径行（文本框 + 浏览钮）/ thinkingDefault combobox（datalist 实拉建议面）。 */
 
 #settings-screen {
   flex: 1;
@@ -2088,3 +2089,129 @@ pre code.hljs {
   color: var(--sd-fg-muted);
   padding-top: 4px;
 }
+
+/* ---------- Issue #60：设置屏行控件形态升级（分段/步进器/路径行；零裸色） ---------- */
+
+/* 分段按钮组：行内相连段（首尾圆角，中间直角）——选中态 accent（作用域选择器同色系） */
+.settings-segmented {
+  display: inline-flex;
+  flex: 0 0 auto;
+  border: 1px solid var(--sd-chip-border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.settings-segment {
+  background: var(--sd-chip-bg);
+  color: var(--sd-chip-fg);
+  border: none;
+  font-family: var(--sd-font);
+  font-size: 11px;
+  padding: 3px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.settings-segment + .settings-segment {
+  border-left: 1px solid var(--sd-chip-border);
+}
+
+.settings-segment:hover {
+  background: var(--sd-surface-hover);
+}
+
+.settings-segment[aria-checked="true"] {
+  background: var(--sd-selection-bg);
+  color: var(--sd-selection-fg);
+}
+
+/* 数字步进器：−/＋ 方钮 + 数值域（含 UA 微调钮隐藏——步进钮即唯一调节面） */
+.settings-stepper {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1px solid var(--sd-input-border);
+  border-radius: 3px;
+  overflow: hidden;
+  flex: 1;
+  min-width: 0;
+  max-width: 220px;
+}
+
+.settings-stepper-btn {
+  background: var(--sd-btn-secondary);
+  color: var(--sd-btn-secondary-fg);
+  border: none;
+  font-family: var(--sd-font-mono);
+  font-size: 12px;
+  width: 26px;
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+}
+
+.settings-stepper-btn:hover {
+  background: var(--sd-btn-secondary-hover);
+}
+
+.settings-stepper-input {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 0;
+  width: 64px;
+  background: var(--sd-input-bg);
+  color: var(--sd-input-fg);
+  border: none;
+  border-left: 1px solid var(--sd-border-subtle);
+  border-right: 1px solid var(--sd-border-subtle);
+  font-family: var(--sd-font-mono);
+  font-size: 12px;
+  padding: 3px 6px;
+  text-align: center;
+}
+
+.settings-stepper-input:focus {
+  outline: none;
+  border-color: var(--sd-focus-border);
+}
+
+.settings-stepper-input::-webkit-outer-spin-button,
+.settings-stepper-input::-webkit-inner-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+/* 路径行：文本框（主弹性） + 「浏览…」钮（内联紧凑钮） */
+.settings-path-wrap {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 0;
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-path-input {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.settings-browse-btn {
+  background: var(--sd-btn-secondary);
+  color: var(--sd-btn-secondary-fg);
+  border: 1px solid var(--sd-input-border);
+  border-left: none;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-top-right-radius: 3px;
+  border-bottom-right-radius: 3px;
+  font-size: 11px;
+  padding: 3px 10px;
+  cursor: pointer;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.settings-browse-btn:hover {
+  background: var(--sd-btn-secondary-hover);
+}
+
+/* combobox（thinkingDefault）：输入面复用 .settings-control 原生形态，datalist 建议面 UA 承接 */

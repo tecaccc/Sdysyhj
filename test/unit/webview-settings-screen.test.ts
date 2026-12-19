@@ -112,6 +112,13 @@ const control = (key: string): HTMLSelectElement | HTMLInputElement | HTMLTextAr
 const badge = (key: string): HTMLElement => row(key).querySelector(".settings-scope-badge") as HTMLElement;
 const resetBtn = (key: string): HTMLButtonElement => row(key).querySelector(".settings-reset") as HTMLButtonElement;
 
+/** 步进器输入域（number 行控件升级后值承载面）。 */
+const stepperInput = (key: string): HTMLInputElement =>
+  row(key).querySelector(".settings-stepper-input") as HTMLInputElement;
+/** 分段钮（enum 行控件升级后取值面；data-value = 选项值）。 */
+const segment = (key: string, value: string): HTMLElement =>
+  row(key).querySelector(`.settings-segment[data-value="${value}"]`) as HTMLElement;
+
 function clickSettingsBtn(): void {
   (document.getElementById("btn-settings") as HTMLButtonElement).click();
 }
@@ -169,14 +176,14 @@ function resetSettingsFixtures(): void {
 // ---------- ① 路由（⚙ 语义升级 → 内置设置屏） ----------
 
 describe("Issue #59 路由：⚙ 语义升级（内置设置屏替代跳转系统设置）", () => {
-  it("⚙ 点击 → 设置屏在位 + 聊天三列隐藏 + open_settings 消息（进入时请求权威快照）", () => {
+  it("⚙ 点击 → 设置屏在位 + 聊天三列隐藏 + open_settings + request_thinking_levels（#60 实拉建议面）", () => {
     resetSettingsFixtures();
     clickSettingsBtn();
     expect(settingsScreenEl().hidden).toBe(false);
     expect(messagesEl().hidden).toBe(true);
     expect(errorsEl().hidden).toBe(true);
     expect(inputAreaEl().hidden).toBe(true);
-    expect(messageKinds()).toEqual(["open_settings"]);
+    expect(messageKinds()).toEqual(["open_settings", "request_thinking_levels"]);
   });
 
   it("Esc → 返回聊天（屏隐藏 + 三列恢复 + 零新消息）", () => {
@@ -198,7 +205,7 @@ describe("Issue #59 路由：⚙ 语义升级（内置设置屏替代跳转系�
     expect(messagesEl().hidden).toBe(false);
   });
 
-  it("再点 ⚙ → 切回聊天（切换语义）；重进再次请求快照", () => {
+  it("再点 ⚙ → 切回聊天（切换语义）；重进再次请求快照与建议面", () => {
     resetSettingsFixtures();
     clickSettingsBtn();
     clickSettingsBtn();
@@ -206,13 +213,15 @@ describe("Issue #59 路由：⚙ 语义升级（内置设置屏替代跳转系�
     clickSettingsBtn();
     expect(settingsScreenEl().hidden).toBe(false);
     expect(messageKinds().filter((k) => k === "open_settings")).toHaveLength(2);
+    expect(messageKinds().filter((k) => k === "request_thinking_levels")).toHaveLength(2);
   });
 
-  it("「↻ 刷新」→ request_settings（双轨重同步入口：原生 UI 改动后重取快照）", () => {
+  it("「↻ 刷新」→ request_settings + request_thinking_levels（双轨重同步 + #60 建议面重拉）", () => {
     resetSettingsFixtures();
     clickSettingsBtn();
     (document.getElementById("settings-refresh") as HTMLButtonElement).click();
     expect(messageKinds()).toContain("request_settings");
+    expect(messageKinds()).toContain("request_thinking_levels");
     expect(statusEl().textContent).toContain("读取中");
   });
 
@@ -239,22 +248,36 @@ describe("Issue #59 设置项分组呈现：现有 sdysyhj.* 全部 7 键（4 �
     );
   });
 
-  it("类型面控件：enum → select（选项集）；number → input[min]（package.json minimum 同源）；stringArray → textarea；string → text", () => {
+  it("类型面控件（#60 形态）：enum → 分段组；number → 步进器（input[min] 同源）；piPath → 文本框+浏览钮；thinkingDefault → combobox(datalist)；stringArray → textarea", () => {
     resetSettingsFixtures();
     dispatchState(STATE_ITEMS);
-    const piRuntime = control("piRuntime") as HTMLSelectElement;
-    expect(piRuntime.tagName).toBe("SELECT");
-    expect(Array.from(piRuntime.options).map((o) => o.value)).toEqual(["auto", "path", "bundled"]);
-    expect(piRuntime.value).toBe("bundled"); // 生效值回填
-    const tail = control("outputTailLines") as HTMLInputElement;
+    // enum → 分段按钮组（段钮短标签 + 选中段 aria-checked；选项集与 SETTINGS_FIELDS 同源）
+    const piRuntimeSegs = Array.from(row("piRuntime").querySelectorAll(".settings-segment")) as HTMLElement[];
+    expect(piRuntimeSegs).toHaveLength(3);
+    expect(piRuntimeSegs.map((s) => s.dataset.value)).toEqual(["auto", "path", "bundled"]);
+    expect(piRuntimeSegs[2].getAttribute("aria-checked")).toBe("true"); // 生效值 bundled 选中
+    expect(piRuntimeSegs[2].textContent).toBe("bundled");
+    // number → 步进器（−/＋ + 数值域；min 与 package.json minimum 同源）
+    const tailWrap = row("outputTailLines").querySelector(".settings-stepper") as HTMLElement;
+    expect(tailWrap).not.toBeNull();
+    const tail = tailWrap.querySelector(".settings-stepper-input") as HTMLInputElement;
     expect(tail.type).toBe("number");
     expect(tail.min).toBe("10");
     expect(tail.value).toBe("200");
-    expect((control("pasteBadgeThreshold") as HTMLInputElement).min).toBe("0");
+    expect((row("pasteBadgeThreshold").querySelector(".settings-stepper-input") as HTMLInputElement).min).toBe("0");
+    // piPath → 文本框 + 「浏览…」钮
+    const piPathInput = row("piPath").querySelector(".settings-path-input") as HTMLInputElement;
+    expect(piPathInput.type).toBe("text");
+    expect(piPathInput.value).toBe("/usr/bin/pi");
+    const browse = row("piPath").querySelector(".settings-browse-btn") as HTMLButtonElement;
+    expect(browse.textContent).toContain("浏览");
+    // thinkingDefault → combobox（datalist 建议面接线）
+    const thinking = control("thinkingDefault") as HTMLInputElement;
+    expect(thinking.getAttribute("list")).toBe("thinking-levels-list");
+    expect(document.getElementById("thinking-levels-list")).not.toBeNull();
+    // stringArray → textarea（#59 原生形态保留）
     expect(control("pinnedModels").tagName).toBe("TEXTAREA");
     expect(control("pinnedModels").value).toBe("anthropic/claude-sonnet-4-5");
-    expect((control("piPath") as HTMLInputElement).type).toBe("text");
-    expect((control("piPath") as HTMLInputElement).value).toBe("/usr/bin/pi");
   });
 
   it("来源徽标：workspace → 「工作区」+ data-scope；global → 「全局」；default → 「默认值」+ 双轨原始值入 title", () => {
@@ -278,8 +301,7 @@ describe("Issue #59 读写即时生效：change 即发 update_setting + 回推�
   it("作用域缺省（工作区可用）→ scope=workspace（规则② webview 面：屏级选择器缺省工作区档）", () => {
     resetSettingsFixtures();
     dispatchState(STATE_ITEMS);
-    (control("piRuntime") as HTMLSelectElement).value = "path";
-    fireChange(control("piRuntime"));
+    segment("piRuntime", "path").click();
     const payloads = updatePayloads();
     expect(payloads).toHaveLength(1);
     expect(payloads[0]).toMatchObject({ key: "piRuntime", value: "path", scope: "workspace" });
@@ -289,10 +311,10 @@ describe("Issue #59 读写即时生效：change 即发 update_setting + 回推�
   it("settings_state 回推 → 控件值收敛（回读生效值）+「已保存」反馈（写后闭环）", () => {
     resetSettingsFixtures();
     dispatchState(STATE_ITEMS);
-    (control("piRuntime") as HTMLSelectElement).value = "path";
-    fireChange(control("piRuntime"));
+    segment("piRuntime", "path").click();
     dispatchState(STATE_ITEMS.map((i) => (i.key === "piRuntime" ? { ...i, value: "path", effectiveScope: "workspace" as const, workspaceValue: "path" } : i)));
-    expect((control("piRuntime") as HTMLSelectElement).value).toBe("path");
+    expect(segment("piRuntime", "path").getAttribute("aria-checked")).toBe("true");
+    expect(segment("piRuntime", "bundled").getAttribute("aria-checked")).toBe("false");
     expect(badge("piRuntime").textContent).toBe("工作区");
     expect(statusEl().textContent).toContain("已保存：sdysyhj.piRuntime");
     expect(statusEl().classList.contains("settings-status-error")).toBe(false);
@@ -304,15 +326,14 @@ describe("Issue #59 读写即时生效：change 即发 update_setting + 回推�
     scopeGlobalBtn().click();
     expect(scopeGlobalBtn().getAttribute("aria-pressed")).toBe("true");
     expect(scopeWorkspaceBtn().getAttribute("aria-pressed")).toBe("false");
-    (control("sendMode") as HTMLSelectElement).value = "followUp";
-    fireChange(control("sendMode"));
+    segment("sendMode", "followUp").click();
     expect(updatePayloads()[0]).toMatchObject({ key: "sendMode", value: "followUp", scope: "global" });
   });
 
   it("number：数值载荷（非字符串）；空输入零派发（防误清）", () => {
     resetSettingsFixtures();
     dispatchState(STATE_ITEMS);
-    const tail = control("outputTailLines") as HTMLInputElement;
+    const tail = stepperInput("outputTailLines");
     tail.value = "120";
     fireChange(tail);
     expect(updatePayloads()[0]).toMatchObject({ key: "outputTailLines", value: 120 });

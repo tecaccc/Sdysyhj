@@ -1476,9 +1476,11 @@ const inputAreaEl = document.getElementById("input-area") as HTMLElement;
 
 /**
  * Issue #59：设置屏静态文案/控件表（现有 sdysyhj.* 全部 7 键；分组呈现）。
- * 控件原生形态（select/input/textarea）= #59 交付面；enum 分段/stepper/路径浏览/
- * thinkingDefault 实拉 combobox = #60 排队域，不在本面。数值下界与 package.json
- * minimum 同源（outputTailLines 10 / pasteBadgeThreshold 0）。
+ * 控件形态 = Issue #60 升级面：enum → 分段按钮组（选中态 accent）；number → 步进器
+ * （−/＋按钮 + 数值域）；piPath → 文本框 + 「浏览…」（vscode showOpenDialog 宿主通道）；
+ * thinkingDefault → 实拉 combobox（datalist 建议面 = pi thinking 级别实拉，自由输入保留）；
+ * stringArray（pinnedModels）保留 #59 textarea 原生形态。数值下界与 package.json minimum
+ * 同源（outputTailLines 10 / pasteBadgeThreshold 0——粘贴阈值 0 = 关闭态，经 stepper 下界直达）。
  */
 interface SettingsFieldDef {
   key: string;
@@ -1486,7 +1488,9 @@ interface SettingsFieldDef {
   label: string;
   desc: string;
   type: "enum" | "string" | "number" | "stringArray";
-  options?: Array<{ value: string; label: string }>;
+  /** Issue #60 控件形态（缺省 = #59 原生形态；enum 类型面缺省即分段——枚举类一律分段呈现）。 */
+  control?: "segmented" | "stepper" | "path" | "combobox";
+  options?: Array<{ value: string; label: string; short?: string }>;
   minimum?: number;
   placeholder?: string;
 }
@@ -1498,10 +1502,11 @@ const SETTINGS_FIELDS: SettingsFieldDef[] = [
     label: "pi 运行时来源",
     desc: "auto = 优先 PATH 回退内置；path = 固定用下方路径；bundled = 恒用内置运行时。",
     type: "enum",
+    control: "segmented",
     options: [
-      { value: "auto", label: "auto · PATH 优先" },
-      { value: "path", label: "path · 指定路径" },
-      { value: "bundled", label: "bundled · 内置" },
+      { value: "auto", label: "auto · PATH 优先", short: "auto" },
+      { value: "path", label: "path · 指定路径", short: "path" },
+      { value: "bundled", label: "bundled · 内置", short: "bundled" },
     ],
   },
   {
@@ -1510,14 +1515,16 @@ const SETTINGS_FIELDS: SettingsFieldDef[] = [
     label: "pi 可执行路径",
     desc: "显式 pi 可执行文件路径；piRuntime = auto 时作为首选候选。",
     type: "string",
+    control: "path",
     placeholder: "如 /usr/local/bin/pi",
   },
   {
     key: "thinkingDefault",
     group: "会话与生成",
     label: "新建会话 thinking 等级",
-    desc: "新建会话应用的 thinking 等级，原样透传给 pi；空 = 继承 pi 自身设置。",
+    desc: "新建会话应用的 thinking 等级，原样透传给 pi；可从当前模型可用等级中选择；空 = 继承 pi 自身设置。",
     type: "string",
+    control: "combobox",
   },
   {
     key: "sendMode",
@@ -1525,9 +1532,10 @@ const SETTINGS_FIELDS: SettingsFieldDef[] = [
     label: "运行中插话模式",
     desc: "运行中发送消息的缺省模式：steer = 运行中插话；follow-up = 本轮结束后处理。",
     type: "enum",
+    control: "segmented",
     options: [
-      { value: "steer", label: "steer · 插话" },
-      { value: "followUp", label: "follow-up · 排队" },
+      { value: "steer", label: "steer · 插话", short: "插话" },
+      { value: "followUp", label: "follow-up · 排队", short: "排队" },
     ],
   },
   {
@@ -1536,14 +1544,16 @@ const SETTINGS_FIELDS: SettingsFieldDef[] = [
     label: "工具输出保留尾部行数",
     desc: "工具输出卡与 shell 输出卡保留的尾部行数；「复制全部」始终取完整输出。",
     type: "number",
+    control: "stepper",
     minimum: 10,
   },
   {
     key: "pasteBadgeThreshold",
     group: "输入与输出",
     label: "粘贴折叠阈值（行数）",
-    desc: "输入框粘贴超过该行数折叠为「[粘贴 N 行]」徽标（可展开，发送仍全文）；0 = 关闭。",
+    desc: "输入框粘贴超过该行数折叠为「[粘贴 N 行]」徽标（可展开，发送仍全文）；步进器减到下界 0 = 关闭。",
     type: "number",
+    control: "stepper",
     minimum: 0,
   },
   {
@@ -1597,6 +1607,7 @@ settingsRefreshBtn.setAttribute("aria-label", "重新读取设置");
 settingsRefreshBtn.addEventListener("click", () => {
   setSettingsStatus("读取中…");
   post({ kind: "request_settings" });
+  post({ kind: "request_thinking_levels" }); // Issue #60：刷新重拉全部（设置快照 + combobox 建议面）
 });
 const settingsBackBtn = document.createElement("button");
 settingsBackBtn.type = "button";
@@ -1663,41 +1674,157 @@ settingsFootnoteEl.textContent =
   "改动经 VS Code 配置存储即时写入（与原生设置 UI 同源双轨，重开/刷新即同步）；输出/粘贴/插话/置顶四项即时生效，piRuntime / piPath / thinkingDefault 为启动期取值，新会话或重新激活后生效。";
 settingsColEl.appendChild(settingsFootnoteEl);
 
-/** 行引用（渲染/回写面）。 */
+/** Issue #60：thinkingDefault 实拉 combobox 建议面（datalist 节点；thinking_levels 消息接入重建；挂屏内随路由可见）。 */
+const thinkingLevelsDatalistEl = document.createElement("datalist");
+thinkingLevelsDatalistEl.id = "thinking-levels-list";
+settingsColEl.appendChild(thinkingLevelsDatalistEl);
+
+/** 行引用（渲染/回写面；Issue #60 控件升级后容器/字段混合——值收敛统一经 applySettingsControlValue）。 */
 interface SettingsRowRefs {
   row: HTMLElement;
-  control: HTMLSelectElement | HTMLInputElement | HTMLTextAreaElement;
+  control: HTMLElement;
   badge: HTMLElement;
 }
 const settingsRows = new Map<string, SettingsRowRefs>();
 
-/** 控件值写入（类型面分派；undefined → 各控件空值呈现）。 */
-function applySettingsControlValue(
-  control: HTMLSelectElement | HTMLInputElement | HTMLTextAreaElement,
-  value: SettingsValue | undefined
-): void {
+/** Issue #60：分段组值收敛（选中段 aria-checked=true + 其余段清除；空值 = 全不选中——非法存量值如实呈现）。 */
+function applySegmentedValue(group: HTMLElement, value: string): void {
+  for (const seg of Array.from(group.querySelectorAll(".settings-segment"))) {
+    seg.setAttribute("aria-checked", String(value !== "" && (seg as HTMLElement).dataset.value === value));
+  }
+}
+
+/** 控件值写入（类型面分派；undefined → 各控件空值呈现；容器型控件（步进器/路径行）收敛其内输入域）。 */
+function applySettingsControlValue(control: HTMLElement, value: SettingsValue | undefined): void {
   if (control instanceof HTMLSelectElement) {
     control.value = typeof value === "string" ? value : "";
   } else if (control instanceof HTMLTextAreaElement) {
     control.value = Array.isArray(value) ? value.filter((v): v is string => typeof v === "string").join("\n") : "";
-  } else {
+  } else if (control instanceof HTMLInputElement) {
     control.value = typeof value === "number" ? String(value) : typeof value === "string" ? value : "";
+  } else if (control.classList.contains("settings-stepper") || control.classList.contains("settings-path-wrap")) {
+    const input = control.querySelector("input");
+    if (input instanceof HTMLInputElement) applySettingsControlValue(input, value);
+  } else {
+    applySegmentedValue(control, typeof value === "string" ? value : "");
   }
 }
 
-/** 控件行控件构造（按字段类型面；change 提交 = 读写即时生效，无保存按钮——VS Code 设置同源模型）。 */
-function buildSettingsControl(field: SettingsFieldDef): HTMLSelectElement | HTMLInputElement | HTMLTextAreaElement {
-  if (field.type === "enum") {
-    const select = document.createElement("select");
-    select.className = "settings-control";
-    for (const opt of field.options ?? []) {
-      const option = document.createElement("option");
-      option.value = opt.value;
-      option.textContent = opt.label;
-      select.appendChild(option);
-    }
-    select.addEventListener("change", () => postSettingUpdate(field, select.value));
-    return select;
+/**
+ * Issue #60：分段按钮组构造（enum 类）——选中态 accent（与作用域选择器同一选中色系）。
+ * 分段钮 role=radio（单选组语义，键盘可达）；空值（重置后 = undefined → 快照回推）全不选中。
+ * 点击即发 update_setting（读写即时生效，零确认面）；已选中段零重复写入。
+ */
+function buildSegmentedControl(field: SettingsFieldDef): HTMLElement {
+  const group = document.createElement("div");
+  group.className = "settings-segmented";
+  group.setAttribute("role", "radiogroup");
+  group.setAttribute("aria-label", field.label);
+  for (const opt of field.options ?? []) {
+    const seg = document.createElement("button");
+    seg.type = "button";
+    seg.className = "settings-segment";
+    seg.dataset.value = opt.value;
+    seg.textContent = opt.short ?? opt.value; // 段钮短标签（完整文案入 title——行内空间有限）
+    seg.title = opt.label;
+    seg.setAttribute("role", "radio");
+    seg.setAttribute("aria-checked", "false");
+    seg.addEventListener("click", () => {
+      if (seg.getAttribute("aria-checked") === "true") return;
+      applySegmentedValue(group, opt.value);
+      postSettingUpdate(field, opt.value);
+    });
+    group.appendChild(seg);
+  }
+  return group;
+}
+
+/** Issue #60：步进器构造（number 类）——−/＋ 按钮 + 数值域；下界与 package.json minimum 同源。 */
+function buildStepperControl(field: SettingsFieldDef): HTMLElement {
+  const wrap = document.createElement("div");
+  wrap.className = "settings-stepper";
+  const decBtn = document.createElement("button");
+  decBtn.type = "button";
+  decBtn.className = "settings-stepper-btn";
+  decBtn.textContent = "−";
+  decBtn.title = "减 1";
+  decBtn.setAttribute("aria-label", `减小 ${field.label}`);
+  const input = document.createElement("input");
+  input.type = "number";
+  input.className = "settings-stepper-input";
+  input.spellcheck = false;
+  if (field.minimum !== undefined) input.min = String(field.minimum);
+  const incBtn = document.createElement("button");
+  incBtn.type = "button";
+  incBtn.className = "settings-stepper-btn";
+  incBtn.textContent = "＋";
+  incBtn.title = "加 1";
+  incBtn.setAttribute("aria-label", `增大 ${field.label}`);
+  /** 当前值解析（空/非法 = 下界缺省 0）。 */
+  const current = (): number => {
+    const parsed = Number(input.value);
+    if (!Number.isFinite(parsed)) return field.minimum ?? 0;
+    return parsed;
+  };
+  /** 步进提交：下界铡止（floor 处零重复派发）+ 走既有 postSettingUpdate 归一面。 */
+  const step = (direction: -1 | 1): void => {
+    const next = Math.max(field.minimum ?? 0, current() + direction);
+    if (next === current()) return; // 已在下界/值未变 → 零派发（防重复写入噪声）
+    input.value = String(next);
+    postSettingUpdate(field, input.value);
+  };
+  decBtn.addEventListener("click", () => step(-1));
+  incBtn.addEventListener("click", () => step(1));
+  input.addEventListener("change", () => postSettingUpdate(field, input.value));
+  wrap.append(decBtn, input, incBtn);
+  return wrap;
+}
+
+/** Issue #60：路径行构造（piPath）——文本框 + 「浏览…」按钮（vscode showOpenDialog 宿主通道）。 */
+function buildPathControl(field: SettingsFieldDef): HTMLElement {
+  const wrap = document.createElement("div");
+  wrap.className = "settings-path-wrap";
+  const input = document.createElement("input");
+  input.type = "text";
+  input.className = "settings-control settings-path-input";
+  input.spellcheck = false;
+  if (field.placeholder) input.placeholder = field.placeholder;
+  input.addEventListener("change", () => postSettingUpdate(field, input.value));
+  const browseBtn = document.createElement("button");
+  browseBtn.type = "button";
+  browseBtn.className = "settings-browse-btn";
+  browseBtn.textContent = "浏览…";
+  browseBtn.title = "打开文件选择器（vscode 原生浏览；选择后回填文本框并提交）";
+  browseBtn.setAttribute("aria-label", `浏览选择 ${field.label}`);
+  browseBtn.addEventListener("click", () => post({ kind: "browse_setting_path", key: field.key }));
+  wrap.append(input, browseBtn);
+  return wrap;
+}
+
+/**
+ * 控件行控件构造（按字段类型/形态面；change 提交 = 读写即时生效，无保存按钮——VS Code 设置同源模型）。
+ * Issue #60 形态分派：enum → 分段组（容器入 refs.control）；number → 步进器（wrap）；
+ * piPath → 文本框+浏览；thinkingDefault → combobox（datalist 建议面实拉）；其余 #59 原生形态。
+ */
+function buildSettingsControl(field: SettingsFieldDef): HTMLElement {
+  if (field.type === "enum" || field.control === "segmented") {
+    return buildSegmentedControl(field);
+  }
+  if (field.type === "number" || field.control === "stepper") {
+    return buildStepperControl(field);
+  }
+  if (field.control === "path") {
+    return buildPathControl(field);
+  }
+  if (field.control === "combobox") {
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "settings-control";
+    input.setAttribute("list", thinkingLevelsDatalistEl.id); // combobox：自由输入 + 实拉建议面
+    input.spellcheck = false;
+    input.placeholder = "如 high；空 = 继承 pi 设置";
+    input.addEventListener("change", () => postSettingUpdate(field, input.value));
+    return input;
   }
   if (field.type === "stringArray") {
     const area = document.createElement("textarea");
@@ -1710,14 +1837,9 @@ function buildSettingsControl(field: SettingsFieldDef): HTMLSelectElement | HTML
   }
   const input = document.createElement("input");
   input.className = "settings-control";
-  if (field.type === "number") {
-    input.type = "number";
-    if (field.minimum !== undefined) input.min = String(field.minimum);
-  } else {
-    input.type = "text";
-    input.spellcheck = false;
-    if (field.placeholder) input.placeholder = field.placeholder;
-  }
+  input.type = "text";
+  input.spellcheck = false;
+  if (field.placeholder) input.placeholder = field.placeholder;
   input.addEventListener("change", () => postSettingUpdate(field, input.value));
   return input;
 }
@@ -1803,8 +1925,9 @@ function settingsValueText(value: SettingsValue | undefined): string {
 }
 
 /**
- * settings_state 接入（读取面终点 + 写后回读闭环）：行值收敛（焦点中控件不覆写——防回显打断
- * 打字）+ 来源徽标（双轨原始值入 title）+ 作用域选择器可用性 + 写入反馈「已保存」。
+ * settings_state 接入（读取面终点 + 写后回读闭环）：行值收敛（打字面焦点不覆写——防回显打断
+ * 打字；#60 控件容器化后判据 = 焦点元素为输入面且在该行控件内）+ 来源徽标（双轨原始值入
+ * title）+ 作用域选择器可用性 + 写入反馈「已保存」。
  */
 function applySettingsState(items: SettingsItemState[], workspaceScopeAvailable: boolean): void {
   settingsWorkspaceScopeAvailable = workspaceScopeAvailable;
@@ -1812,7 +1935,10 @@ function applySettingsState(items: SettingsItemState[], workspaceScopeAvailable:
   for (const item of items) {
     const refs = settingsRows.get(item.key);
     if (!refs) continue; // 未知键零渲染（静态表为 UI 单源）
-    if (document.activeElement !== refs.control) applySettingsControlValue(refs.control, item.value);
+    const active = document.activeElement;
+    const typingFocused =
+      active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement || active instanceof HTMLSelectElement;
+    if (!(typingFocused && refs.control.contains(active))) applySettingsControlValue(refs.control, item.value);
     refs.badge.dataset.scope = item.effectiveScope;
     refs.badge.textContent =
       item.effectiveScope === "workspace" ? "工作区" : item.effectiveScope === "global" ? "全局" : "默认值";
@@ -1853,6 +1979,36 @@ function postSettingReset(field: SettingsFieldDef): void {
 
 // ---------- 路由切换 ----------
 
+/**
+ * Issue #60：路径浏览结果接入（settings_path_picked）——选中路径回填文本框并走既有
+ * postSettingUpdate 提交（作用域选择器/回读闭环/「保存中→已保存」反馈链零新增语义）；
+ * 取消（path=null）零写入，状态行注记即回。
+ */
+function applySettingsPathPicked(key: string, path: string | null): void {
+  const refs = settingsRows.get(key);
+  const field = SETTINGS_FIELDS.find((f) => f.key === key);
+  if (!refs || !field || field.control !== "path") return; // 仅路径行回填（未知键/非路径行零动作）
+  if (path === null) {
+    setSettingsStatus("已取消浏览");
+    return;
+  }
+  const input = refs.control.querySelector(".settings-path-input");
+  if (!(input instanceof HTMLInputElement)) return;
+  input.value = path;
+  postSettingUpdate(field, input.value);
+}
+
+/** Issue #60：thinking 级别实拉接入（thinking_levels）——combobox 建议面重建（空 = 建议面缺席，自由输入不阻塞）。 */
+function applyThinkingLevels(levels: string[]): void {
+  thinkingLevelsDatalistEl.textContent = "";
+  for (const level of levels) {
+    if (typeof level !== "string" || level.length === 0) continue;
+    const option = document.createElement("option");
+    option.value = level;
+    thinkingLevelsDatalistEl.appendChild(option);
+  }
+}
+
 /** 路由应用（会话内瞬时 UI 状态，不持久化：头部/侧栏保留导航，聊天三列隐藏）。 */
 function applySettingsRoute(active: boolean): void {
   settingsRouteActive = active;
@@ -1868,6 +2024,7 @@ function enterSettingsRoute(): void {
   applySettingsRoute(true);
   setSettingsStatus("读取中…");
   post({ kind: "open_settings" });
+  post({ kind: "request_thinking_levels" }); // Issue #60：实拉 combobox 建议面（每次进入刷新——request_models 同口径）
   settingsBackBtn.focus(); // 键盘可达（Esc 同路返回）
 }
 
@@ -2208,6 +2365,16 @@ function handleHostMessage(raw: unknown): void {
       // Issue #59：设置屏快照接入（读取面 + 写后回读闭环；路由不在位也收敛缓存——
       // 写入后宿主恒回推，屏重开零额外请求即呈现已同步态）
       applySettingsState(msg.items, msg.workspaceScopeAvailable);
+      break;
+    }
+    case "thinking_levels": {
+      // Issue #60：实拉 combobox 建议面（路由不在位也重建——datalist 常驻，重进零额外请求即最新）
+      applyThinkingLevels(msg.levels);
+      break;
+    }
+    case "settings_path_picked": {
+      // Issue #60：路径浏览结果接入（选中 → 回填+提交；取消 → 状态行注记零写入）
+      applySettingsPathPicked(msg.key, msg.path);
       break;
     }
     default:

@@ -18,7 +18,26 @@ export const window = {
   activeTextEditor: undefined,
   createOutputChannel: () => ({ appendLine: () => {}, dispose: () => {} }),
   createStatusBarItem: () => ({ text: "", tooltip: "", command: "", show: () => {}, dispose: () => {} }),
+  // Issue #60：piPath 路径浏览通道（browse_setting_path → settings_path_picked）测试缝；
+  // 默认 = 用户取消（undefined）；调用参数记录入 __openDialogCalls（形态断言面）。
+  showOpenDialog: async (options?: unknown): Promise<Array<{ fsPath: string }> | undefined> => {
+    __openDialogCalls.push((options ?? {}) as Record<string, unknown>);
+    return testOpenDialogPicks;
+  },
 };
+
+// ---------- Issue #60：路径浏览测试缝（showOpenDialog 注入/断言面；默认 = 取消） ----------
+
+let testOpenDialogPicks: Array<{ fsPath: string }> | undefined;
+
+/** showOpenDialog 调用参数记录（断言面：单文件选择形态等）。 */
+export const __openDialogCalls: Array<Record<string, unknown>> = [];
+
+/** 注入 showOpenDialog 返回（undefined = 模拟用户取消；重置清零记录面）。 */
+export function __setTestOpenDialogResult(picks?: Array<{ fsPath: string }>): void {
+  testOpenDialogPicks = picks;
+  __openDialogCalls.length = 0;
+}
 
 export const workspace = {
   workspaceFolders: undefined,

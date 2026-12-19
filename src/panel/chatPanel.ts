@@ -289,6 +289,35 @@ export class ChatPanel implements vscode.WebviewViewProvider {
         }, "设置更新失败");
         break;
       }
+      case "request_thinking_levels": {
+        // Issue #60：thinkingDefault 实拉 combobox 选项面 —— 桥层 listThinkingLevels（与状态栏/
+        // 命令面板 thinking 选择器同一 RPC get_available_thinking_levels）；未就绪/空 → 空列表回发
+        //（webview combobox 退化为纯文本输入，建议面缺席不阻塞自由输入）。失败经 guard error 卡承接。
+        let levels: string[] = [];
+        await this.guard(async () => {
+          levels = await this.bridge.listThinkingLevels();
+        }, "读取 thinking 等级失败");
+        this.post({ kind: "thinking_levels", levels });
+        break;
+      }
+      case "browse_setting_path": {
+        // Issue #60：piPath 路径浏览 —— vscode.window.showOpenDialog 宿主通道（单文件选择）；
+        // 结果经 settings_path_picked 回发，写入提交仍由 webview 走既有 update_setting 通道
+        //（作用域路由三规则/回读闭环零新增语义）；取消 = path:null（零写入）。仅路径字段
+        // piPath 在位（未知键零动作不杜撞）。
+        await this.guard(async () => {
+          if (msg.key !== "piPath") return;
+          const picked = await vscode.window.showOpenDialog({
+            canSelectMany: false,
+            canSelectFiles: true,
+            canSelectFolders: false,
+            openLabel: "选择",
+            title: "选择 pi 可执行文件",
+          });
+          this.post({ kind: "settings_path_picked", key: msg.key, path: picked?.[0]?.fsPath ?? null });
+        }, "浏览选择失败");
+        break;
+      }
       case "open_external":
         void vscode.env.openExternal(vscode.Uri.parse(msg.url));
         break;

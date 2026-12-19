@@ -134,6 +134,23 @@ export type HostToWebview =
       workspaceScopeAvailable: boolean;
     }
   | {
+      /** Issue #60：thinkingDefault 实拉 combobox 选项面（request_thinking_levels 的响应；
+       * pi get_available_thinking_levels 同源实拉——与状态栏/命令面板 thinking 选择器同一数据面）。
+       * 未就绪/空 = 空数组：webview combobox 建议面缺席，自由输入不阻塞（thinkingDefault 本为自由字符串）。 */
+      kind: "thinking_levels";
+      /** pi 侧可用 thinking 等级列表（combobox datalist 建议面渲染源） */
+      levels: string[];
+    }
+  | {
+      /** Issue #60：piPath 浏览选择结果（browse_setting_path 的响应）。取消 = path:null（零写入——
+       * 提交由 webview 收到非空路径后走既有 update_setting 通道，作用域路由三规则零新增语义）。 */
+      kind: "settings_path_picked";
+      /** 浏览发起的设置键（当前唯一 = piPath；与 browse_setting_path.key 同口径） */
+      key: string;
+      /** 选中的绝对路径（fsPath）；用户取消 = null */
+      path: string | null;
+    }
+  | {
       /** Issue #58 C-⑩：shell 直通执行结果（宿主 child_process 直跑回发；不入 pi 会话存储）。 */
       kind: "shell_result";
       /** 执行 id（宿主单源序号；webview 输出卡关联键） */
@@ -176,6 +193,8 @@ export type WebviewToHost =
   | { kind: "request_compact" } // Issue #58 B-⑧：一键压缩入口（协议第三增，阶段四 sessions_list/switch_session 演进先例；恰一条新成员）
   | { kind: "update_setting"; key: string; value: SettingsValue; scope: SettingsScope } // Issue #59：settings 读写协议 ③/④ —— 写入通道（作用域路由规则②/③在宿主解析）
   | { kind: "reset_setting"; key: string; scope: SettingsScope } // Issue #59：settings 读写协议 ④/④ —— 删除侧覆写值（更新 update(key, undefined) 语义；settings_state 回推闭环）
+  | { kind: "request_thinking_levels" } // Issue #60：thinkingDefault 实拉 combobox 选项请求（设置屏进入/刷新时——request_models 每开必拉同口径）
+  | { kind: "browse_setting_path"; key: string } // Issue #60：piPath「浏览…」入口（宿主 vscode.window.showOpenDialog 通道；结果经 settings_path_picked 回发）
   | {
       /** Issue #58 C-⑩：! shell 直通执行入口（宿主 child_process 工作区直跑，不入 pi 子进程）。 */
       kind: "run_shell";
