@@ -92,3 +92,4 @@
 | 49/50 | feature×2(R-44/R-45) | 2026-12-19 01:3x | 第 44 轮圈间回流:R-44 P-18 指纹错指(行本体已即时修复,P-20 盲区跟踪)/R-45 任务编号双轨碰撞;分诊 agent:todo 挂起 | open(agent:todo ×2) |
 | 51 | feature(R-46) | 2026-12-19 01:2x | 第 44 轮 b 槽回流:P-12 执行输入面缺口失去 open 载体(巡检 prompt 463ee3d9 与 TASK-002 均零 audit 条款);REST 201 建号即分诊 type:feature+agent:todo;P-22 提案随呈 | open(agent:todo) |
 | 52 | feature(R-47) | 2026-12-19 01:2x | 第 44 轮 b 槽回流:#D-NN 编号卫生(#D-12 同号双行 + rpcClient.test.ts #D-11 跨号误引);REST 201 建号即分诊 type:feature+agent:todo;与主槽 #49/#50 同批裁决 | open(agent:todo) |
+| 53 | feature | 2026-12-19 08:5x | 人类指令直建（本会话 UI 调研沉淀，通道 B 输入）：Webview UI 体系化升级四阶段 roadmap——阶段一 token 收敛+主题自适应（含 hljs 明暗双主题）/阶段二 工具卡类型化渲染+活动分组/阶段三 Composer 附件 chip+动效/阶段四 会话侧栏；REST 201 建号即分诊 type:feature+agent:todo；无 R-NN 对应（非审计发现） | open(agent:todo) |
