@@ -13,7 +13,6 @@ import { FollowState } from "./render/followState";
 import { formatContextUsage } from "./render/format";
 import { MessageView } from "./render/messages";
 import "./styles/styles.css";
-import "highlight.js/styles/github.css";
 
 declare function acquireVsCodeApi(): {
   postMessage(message: WebviewToHost): void;

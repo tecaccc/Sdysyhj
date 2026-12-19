@@ -1,7 +1,82 @@
 /* Sdysyhj 聊天面板样式（VS Code 主题变量自适应） */
 
+/* ---------- --sd-* 语义 token 层（Issue #53 阶段一） ----------
+   基础映射层：每 token 一处 fallback，收敛此前 69 处 --vscode-* 散写（组件规则全量改引
+   token 后，本 :root 块与下方 body.vscode-* 调色板为 --vscode-* 引用与裸色值字面量的
+   唯一出现区）；派生层 color-mix 一处定义；--sd-diff-* 为阶段二工具卡 diff 着色铺路。 */
+
 :root {
+  /* 尺寸（--sd-gap = 本层先例，styles.css 原有 token） */
   --sd-gap: 8px;
+
+  /* 字体三支（69 处散写中的 font 引用同口径收敛） */
+  --sd-font: var(--vscode-font-family);
+  --sd-font-size: var(--vscode-font-size);
+  --sd-font-mono: var(--vscode-editor-font-family, monospace);
+
+  /* 基础映射层：每 token 一处 fallback（Issue #53 阶段一 token 清单） */
+  --sd-bg: var(--vscode-sideBar-background, var(--vscode-editor-background));
+  --sd-surface: var(--vscode-editorWidget-background, transparent);
+  --sd-surface-hover: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.12));
+  --sd-fg: var(--vscode-foreground);
+  --sd-fg-muted: var(--vscode-descriptionForeground, rgba(128, 128, 128, 0.82));
+  --sd-border: var(--vscode-panel-border, rgba(128, 128, 128, 0.35));
+  --sd-border-strong: var(--vscode-widget-border, var(--sd-border));
+  --sd-accent: var(--vscode-button-background, #0e639c);
+  --sd-warning: var(--vscode-charts-yellow, #cca700); /* status-running 既有口径收敛 */
+  --sd-success: var(--vscode-charts-green, #23a12b);
+  --sd-error: var(--vscode-errorForeground, #f14c4c);
+  --sd-code-bg: var(--vscode-textCodeBlock-background, rgba(128, 128, 128, 0.15));
+  /* 阶段二 diff 铺路（本期仅定义不消费） */
+  --sd-diff-add-fg: var(--vscode-charts-green, #23a12b);
+  --sd-diff-del-fg: var(--vscode-errorForeground, #f14c4c);
+  --sd-diff-add-bg: color-mix(in srgb, var(--sd-diff-add-fg) 14%, transparent);
+  --sd-diff-del-bg: color-mix(in srgb, var(--sd-diff-del-fg) 14%, transparent);
+  /* 派生层：color-mix 一处定义 */
+  --sd-border-subtle: color-mix(in srgb, var(--sd-border) 64%, transparent);
+  --sd-fg-faint: color-mix(in srgb, var(--sd-fg) 60%, transparent);
+  --sd-shadow: 0 2px 8px color-mix(in srgb, #000 35%, transparent); /* 收敛 :544/:667 两处硬编码投影 */
+
+  /* 映射层补全：69 处散写全量收敛的其余宿主变量（同「一处 fallback」口径） */
+  --sd-input-bg: var(--vscode-input-background, rgba(128, 128, 128, 0.15));
+  --sd-input-fg: var(--vscode-input-foreground);
+  --sd-input-border: var(--vscode-input-border, transparent);
+  --sd-focus-border: var(--vscode-focusBorder);
+  --sd-link: var(--vscode-textLink-foreground);
+  --sd-toast-bg: var(--vscode-notifications-background, rgba(128, 128, 128, 0.25));
+  --sd-error-border: var(--vscode-inputValidation-errorBorder, #be1111);
+  --sd-error-bg: var(--vscode-inputValidation-errorBackground, rgba(190, 17, 17, 0.15));
+  --sd-warning-border: var(--vscode-inputValidation-warningBorder, #cca700);
+  --sd-warning-bg: var(--vscode-inputValidation-warningBackground, rgba(204, 167, 0, 0.15));
+  --sd-selection-bg: var(--vscode-list-activeSelectionBackground, rgba(9, 71, 113, 0.55));
+  --sd-selection-fg: var(--vscode-list-activeSelectionForeground, var(--sd-fg));
+  --sd-chip-bg: var(--vscode-dropdown-background);
+  --sd-chip-fg: var(--vscode-dropdown-foreground);
+  --sd-chip-border: var(--vscode-dropdown-border, rgba(128, 128, 128, 0.35));
+  --sd-accent-fg: var(--vscode-button-foreground);
+  --sd-accent-hover: var(--vscode-button-hoverBackground);
+  --sd-btn-secondary: var(--vscode-button-secondaryBackground, rgba(128, 128, 128, 0.25));
+  --sd-btn-secondary-fg: var(--vscode-button-secondaryForeground, var(--sd-fg));
+  --sd-btn-secondary-hover: var(--vscode-button-secondaryHoverBackground, rgba(128, 128, 128, 0.35));
+
+  /* ---------- hljs 语法高亮调色板（浅色板；深色/高对比度板见下方 body.vscode-* 区） ----------
+     浅色板 = 无 body 主题类时的默认板（兜底等价旧 github.css 固定亮色行为）；
+     值以 hljs 官方 github.css 11.12.0 为起点，keyword/string 按 Issue #53 示例值
+     #cf222e/#0a3069 取更深一档（VS Code 浅色 code 底较 GitHub 网页底更亮，深值对比度更高）。 */
+  --sd-hljs-fg: #24292e;
+  --sd-hljs-comment: #6a737d;
+  --sd-hljs-keyword: #cf222e;
+  --sd-hljs-title: #6f42c1;
+  --sd-hljs-attr: #005cc5;
+  --sd-hljs-string: #0a3069;
+  --sd-hljs-builtin: #e36209;
+  --sd-hljs-name: #22863a;
+  --sd-hljs-section: #005cc5;
+  --sd-hljs-bullet: #735c0f;
+  --sd-hljs-addition-fg: #22863a;
+  --sd-hljs-addition-bg: #f0fff4;
+  --sd-hljs-deletion-fg: #b31d28;
+  --sd-hljs-deletion-bg: #ffeef0;
 }
 
 * {
@@ -9,9 +84,9 @@
 }
 
 body {
-  font-family: var(--vscode-font-family);
-  font-size: var(--vscode-font-size);
-  color: var(--vscode-foreground);
+  font-family: var(--sd-font);
+  font-size: var(--sd-font-size);
+  color: var(--sd-fg);
   margin: 0;
   padding: 0;
   display: flex;
@@ -35,8 +110,8 @@ body {
 
 #header {
   padding: var(--sd-gap);
-  border-bottom: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.35));
-  background: var(--vscode-sideBar-background);
+  border-bottom: 1px solid var(--sd-border);
+  background: var(--sd-bg);
 }
 
 .header-row {
@@ -62,7 +137,7 @@ body {
 .header-actions button {
   background: transparent;
   border: none;
-  color: var(--vscode-foreground);
+  color: var(--sd-fg);
   cursor: pointer;
   font-size: 14px;
   padding: 2px 6px;
@@ -70,7 +145,7 @@ body {
 }
 
 .header-actions button:hover {
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+  background: var(--sd-surface-hover);
 }
 
 .status-line {
@@ -119,7 +194,7 @@ body {
 }
 
 .message-user .message-body {
-  background: var(--vscode-input-background, rgba(128, 128, 128, 0.15));
+  background: var(--sd-input-bg);
   border-radius: 8px;
   padding: 6px 10px;
   max-width: 85%;
@@ -151,11 +226,11 @@ body {
 .thinking-text,
 .toolcard-args,
 .toolcard-output {
-  background: var(--vscode-textCodeBlock-background, rgba(128, 128, 128, 0.15));
+  background: var(--sd-code-bg);
   border-radius: 4px;
   padding: 6px 8px;
   overflow-x: auto;
-  font-family: var(--vscode-editor-font-family, monospace);
+  font-family: var(--sd-font-mono);
   font-size: 12px;
   white-space: pre-wrap;
   word-break: break-word;
@@ -163,8 +238,8 @@ body {
 }
 
 .md code {
-  font-family: var(--vscode-editor-font-family, monospace);
-  background: var(--vscode-textCodeBlock-background, rgba(128, 128, 128, 0.15));
+  font-family: var(--sd-font-mono);
+  background: var(--sd-code-bg);
   border-radius: 3px;
   padding: 1px 4px;
 }
@@ -175,7 +250,7 @@ body {
 }
 
 .md a {
-  color: var(--vscode-textLink-foreground);
+  color: var(--sd-link);
 }
 
 .md table {
@@ -184,7 +259,7 @@ body {
 
 .md th,
 .md td {
-  border: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.4));
+  border: 1px solid var(--sd-border-strong);
   padding: 3px 8px;
 }
 
@@ -241,7 +316,7 @@ body {
 }
 
 .toolcard {
-  border: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.35));
+  border: 1px solid var(--sd-border);
   border-radius: 4px;
   overflow: hidden;
 }
@@ -253,13 +328,13 @@ body {
   cursor: pointer;
   padding: 4px 8px;
   font-size: 12px;
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.12));
+  background: var(--sd-surface-hover);
   user-select: none;
 }
 
 .toolcard-name {
   font-weight: 600;
-  font-family: var(--vscode-editor-font-family, monospace);
+  font-family: var(--sd-font-mono);
 }
 
 /* Issue #47：🔧 emoji → 内联 SVG 扳手（currentColor stroke，主题自适应）；容器 inline-flex
@@ -276,7 +351,7 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
   flex: 1;
-  font-family: var(--vscode-editor-font-family, monospace);
+  font-family: var(--sd-font-mono);
 }
 
 .toolcard-status {
@@ -285,15 +360,15 @@ body {
 }
 
 .status-running {
-  color: var(--vscode-charts-yellow, #cca700);
+  color: var(--sd-warning);
 }
 
 .status-success {
-  color: var(--vscode-charts-green, #23a12b);
+  color: var(--sd-success);
 }
 
 .status-error {
-  color: var(--vscode-errorForeground, #f14c4c);
+  color: var(--sd-error);
 }
 
 .status-aborted {
@@ -312,8 +387,8 @@ body {
 }
 
 .toolcard-copy {
-  background: var(--vscode-button-secondaryBackground, rgba(128, 128, 128, 0.25));
-  color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
+  background: var(--sd-btn-secondary);
+  color: var(--sd-btn-secondary-fg);
   border: none;
   border-radius: 3px;
   padding: 3px 10px;
@@ -323,7 +398,7 @@ body {
 }
 
 .toolcard-copy:hover {
-  background: var(--vscode-button-secondaryHoverBackground, rgba(128, 128, 128, 0.35));
+  background: var(--sd-btn-secondary-hover);
 }
 
 /* ---------- 其他标记 ---------- */
@@ -331,7 +406,7 @@ body {
 .stream-cursor {
   display: inline-block;
   animation: blink 1s step-end infinite;
-  color: var(--vscode-foreground);
+  color: var(--sd-fg);
 }
 
 @keyframes blink {
@@ -347,7 +422,7 @@ body {
 }
 
 .message-error {
-  color: var(--vscode-errorForeground, #f14c4c);
+  color: var(--sd-error);
   font-size: 12px;
   margin-top: 4px;
 }
@@ -362,8 +437,8 @@ body {
 
 .error-card {
   position: relative;
-  border: 1px solid var(--vscode-inputValidation-errorBorder, #be1111);
-  background: var(--vscode-inputValidation-errorBackground, rgba(190, 17, 17, 0.15));
+  border: 1px solid var(--sd-error-border);
+  background: var(--sd-error-bg);
   border-radius: 4px;
   padding: 6px 26px 6px 8px;
   margin: 4px 0;
@@ -382,12 +457,12 @@ body {
   background: transparent;
   border: none;
   cursor: pointer;
-  color: var(--vscode-foreground);
+  color: var(--sd-fg);
   font-size: 14px;
 }
 
 .toast {
-  background: var(--vscode-notifications-background, rgba(128, 128, 128, 0.25));
+  background: var(--sd-toast-bg);
   border-radius: 4px;
   padding: 4px 10px;
   margin: 4px 0;
@@ -399,8 +474,8 @@ body {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  border: 1px solid var(--vscode-inputValidation-warningBorder, #cca700);
-  background: var(--vscode-inputValidation-warningBackground, rgba(204, 167, 0, 0.15));
+  border: 1px solid var(--sd-warning-border);
+  background: var(--sd-warning-bg);
   border-radius: 4px;
   padding: 6px 8px;
   margin: 4px 0;
@@ -412,16 +487,16 @@ body {
   border-radius: 3px;
   padding: 3px 10px;
   cursor: pointer;
-  background: var(--vscode-button-secondaryBackground, rgba(128, 128, 128, 0.3));
-  color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
+  background: var(--sd-btn-secondary);
+  color: var(--sd-btn-secondary-fg);
 }
 
 /* ---------- 输入区（Issue #48 布局重排：toolbar 恒显行已删，插话模式降级为底部行条件 chip） ---------- */
 
 #input-area {
-  border-top: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.35));
+  border-top: 1px solid var(--sd-border);
   padding: var(--sd-gap);
-  background: var(--vscode-sideBar-background);
+  background: var(--sd-bg);
 }
 
 /* FR-CHAT-10 ②：输入框容器圆角 8px（冻结不动）；③：发送为图标按钮（无文字标签）。 */
@@ -432,14 +507,14 @@ body {
   display: flex;
   align-items: flex-end;
   gap: 8px;
-  background: var(--vscode-input-background);
-  border: 1px solid var(--vscode-input-border, transparent);
+  background: var(--sd-input-bg);
+  border: 1px solid var(--sd-input-border);
   border-radius: 8px;
   padding: 8px;
 }
 
 .input-shell:focus-within {
-  outline: 1px solid var(--vscode-focusBorder);
+  outline: 1px solid var(--sd-focus-border);
 }
 
 /* Issue #48：textarea 自动增高（JS 测内容高，行数收口在此）——min 2 行 / 上限 ~8 行内滚动；
@@ -451,12 +526,12 @@ body {
   max-height: 176px;
   overflow-y: auto;
   background: transparent;
-  color: var(--vscode-input-foreground);
+  color: var(--sd-input-fg);
   border: none;
   padding: 2px 4px;
   resize: none;
-  font-family: var(--vscode-font-family);
-  font-size: var(--vscode-font-size);
+  font-family: var(--sd-font);
+  font-size: var(--sd-font-size);
 }
 
 #input:focus {
@@ -478,12 +553,12 @@ body {
   place-items: center;
   padding: 0;
   cursor: pointer;
-  background: var(--vscode-button-background);
-  color: var(--vscode-button-foreground);
+  background: var(--sd-accent);
+  color: var(--sd-accent-fg);
 }
 
 #btn-send:not(:disabled):hover {
-  background: var(--vscode-button-hoverBackground);
+  background: var(--sd-accent-hover);
 }
 
 #btn-send:disabled {
@@ -538,10 +613,10 @@ body {
   right: 0;
   max-height: 240px;
   overflow-y: auto;
-  background: var(--vscode-editorWidget-background, var(--vscode-input-background, #252526));
-  border: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.4));
+  background: var(--sd-surface);
+  border: 1px solid var(--sd-border-strong);
   border-radius: 4px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--sd-shadow);
   z-index: 20;
 }
 
@@ -553,7 +628,7 @@ body {
   text-align: left;
   background: transparent;
   border: none;
-  color: var(--vscode-foreground);
+  color: var(--sd-fg);
   cursor: pointer;
   padding: 4px 8px;
   font-size: 12px;
@@ -561,12 +636,12 @@ body {
 
 .cmd-item:hover,
 .cmd-item-active {
-  background: var(--vscode-list-activeSelectionBackground, rgba(9, 71, 113, 0.55));
-  color: var(--vscode-list-activeSelectionForeground, var(--vscode-foreground));
+  background: var(--sd-selection-bg);
+  color: var(--sd-selection-fg);
 }
 
 .cmd-name {
-  font-family: var(--vscode-editor-font-family, monospace);
+  font-family: var(--sd-font-mono);
   font-weight: 600;
   flex-shrink: 0;
 }
@@ -596,7 +671,7 @@ body {
   gap: 4px;
   background: transparent;
   border: none;
-  color: var(--vscode-foreground);
+  color: var(--sd-fg);
   cursor: pointer;
   font-size: 11px;
   padding: 1px 8px;
@@ -606,7 +681,7 @@ body {
 }
 
 .model-selector:hover {
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+  background: var(--sd-surface-hover);
 }
 
 #model-selector-name {
@@ -640,9 +715,9 @@ body {
    零 display 覆盖：hidden 属性的 UA display:none 保持生效。 */
 
 .steer-chip {
-  background: var(--vscode-dropdown-background);
-  color: var(--vscode-dropdown-foreground);
-  border: 1px solid var(--vscode-dropdown-border, rgba(128, 128, 128, 0.35));
+  background: var(--sd-chip-bg);
+  color: var(--sd-chip-fg);
+  border: 1px solid var(--sd-chip-border);
   border-radius: 999px;
   font-size: 11px;
   padding: 1px 8px;
@@ -650,7 +725,7 @@ body {
 }
 
 .steer-chip:hover {
-  background: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.2));
+  background: var(--sd-surface-hover);
 }
 
 .model-menu {
@@ -661,10 +736,10 @@ body {
   max-width: 100%;
   max-height: 260px;
   overflow-y: auto;
-  background: var(--vscode-editorWidget-background, var(--vscode-input-background, #252526));
-  border: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.4));
+  background: var(--sd-surface);
+  border: 1px solid var(--sd-border-strong);
   border-radius: 4px;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--sd-shadow);
   z-index: 20;
 }
 
@@ -677,19 +752,19 @@ body {
   text-align: left;
   background: transparent;
   border: none;
-  color: var(--vscode-foreground);
+  color: var(--sd-fg);
   cursor: pointer;
   padding: 4px 8px;
   font-size: 12px;
 }
 
 .model-item:hover {
-  background: var(--vscode-list-activeSelectionBackground, rgba(9, 71, 113, 0.55));
-  color: var(--vscode-list-activeSelectionForeground, var(--vscode-foreground));
+  background: var(--sd-selection-bg);
+  color: var(--sd-selection-fg);
 }
 
 .model-item-name {
-  font-family: var(--vscode-editor-font-family, monospace);
+  font-family: var(--sd-font-mono);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -710,3 +785,149 @@ body {
   opacity: 0.7;
   font-size: 11px;
 }
+
+/* ---------- hljs 语法高亮明暗双主题桥（Issue #53 阶段一） ----------
+   桥接规则 = hljs 官方 github.css 11.12.0 类组结构平移（color → --sd-hljs-* token）；
+   webview/main.ts 已删 `import "highlight.js/styles/github.css"`（固定亮色主题，深色下
+   亮码叠深底）后由本节接管。主题切换走 VS Code webview 官方机制——宿主自动维护
+   body 的 vscode-light/vscode-dark/vscode-high-contrast 类，级联重解析零 JS 参与
+   （webview 侧无任何主题 JS）；浅色板默认值定义于 :root（等价旧固定亮色行为兑底）。
+   背景不在此声明：.md pre.code-block 已用 --sd-code-bg 承底（旧 github.css 的 .hljs
+   固定白底原本即被 .md pre.code-block code { background: transparent } 压制）。 */
+
+body.vscode-dark {
+  /* 深色板：hljs 官方 github-dark.css 11.12.0 逐值（起点值；VS Code 深色 code 面上实测对比度 ≥4.5） */
+  --sd-hljs-fg: #c9d1d9;
+  --sd-hljs-comment: #8b949e;
+  --sd-hljs-keyword: #ff7b72;
+  --sd-hljs-title: #d2a8ff;
+  --sd-hljs-attr: #79c0ff;
+  --sd-hljs-string: #a5d6ff;
+  --sd-hljs-builtin: #ffa657;
+  --sd-hljs-name: #7ee787;
+  --sd-hljs-section: #1f6feb;
+  --sd-hljs-bullet: #f2cc60;
+  --sd-hljs-addition-fg: #aff5b4;
+  --sd-hljs-addition-bg: #033a16;
+  --sd-hljs-deletion-fg: #ffdcd7;
+  --sd-hljs-deletion-bg: #67060c;
+}
+
+body.vscode-high-contrast {
+  /* 高对比度板（Issue #53 口径：走 dark 板 + 前景提亮）：全板深色值 + --sd-hljs-fg 提亮为纯白；
+     全量定义不依赖 body.vscode-dark 同挂（高对比度浅色主题下仅挂本类，亦得深色板） */
+  --sd-hljs-fg: #ffffff;
+  --sd-hljs-comment: #8b949e;
+  --sd-hljs-keyword: #ff7b72;
+  --sd-hljs-title: #d2a8ff;
+  --sd-hljs-attr: #79c0ff;
+  --sd-hljs-string: #a5d6ff;
+  --sd-hljs-builtin: #ffa657;
+  --sd-hljs-name: #7ee787;
+  --sd-hljs-section: #1f6feb;
+  --sd-hljs-bullet: #f2cc60;
+  --sd-hljs-addition-fg: #aff5b4;
+  --sd-hljs-addition-bg: #033a16;
+  --sd-hljs-deletion-fg: #ffdcd7;
+  --sd-hljs-deletion-bg: #67060c;
+}
+
+pre code.hljs {
+  /* 官方主题结构规则（github.css 同源）：块级 + 横向滚动；padding 由 .md pre.code-block 体系接管 */
+  display: block;
+  overflow-x: auto;
+}
+
+.hljs {
+  color: var(--sd-hljs-fg);
+}
+
+.hljs-doctag,
+.hljs-keyword,
+.hljs-meta .hljs-keyword,
+.hljs-template-tag,
+.hljs-template-variable,
+.hljs-type,
+.hljs-variable.language_ {
+  color: var(--sd-hljs-keyword);
+}
+
+.hljs-title,
+.hljs-title.class_,
+.hljs-title.class_.inherited__,
+.hljs-title.function_ {
+  color: var(--sd-hljs-title);
+}
+
+.hljs-attr,
+.hljs-attribute,
+.hljs-literal,
+.hljs-meta,
+.hljs-number,
+.hljs-operator,
+.hljs-variable,
+.hljs-selector-attr,
+.hljs-selector-class,
+.hljs-selector-id {
+  color: var(--sd-hljs-attr);
+}
+
+.hljs-regexp,
+.hljs-string,
+.hljs-meta .hljs-string {
+  color: var(--sd-hljs-string);
+}
+
+.hljs-built_in,
+.hljs-symbol {
+  color: var(--sd-hljs-builtin);
+}
+
+.hljs-comment,
+.hljs-code,
+.hljs-formula {
+  color: var(--sd-hljs-comment);
+}
+
+.hljs-name,
+.hljs-quote,
+.hljs-selector-tag,
+.hljs-selector-pseudo {
+  color: var(--sd-hljs-name);
+}
+
+.hljs-subst {
+  color: var(--sd-hljs-fg);
+}
+
+.hljs-section {
+  color: var(--sd-hljs-section);
+  font-weight: bold;
+}
+
+.hljs-bullet {
+  color: var(--sd-hljs-bullet);
+}
+
+.hljs-emphasis {
+  color: var(--sd-hljs-fg);
+  font-style: italic;
+}
+
+.hljs-strong {
+  color: var(--sd-hljs-fg);
+  font-weight: bold;
+}
+
+.hljs-addition {
+  color: var(--sd-hljs-addition-fg);
+  background-color: var(--sd-hljs-addition-bg);
+}
+
+.hljs-deletion {
+  color: var(--sd-hljs-deletion-fg);
+  background-color: var(--sd-hljs-deletion-bg);
+}
+
+/* 官方主题「purposely ignored」组（不设色，走 --sd-hljs-fg 基色）：
+   .hljs-char.escape_ / .hljs-link / .hljs-params / .hljs-property / .hljs-punctuation / .hljs-tag */

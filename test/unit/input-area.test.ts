@@ -330,7 +330,10 @@ describe("Issue #48 ④ CSS 契约：主操作钮现代化", () => {
     const disabled = cssRule(css, "#btn-send:disabled");
     expect(disabled).toMatch(/opacity:\s*0\.4/);
     const hover = cssRule(css, "#btn-send:not(:disabled):hover");
-    expect(hover).toMatch(/background:\s*var\(--vscode-button-hoverBackground\)/);
+    // Issue #53 阶段一 token 收敛：裸 --vscode-* 引用收敛进 :root --sd-accent-hover，此处改锚 token
+    expect(hover).toMatch(/background:\s*var\(--sd-accent-hover\)/);
+    // token 收敛回归锚：组件规则零裸 --vscode-*（去 token 定义变异的独立红点，同锚 message ⑤ 口径）
+    expect(cssRule(css, "#btn-send")).not.toMatch(/--vscode-/);
   });
 
   it("crossfade：双 SVG 同格（grid-area 1/1）+ opacity 120ms 互切（.running 翻转两态）", () => {
@@ -381,7 +384,8 @@ describe("Issue #48 ④ CSS 契约：输入壳 / textarea / chip / 溢出守卫"
     expect(rule).toMatch(/border-radius:\s*999px/);
     expect(rule).not.toMatch(/display:/); // hidden 属性的 UA display:none 不被类规则覆盖
     const hover = cssRule(css, ".steer-chip:hover");
-    expect(hover).toMatch(/background:\s*var\(--vscode-toolbar-hoverBackground/);
+    // Issue #53 阶段一 token 收敛：hover 底收敛进 --sd-surface-hover
+    expect(hover).toMatch(/background:\s*var\(--sd-surface-hover\)/);
   });
 
   it("model-selector 药丸化 + 弹性上限（max-width 60% + min-width 0 收缩面，名称段 ellipsis）", () => {
