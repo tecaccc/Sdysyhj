@@ -15,6 +15,10 @@
 //   变异 2「去禁用态」= refreshSendEnabled 恒 false → 空输入禁用态用例红。
 // 既有断言零触碰：grep btn-send|btn-stop|setRunState|input-toolbar|send-mode 于 test/ 零命中
 // （已核）——setRunState 结构变化（stopBtn 拆除 + 同槽切换）无既有断言需调整。
+// 【TASK-033 批次 A（Issue #58 A-⑤）演进注记】同槽双态退役 → 双钮分离：#btn-send 恒发送语义
+// （idle 常显 / running 空输入隐藏 / 打字重现变「插话/排队」aria 联动 sendMode chip），
+// 独立 #btn-stop 行内化（textarea 右端绝对定位、红色系 --sd-error、点击幂等、呼吸口径迁移）。
+// 本文件 ①~④ 中 #48 同槽面断言随批次 A 规格改写；批次 A 新域断言在 composer-batch-a.test.ts。
 
 // @vitest-environment jsdom
 
@@ -121,15 +125,25 @@ function typeText(text: string): void {
 // ---------- ① 布局重排 ----------
 
 describe("Issue #48 ① 布局重排：toolbar 恒显行删除 + 插话模式条件 chip", () => {
-  it("恒显行退役：.input-toolbar / .mode-label / #btn-stop 节点零存在（源码可执行引用同步清零）", () => {
+  it("恒显行退役：.input-toolbar / .mode-label 节点零存在（#48 拆除面不受批次 A 演进影响）", () => {
     expect(document.querySelector(".input-toolbar")).toBeNull();
     expect(document.querySelector(".mode-label")).toBeNull();
-    expect(document.getElementById("btn-stop")).toBeNull();
-    // 退役判据 = 可执行引用（HTML id 接线 / JS 标识符 / CSS 选择器）；注释性提及（留痕说明）不计
+    expect(read("webview/styles/styles.css")).not.toContain(".input-toolbar");
+    expect(read("webview/styles/styles.css")).not.toContain(".mode-label");
+  });
+
+  it("A-⑤ 新 #btn-stop：JS 手术创建于输入壳（模板写域纪律）+ idle 隐藏 + 图标钮无文字", () => {
+    const stop = document.getElementById("btn-stop") as HTMLButtonElement;
+    expect(stop).not.toBeNull();
+    expect(stop.hidden).toBe(true); // idle 隐藏，running 显示（A-⑤）
+    expect(document.getElementById("input-shell")!.contains(stop)).toBe(true);
+    // FR-CHAT-10③ 图标钮口径：单 SVG、无文字标签、aria-label 承载语义
+    expect(stop.querySelectorAll("svg").length).toBe(1);
+    expect(stop.textContent?.trim()).toBe("");
+    expect(stop.getAttribute("aria-label")).toBe("停止");
+    // 写域纪律：chatPanel 模板本批仅 placeholder 授权 → 新钮不在宿主模板，由 webview 层创建
     expect(read("src/panel/chatPanel.ts")).not.toContain(`id="btn-stop"`);
-    expect(read("webview/main.ts")).not.toContain("stopBtn");
-    expect(read("webview/main.ts")).not.toContain(`getElementById("btn-stop")`);
-    expect(read("webview/styles/styles.css")).not.toContain("#btn-stop");
+    expect(read("webview/main.ts")).not.toContain(`getElementById("btn-stop")`); // 引用自创建时持有，无重查
   });
 
   it("插话 chip 在底部行右侧（#input-bottom 内、spacer 之后），输入壳内无第二行；#btn-send 常驻输入壳右下", () => {
@@ -188,54 +202,88 @@ describe("Issue #48 ① chip 条件显隐（仅 running 显示；去显隐变异
 
 // ---------- ② 发送/停止同槽 ----------
 
-describe("Issue #48 ② 主操作同槽：#btn-send 两态切换与行为", () => {
-  it("idle↔running：aria-label/title「发送」↔「停止」+ .running 态切换；恒可见（不再 hidden 互斥）", () => {
+describe("A-⑤ #btn-send 恒发送语义（同槽两态退役；停止由 #btn-stop 承接）", () => {
+  it("idle：aria-label/title 恒「发送」+ 常显；.running 态不再挂载", () => {
     setRunState("idle");
     expect(sendBtn().getAttribute("aria-label")).toBe("发送");
     expect(sendBtn().title).toBe("发送");
     expect(sendBtn().classList.contains("running")).toBe(false);
     expect(sendBtn().hidden).toBe(false);
-    setRunState("streaming");
-    expect(sendBtn().getAttribute("aria-label")).toBe("停止");
-    expect(sendBtn().title).toBe("停止");
-    expect(sendBtn().classList.contains("running")).toBe(true);
-    expect(sendBtn().hidden).toBe(false);
-    setRunState("idle");
-    expect(sendBtn().getAttribute("aria-label")).toBe("发送");
-    expect(sendBtn().classList.contains("running")).toBe(false);
   });
 
-  it("点击行为同槽双态：running 时发 abort（零 prompt）；idle 时发 prompt（mode=auto，Enter 同通道）", () => {
-    sent.length = 0;
+  it("running：空输入 #btn-send 隐藏 + #btn-stop 可见；打字重现并变「插话/排队」aria 联动 sendMode chip", () => {
+    const stop = document.getElementById("btn-stop") as HTMLButtonElement;
     setRunState("streaming");
-    typeText("运行中插话文本");
-    sendBtn().click();
-    expect(sent).toEqual([{ kind: "abort" }]);
+    typeText("");
+    expect(sendBtn().hidden).toBe(true); // 空输入隐藏（A-⑤）
+    expect(stop.hidden).toBe(false); // 停止钮在位
+    // 打字重现：aria 联动 chip（steer → 插话）
+    typeText("插话内容");
+    expect(sendBtn().hidden).toBe(false);
+    expect(sendBtn().getAttribute("aria-label")).toContain("插话");
+    expect(sendBtn().title).toContain("插话");
+    // chip 切 followUp → aria 联动「排队」
+    const chip = sendModeEl();
+    chip.value = "followUp";
+    chip.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(sendBtn().getAttribute("aria-label")).toContain("排队");
+    expect(sendBtn().title).toContain("排队");
     setRunState("idle");
+    typeText("");
+    expect(sendBtn().hidden).toBe(false);
+    expect(stop.hidden).toBe(true);
+  });
+
+  it("点击行为：idle 发 prompt（mode=auto）；running 打字点击发插话 prompt（steer，非 abort）", () => {
     sent.length = 0;
+    setRunState("idle");
     typeText("普通发送文本");
     sendBtn().click();
     expect(sent).toEqual([{ kind: "prompt", text: "普通发送文本", mode: "auto" }]);
     expect(inputEl().value).toBe(""); // 发送后清空
+    // running + steer chip：恒发送语义（原同槽 abort 由 #btn-stop 承接）
+    sent.length = 0;
+    setRunState("streaming");
+    sendModeEl().value = "steer";
+    typeText("运行中插话文本");
+    sendBtn().click();
+    expect(sent).toEqual([{ kind: "prompt", text: "运行中插话文本", mode: "steer" }]);
+    setRunState("idle");
   });
 
-  it("同槽双 SVG 叠放：上箭头实心（fill currentColor）与停止方块（7×7 / rx=2 / fill currentColor），aria-hidden", () => {
+  it("A-⑤ 停止点击幂等：running 点击 → 立即 disabled +「正在停止…」+ abort；再点零追加；回 idle 复位", () => {
+    sent.length = 0;
+    const stop = document.getElementById("btn-stop") as HTMLButtonElement;
+    setRunState("streaming");
+    stop.click();
+    expect(sent).toEqual([{ kind: "abort" }]);
+    expect(stop.disabled).toBe(true);
+    expect(stop.title).toBe("正在停止…");
+    expect(stop.getAttribute("aria-label")).toBe("正在停止…");
+    stop.click(); // 幂等：第二击零追加 abort
+    expect(sent).toHaveLength(1);
+    setRunState("idle"); // 非运行态复位（新轮重新可用）
+    expect(stop.hidden).toBe(true);
+    expect(stop.disabled).toBe(false);
+    expect(stop.title).toBe("停止");
+  });
+
+  it("单图标分离：#btn-send 单上箭头（死 stop 图标手术摘除）；#btn-stop 独立方块（7×7 / rx=2）", () => {
     const svgs = sendBtn().querySelectorAll("svg");
-    expect(svgs.length).toBe(2);
+    expect(svgs.length).toBe(1);
     const up = sendBtn().querySelector("svg.btn-send-icon-up")!;
-    const stop = sendBtn().querySelector("svg.btn-send-icon-stop")!;
-    for (const s of [up, stop]) {
-      expect(s.getAttribute("aria-hidden")).toBe("true");
-      expect(s.getAttribute("focusable")).toBe("false");
-    }
-    // 实心上箭头：填充路径（替代 1.7px 描边三线），round join 圆角
+    expect(up.getAttribute("aria-hidden")).toBe("true");
+    expect(up.getAttribute("focusable")).toBe("false");
     const upPath = up.querySelector("path")!;
     expect(upPath.getAttribute("fill")).toBe("currentColor");
     expect(upPath.getAttribute("stroke")).toBe("currentColor");
     expect(upPath.getAttribute("stroke-linejoin")).toBe("round");
-    expect((upPath.getAttribute("d") ?? "").startsWith("M")).toBe(true);
-    // 停止态实心圆角方块 7×7、2px 圆角（Issue #48 CSS 规格钉值）
-    const rect = stop.querySelector("rect")!;
+    // 停止钮独立图标：实心圆角方块 7×7、2px 圆角（#48 规格钉值随口径迁移）
+    const stop = document.getElementById("btn-stop") as HTMLButtonElement;
+    const stopSvg = stop.querySelector("svg")!;
+    expect(stopSvg.getAttribute("aria-hidden")).toBe("true");
+    expect(stopSvg.getAttribute("focusable")).toBe("false");
+    const rect = stopSvg.querySelector("rect")!;
     expect(rect.getAttribute("width")).toBe("7");
     expect(rect.getAttribute("height")).toBe("7");
     expect(rect.getAttribute("rx")).toBe("2");
@@ -272,9 +320,13 @@ describe("Issue #48 ③ 空输入禁用态（对齐 Enter 语义；running 永�
     expect(sendBtn().disabled).toBe(false);
   });
 
-  it("running 态永不禁用（同槽停止语义，空输入也保持可用）", () => {
+  it("A-⑤ running 空输入：#btn-send 隐藏（disabled 联动置位，行为面等效不可用）；打字即恢复", () => {
     setRunState("streaming");
     typeText("");
+    expect(sendBtn().hidden).toBe(true);
+    expect(sendBtn().disabled).toBe(true);
+    typeText("x");
+    expect(sendBtn().hidden).toBe(false);
     expect(sendBtn().disabled).toBe(false);
     setRunState("idle");
     typeText("");
@@ -336,29 +388,41 @@ describe("Issue #48 ④ CSS 契约：主操作钮现代化", () => {
     expect(cssRule(css, "#btn-send")).not.toMatch(/--vscode-/);
   });
 
-  it("crossfade：双 SVG 同格（grid-area 1/1）+ opacity 120ms 互切（.running 翻转两态）", () => {
+  it("A-⑤ 同槽 crossfade 退役：#btn-send 单 SVG 静态同格；死 stop 图标规则（.btn-send-icon-stop / btn-send-pulse）清零", () => {
     const svgRule = cssRule(css, "#btn-send svg");
     expect(svgRule).toMatch(/grid-area:\s*1\s*\/\s*1/);
-    expect(svgRule).toMatch(/transition:\s*opacity\s*120ms/);
-    expect(cssRule(css, "#btn-send .btn-send-icon-stop")).toMatch(/opacity:\s*0/);
-    expect(cssRule(css, "#btn-send.running .btn-send-icon-up")).toMatch(/opacity:\s*0/);
-    const runningStop = cssRule(css, "#btn-send.running .btn-send-icon-stop");
-    expect(runningStop).toMatch(/opacity:\s*1/);
+    expect(svgRule).not.toMatch(/transition:/); // crossfade 随双钮分离退役
+    expect(css).not.toContain(".btn-send-icon-stop");
+    expect(css).not.toContain("@keyframes btn-send-pulse");
+    expect(css).not.toContain("#btn-send.running");
   });
 
-  it("停止态呼吸动效：pulse 1.6s + prefers-reduced-motion 关闭（动画与过渡双禁）", () => {
-    expect(cssRule(css, "#btn-send.running .btn-send-icon-stop")).toMatch(/animation:\s*btn-send-pulse\s*1\.6s/);
-    expect(css).toContain("@keyframes btn-send-pulse");
+  it("A-⑤ 停止钮红色系契约：--sd-error 底 + hover 18% 提亮 + disabled 45% + 30×30 圆钮", () => {
+    // 多条 #btn-stop 规则块（主规则 + reduced-motion 降级）合并断言（cssRule 取首个块的局限）
+    const rule = (css.match(/#btn-stop\s*\{[^}]*\}/g) ?? []).join("\n");
+    expect(rule).not.toMatch(/--vscode-/); // token 纪律（design-tokens ② 口径）
+    expect(rule).toMatch(/width:\s*30px/);
+    expect(rule).toMatch(/height:\s*30px/);
+    expect(rule).toMatch(/border-radius:\s*50%/);
+    expect(rule).toMatch(/background:\s*var\(--sd-error\)/);
+    expect(rule).toMatch(/position:\s*absolute/);
+    expect(rule).toMatch(/z-index:\s*4/);
+    expect(cssRule(css, "#btn-stop:not(:disabled):hover")).toMatch(/brightness\(1\.18\)/);
+    expect(cssRule(css, "#btn-stop:disabled")).toMatch(/opacity:\s*0\.45/);
+  });
+
+  it("A-⑤ 停止钮呼吸口径迁移：btn-stop-pulse 1.6s（disabled 停止呼吸）+ prefers-reduced-motion 关闭", () => {
+    expect(cssRule(css, "#btn-stop:not(:disabled) svg")).toMatch(/animation:\s*btn-stop-pulse\s*1\.6s/);
+    expect(css).toContain("@keyframes btn-stop-pulse");
     const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
-    expect(reduced).toMatch(/animation:\s*none/);
-    expect(reduced).toMatch(/transition:\s*none/);
+    expect(reduced).toMatch(/#btn-stop svg\s*\{[\s\S]*?animation:\s*none/);
+    expect(reduced).toMatch(/#btn-stop\s*\{[\s\S]*?transition:\s*none/);
   });
 
-  it("停止态保持强调色同槽同色（安全操作不用红）：#btn-stop 规则退役、零 inputValidation-error 载体；旧 toolbar/mode-label 规则同步退役", () => {
-    expect(css).not.toContain("#btn-stop");
-    expect(css).not.toContain(".input-toolbar");
-    expect(css).not.toContain(".mode-label");
-    expect(cssRule(css, "#btn-send")).not.toMatch(/errorBackground/);
+  it("A-⑤ 对齐与让位：data-stop-alignment 贴顶 6px + 停止在位正文右缘让位 + #btn-send 可见时右移让位", () => {
+    expect(cssRule(css, '.input-shell[data-stop-alignment="top"] #btn-stop')).toMatch(/top:\s*6px/);
+    expect(cssRule(css, ".input-shell.stop-active #input")).toMatch(/padding-right:\s*44px/);
+    expect(cssRule(css, "#btn-send:not([hidden]) + #btn-stop")).toMatch(/right:\s*46px/);
   });
 });
 

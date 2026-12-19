@@ -324,7 +324,7 @@ export class ChatPanel implements vscode.WebviewViewProvider {
     <div class="content-col" id="input-col">
       <div class="input-shell" id="input-shell">
         <div id="cmd-menu" class="cmd-menu" role="listbox" aria-label="命令补全" hidden></div>
-        <textarea id="input" rows="2" placeholder="输入消息…（Enter 发送 / Shift+Enter 换行；输入 @ 引用文件、/ 呼出命令）"></textarea>
+        <textarea id="input" rows="2" placeholder="输入消息…（Enter 发送 / Shift+Enter 换行；输入 @ 引用文件、/ 呼出命令、! shell 直通（规划中））"></textarea>
         <button id="btn-send" aria-label="发送" title="发送" disabled>
           <svg class="btn-send-icon-up" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false">
             <path d="M6.8 12.9V7.1H3.9L8 3.1l4.1 4H9.2v5.8Z" fill="currentColor" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" />

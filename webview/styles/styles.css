@@ -630,39 +630,22 @@ body {
 
 #btn-send svg {
   grid-area: 1 / 1;
-  transition: opacity 120ms ease;
 }
 
-#btn-send .btn-send-icon-stop {
-  opacity: 0;
-}
-
-#btn-send.running .btn-send-icon-up {
-  opacity: 0;
-}
-
-#btn-send.running .btn-send-icon-stop {
-  opacity: 1;
-  animation: btn-send-pulse 1.6s ease-in-out infinite;
-}
-
-@keyframes btn-send-pulse {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.12);
-  }
-}
+/* Issue #58 批次 A-⑤：同槽 crossfade/呼吸随双钮拆分退役（呼吸口径迁移至 #btn-stop，见批次 A 节）。 */
 
 @media (prefers-reduced-motion: reduce) {
-  #btn-send svg {
+  /* Issue #58 批次 A：停止钮呼吸降级 + 计量表填充过渡降级（#48 口径先例） */
+  #btn-stop svg {
+    animation: none;
+  }
+
+  #btn-stop {
     transition: none;
   }
 
-  #btn-send.running .btn-send-icon-stop {
-    animation: none;
+  .usage-bar-fill {
+    transition: none;
   }
 
   /* Issue #53 阶段三:全部流式动效降级静态(reduce 口径先例 #48) */
@@ -777,6 +760,10 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
+  /* Issue #58 A-③ 计量表：文本 + 剩余量 + 填充条一行排布 */
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .input-bottom-spacer {
@@ -857,6 +844,286 @@ body {
   padding: 6px 8px;
   opacity: 0.7;
   font-size: 11px;
+}
+
+/* ---------- Issue #58 批次 A：Composer 交互深化（纯 webview 层七项；token 引用零裸色） ---------- */
+
+/* A-② 模型按钮运行中 wait 态（仅样式：cursor:wait + opacity .62；点击行为不变）。 */
+#model-selector.running {
+  cursor: wait;
+  opacity: 0.62;
+}
+
+/* A-⑤ 停止钮行内化（#48 演进）：textarea 行内右端绝对定位 z-4；内容高超最小高度
+   （data-stop-alignment）自动贴顶 6px；红色系 --sd-error / hover 18% / disabled 45%；
+   #btn-send 可见（打字插话态）时右移让位（right 8 → 46 = 壳 padding 8 + 钮 30 + gap 8）；
+   FR-CHAT-10② 壳层 8px 圆角不动 / ③ 图标钮无文字（aria-label 承载语义）。 */
+#btn-stop {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 4;
+  border: none;
+  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+  background: var(--sd-error);
+  color: var(--sd-accent-fg);
+  /* 120ms 口径迁移：disabled 压暗与 hover 提亮渐变（hidden 属性切换不参与动画——display:none 无过渡面） */
+  transition: opacity 120ms ease, filter 120ms ease;
+}
+
+#btn-stop:not(:disabled):hover {
+  filter: brightness(1.18);
+}
+
+#btn-stop:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+#btn-send:not([hidden]) + #btn-stop {
+  right: 46px;
+}
+
+.input-shell[data-stop-alignment="top"] #btn-stop {
+  top: 6px;
+  bottom: auto;
+}
+
+/* 停止钮在位时正文右缘让位（覆盖即位钮底，防文字与钮交叠）。 */
+.input-shell.stop-active #input {
+  padding-right: 44px;
+}
+
+/* 搁置钮（A-⑦）与停止钮并排时让位（stop-active 期间右移 38px，两态均无交叠）。 */
+.input-shell.stop-active #btn-aside {
+  margin-right: 38px;
+}
+
+/* 呼吸动效（#48 口径迁移：1.6s pulse；disabled 停止呼吸 = 「正在停止…」静止反馈）。 */
+#btn-stop:not(:disabled) svg {
+  animation: btn-stop-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes btn-stop-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.12);
+  }
+}
+
+/* A-⑦ 搁置钮：图标钮（无文字，FR-CHAT-10③ 同口径）；空输入 disabled 40% 透明。 */
+#btn-aside {
+  border: none;
+  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+  background: transparent;
+  color: var(--sd-fg-muted);
+}
+
+#btn-aside:not(:disabled):hover {
+  background: var(--sd-surface-hover);
+  color: var(--sd-fg);
+}
+
+#btn-aside:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* A-③ 计量表：剩余量短文本 + 填充条三档变色（<75 accent / ≥75 warning / ≥90 error）。 */
+.usage-label {
+  flex-shrink: 0;
+}
+
+.usage-remaining {
+  flex-shrink: 0;
+  color: var(--sd-fg-muted);
+}
+
+.usage-bar {
+  flex: 1;
+  min-width: 40px;
+  max-width: 120px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--sd-code-bg);
+  overflow: hidden;
+}
+
+.usage-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--sd-accent);
+  transition: width 160ms ease;
+}
+
+.usage-bar-fill.usage-tier-warn {
+  background: var(--sd-warning);
+}
+
+.usage-bar-fill.usage-tier-error {
+  background: var(--sd-error);
+}
+
+/* A-⑥ 队列条目行（输入区上方）：chip 形态文本摘要 + 上移/下移/移除/转 steer 单发。 */
+.queue-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.queue-row-label {
+  font-size: 11px;
+  color: var(--sd-fg-muted);
+}
+
+.queue-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  background: var(--sd-surface-hover);
+  border: 1px solid var(--sd-border-subtle);
+  max-width: 100%;
+}
+
+.queue-item-sent {
+  opacity: 0.55;
+}
+
+.queue-item-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  max-width: 220px;
+}
+
+.queue-item-note {
+  font-size: 10px;
+  color: var(--sd-fg-muted);
+  flex-shrink: 0;
+}
+
+.queue-btn {
+  background: transparent;
+  border: none;
+  color: var(--sd-fg-muted);
+  cursor: pointer;
+  font-size: 10px;
+  padding: 0 3px;
+  border-radius: 3px;
+}
+
+.queue-btn:hover {
+  background: var(--sd-surface-hover);
+  color: var(--sd-fg);
+}
+
+.queue-btn.queue-remove:hover {
+  color: var(--sd-error);
+}
+
+/* A-⑦ 草稿行：「{N} 份草稿」+ 每份恢复/删除。 */
+.draft-row {
+  margin-bottom: 6px;
+}
+
+.draft-row-label {
+  font-size: 11px;
+  color: var(--sd-fg-muted);
+}
+
+.draft-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  max-width: 100%;
+}
+
+.draft-item-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--sd-fg);
+  background: var(--sd-surface-hover);
+  border: 1px solid var(--sd-border-subtle);
+  border-radius: 999px;
+  padding: 1px 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.draft-btn {
+  background: transparent;
+  border: none;
+  color: var(--sd-fg-muted);
+  cursor: pointer;
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.draft-btn:hover {
+  background: var(--sd-surface-hover);
+  color: var(--sd-fg);
+}
+
+/* 删除 5s undo toast（A-⑦）：既有 .toast 底 + 行内撤销钮。 */
+.undo-toast {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.undo-toast-btn {
+  border: none;
+  border-radius: 3px;
+  padding: 2px 10px;
+  cursor: pointer;
+  background: var(--sd-btn-secondary);
+  color: var(--sd-btn-secondary-fg);
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.undo-toast-btn:hover {
+  background: var(--sd-btn-secondary-hover);
+}
+
+/* A-⑦：恢复自草稿的 chip（含长粘贴原文）以 ellipsis 收口，防长文撑破 chip 行。 */
+.att-chip {
+  max-width: 280px;
+}
+
+.att-chip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
 }
 
 /* ---------- hljs 语法高亮明暗双主题桥（Issue #53 阶段一） ----------

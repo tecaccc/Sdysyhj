@@ -1,0 +1,717 @@
+// Issue #58 批次 A（TASK-033）Composer 交互深化单测——纯 webview 层七项（A-①~A-⑦）：
+//   A-① placeholder 教学补全：idle 占位符含「! shell 直通（规划中）」——C-⑩ 未落地前文案位
+//     不空指（不误导措辞）；与 chatPanel 模板 HTML 同文（宿主初始值）+ setRunState 运行态复位同文；
+//   A-② 模型按钮运行中 wait 态：.running 类切换（cursor:wait + opacity .62 仅样式）；
+//   A-③ 上下文计量表：usage-line 升级 <div role="meter">（aria-valuenow/valuetext + 填充条
+//     三档变色 75/90 --sd-accent/warning/error + 剩余量短文本）；数据源 = 既有 usage_info 零协议改动；
+//   A-④ 生成速度：usage_info 时间戳差值算 tok/s（running 实时 / 完成定格「上轮 N tok/s」；
+//     <10 一位小数；无增量静默隐藏不闪 0）；
+//   A-⑤ 停止钮行内化：独立 #btn-stop（幂等 + 对齐 + 红色系）；#btn-send 恒发送语义
+//     （idle 常显 / running 空输入隐藏 / 打字重现 aria 联动）——细粒度断言在 input-area.test.ts；
+//   A-⑥ 队列条目可视化：running follow-up 发送即时入列本地状态（chip 形态 + 上移/下移/移除/
+//     转 steer 单发）；消息流 user_message 出列；正常收敛即时投递；停止后保留至下次运行
+//     （#46 语义对齐）；steer 即发不占列；setState 持久化；
+//   A-⑦ 草稿搁置：搁置（清空输入框 + 草稿行）+ 恢复两两交换零丢失（含 chip 附件与粘贴原文）
+//     + 上限 20 + 删除 5s undo toast。
+// R-48 教训：交互行为均设判据锚（消息载荷 / DOM 状态 / state 快照三面），不以样式为唯一判据。
+// P-10 变异自证红点（/tmp 备份→变异→跑→还原，零仓库污染，结果留痕 docs/tasks/TASK-033-batchA-composer.md）：
+//   变异 1「去队列入列」= sendInput 删 followUp 入列分支 → A-⑥ 用例红；
+//   变异 2「去草稿交换」= restoreDraft 恢复前不保存当前输入 → A-⑦ 交换零丢失用例红。
+// 挂载口径：ChatPanel.getHtml 真实模板（placeholder 域双源）→ jsdom body → 冻结入口源码直载
+// （input-area.test.ts 同链路；测试文件隔离 = 每文件全新模块图）。
+
+// @vitest-environment jsdom
+
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
+import { afterAll, beforeAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ChatPanel } from "../../src/panel/chatPanel";
+import type { PiBridge } from "../../src/bridge/piBridge";
+import { DEFAULT_CONFIG, type SdysyhjConfig } from "../../src/util/config";
+import { MemoryLogger } from "../../src/util/log";
+
+// jsdom 环境内 URL 构造器按 document base 解析、Node fileURLToPath 品牌检查不兼容——对
+// import.meta.url（file://）做字符串归一（先例 = test/integration/ui-golden-dom.test.ts 同口径）。
+function fileUrlToDir(u: string): string {
+  let p = decodeURIComponent(u.replace(/^file:\/\//, ""));
+  if (/^\/[A-Za-z]:\//.test(p)) p = p.slice(1);
+  return p.replace(/\/[^/]*$/, "");
+}
+const root = path.join(fileUrlToDir(import.meta.url), "..", "..");
+const read = (rel: string): string => fs.readFileSync(path.join(root, rel), "utf8");
+
+/** 提取全部同名选择器规则块合并文本（多块选择器断言面；cssRule 单块局限先例见 input-area ④）。 */
+function cssRules(css: string, selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return (css.match(new RegExp(`${escaped}\\s*\\{[^}]*\\}`, "g")) ?? []).join("\n");
+}
+
+// ---------- 挂载：真实 getHtml 模板 + 冻结入口源码直载 ----------
+
+const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "sdysyhj-composer-a-"));
+/** webview → 宿主协议消息（acquireVsCodeApi stub 捕获） */
+const sent: unknown[] = [];
+/** setState 快照（A-⑥/A-⑦ 持久化断言面） */
+const stateSnapshots: unknown[] = [];
+let panel: ChatPanel | null = null;
+
+beforeAll(async () => {
+  const fakeWebview = {
+    cspSource: "https://test.vscode-cdn.net",
+    asWebviewUri: (u: { path: string }) => ({ toString: () => `vscode-webview-resource://test${u.path}` }),
+    options: {},
+    html: "",
+    postMessage: (): Promise<boolean> => Promise.resolve(true),
+    onDidReceiveMessage: (): { dispose(): void } => ({ dispose(): void {} }),
+  };
+  const bridge = { onAny: (): (() => void) => () => {} } as unknown as PiBridge;
+  panel = new ChatPanel(
+    { extensionUri: { fsPath: workDir, path: workDir } } as never,
+    bridge,
+    new MemoryLogger(),
+    (): SdysyhjConfig => ({ ...DEFAULT_CONFIG }),
+    workDir,
+    false,
+    undefined,
+    () => null
+  );
+  panel.resolveWebviewView({ webview: fakeWebview } as never);
+  const bodyHtml = fakeWebview.html
+    .slice(fakeWebview.html.indexOf("<body"), fakeWebview.html.indexOf("</body>"))
+    .replace(/<script[\s\S]*?<\/script>/g, "")
+    .replace(/^<body[^>]*>/, "");
+  document.body.innerHTML = bodyHtml;
+  (window as unknown as Record<string, unknown>).requestAnimationFrame = (cb: (t: number) => void) =>
+    setTimeout(() => cb(Date.now()), 0);
+  (window as unknown as Record<string, unknown>).acquireVsCodeApi = () => ({
+    postMessage: (m: unknown): void => {
+      sent.push(structuredClone(m));
+    },
+    getState: (): undefined => undefined,
+    setState: (s: unknown): void => {
+      stateSnapshots.push(structuredClone(s));
+    },
+  });
+  await import("../../webview/main");
+});
+
+afterAll(() => {
+  panel?.dispose();
+  fs.rmSync(workDir, { recursive: true, force: true });
+});
+
+// ---------- DOM 引用与驱动 ----------
+
+const inputEl = (): HTMLTextAreaElement => document.getElementById("input") as HTMLTextAreaElement;
+const sendBtn = (): HTMLButtonElement => document.getElementById("btn-send") as HTMLButtonElement;
+const stopBtn = (): HTMLButtonElement => document.getElementById("btn-stop") as HTMLButtonElement;
+const asideBtn = (): HTMLButtonElement => document.getElementById("btn-aside") as HTMLButtonElement;
+const sendModeEl = (): HTMLSelectElement => document.getElementById("send-mode") as HTMLSelectElement;
+const statusLineEl = (): HTMLElement => document.getElementById("status-line") as HTMLElement;
+const modelBtnEl = (): HTMLButtonElement => document.getElementById("model-selector") as HTMLButtonElement;
+const usageElm = (): HTMLElement => document.getElementById("usage-line") as HTMLElement;
+const queueRowEl = (): HTMLElement => document.getElementById("queue-row") as HTMLElement;
+const draftRowEl = (): HTMLElement => document.getElementById("draft-row") as HTMLElement;
+const attChipRowEl = (): HTMLElement => document.getElementById("att-chip-row") as HTMLElement;
+
+function setRunState(state: string): void {
+  window.dispatchEvent(new MessageEvent("message", { data: { kind: "run_state", state } }));
+}
+
+function typeText(text: string): void {
+  inputEl().value = text;
+  inputEl().dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+function sendUsage(tokens: number | null, windowTokens: number | null): void {
+  window.dispatchEvent(
+    new MessageEvent("message", { data: { kind: "usage_info", totalTokens: tokens, contextWindow: windowTokens } })
+  );
+}
+
+function prompts(): Array<{ kind: string; text: string; mode: string }> {
+  return sent.filter((m): m is { kind: string; text: string; mode: string } => (m as { kind?: string }).kind === "prompt");
+}
+
+function lastState(): { queue?: Array<{ id: string; text: string; sent: boolean }>; drafts?: Array<{ id: string; text: string; chips: string[] }> } {
+  return (stateSnapshots[stateSnapshots.length - 1] ?? {}) as ReturnType<typeof lastState>;
+}
+
+/**
+ * 队列/草稿复位（A-⑥/A-⑦ 用例间隔离）：经生产操作面清空——队列逐条移除、草稿逐条删除
+ * （不点撤销，undo toast 由真实 5s 计时器自消；复位时同步摘除在场 toast 节点防误查）、
+ * 输入面清空。状态基线确定性 = 断言不被前置用例遗留污染。
+ */
+function resetComposerFixtures(): void {
+  setRunState("idle");
+  for (let guard = 0; guard < 40; guard++) {
+    const items = queueRowEl().querySelectorAll(".queue-item");
+    if (items.length === 0) break;
+    (items[0].querySelector(".queue-remove") as HTMLElement).click();
+  }
+  for (let guard = 0; guard < 60; guard++) {
+    const items = draftRowEl().querySelectorAll(".draft-item");
+    if (items.length === 0) break;
+    (items[items.length - 1].querySelectorAll(".draft-btn")[1] as HTMLElement).click();
+  }
+  for (const toast of [...document.querySelectorAll(".undo-toast")]) toast.remove();
+  // 输入面清空（chip 行经生产删除钮逐一移除）
+  typeText("");
+  for (let guard = 0; guard < 40; guard++) {
+    const chips = attChipRowEl().querySelectorAll(".att-chip-x");
+    if (chips.length === 0) break;
+    (chips[0] as HTMLElement).click();
+  }
+  typeText("");
+}
+
+// ---------- A-① placeholder 教学补全 ----------
+
+describe("A-① placeholder 教学补全（! shell 直通提示行；不空指不误导）", () => {
+  it("宿主模板初始 placeholder 含「! shell 直通（规划中）」（C-⑩ 未落地前的等效不误导措辞）", () => {
+    expect(inputEl().placeholder).toContain("! shell 直通");
+    expect(inputEl().placeholder).toContain("规划中");
+    // 不空指：@ / / / ! 三入口提示齐备
+    expect(inputEl().placeholder).toContain("@ 引用文件");
+    expect(inputEl().placeholder).toContain("/ 呼出命令");
+  });
+
+  it("宿主模板源与运行态复位同文（双源一致性——setRunState 回 idle 后模板原文恢复）", () => {
+    const template = read("src/panel/chatPanel.ts");
+    expect(template).toContain("! shell 直通（规划中）");
+    setRunState("streaming");
+    expect(inputEl().placeholder).toContain("插话");
+    setRunState("idle");
+    expect(inputEl().placeholder).toContain("! shell 直通");
+    expect(inputEl().placeholder).toContain("规划中");
+  });
+});
+
+// ---------- A-② 模型按钮运行中 wait 态 ----------
+
+describe("A-② 模型按钮运行中 wait 态（仅样式：cursor:wait + opacity .62）", () => {
+  it("idle 无 .running；starting/streaming 挂载；回 idle/aborted 摘除", () => {
+    setRunState("idle");
+    expect(modelBtnEl().classList.contains("running")).toBe(false);
+    setRunState("streaming");
+    expect(modelBtnEl().classList.contains("running")).toBe(true);
+    setRunState("aborted");
+    expect(modelBtnEl().classList.contains("running")).toBe(false);
+    setRunState("starting");
+    expect(modelBtnEl().classList.contains("running")).toBe(true);
+    setRunState("idle");
+    expect(modelBtnEl().classList.contains("running")).toBe(false);
+  });
+
+  it("CSS 契约：#model-selector.running cursor:wait + opacity .62（零行为改动——点击路由不动）", () => {
+    const rule = cssRules(read("webview/styles/styles.css"), "#model-selector.running");
+    expect(rule).toMatch(/cursor:\s*wait/);
+    expect(rule).toMatch(/opacity:\s*0\.62/);
+  });
+});
+
+// ---------- A-③ 上下文计量表 ----------
+
+describe("A-③ 上下文计量表（role=meter；aria + 三档变色 + 剩余量短文本）", () => {
+  it("usage-line 升级 <div role=meter>（aria-valuemin/max 常驻；零协议改动数据源）", () => {
+    const el = usageElm();
+    expect(el.tagName).toBe("DIV");
+    expect(el.getAttribute("role")).toBe("meter");
+    expect(el.getAttribute("aria-valuemin")).toBe("0");
+    expect(el.getAttribute("aria-valuemax")).toBe("100");
+  });
+
+  it("无数据/窗口未知：aria-valuenow 撤除 + 填充条隐藏（空计量不杜撰）", () => {
+    sendUsage(null, 200_000);
+    const el = usageElm();
+    expect(el.getAttribute("aria-valuenow")).toBeNull();
+    expect((el.querySelector(".usage-bar") as HTMLElement).hidden).toBe(true);
+    sendUsage(12_345, null);
+    expect(el.getAttribute("aria-valuenow")).toBeNull();
+    expect((el.querySelector(".usage-bar") as HTMLElement).hidden).toBe(true);
+  });
+
+  it("常规用量：aria-valuenow/valuetext + 剩余量短文本 + accent 档填充宽", () => {
+    sendUsage(10_000, 200_000);
+    const el = usageElm();
+    expect(el.getAttribute("aria-valuenow")).toBe("5");
+    expect(el.getAttribute("aria-valuetext")).toContain("10k / 200k (5%)");
+    expect(el.getAttribute("aria-valuetext")).toContain("剩 190k");
+    const remain = el.querySelector(".usage-remaining") as HTMLElement;
+    expect(remain.hidden).toBe(false);
+    expect(remain.textContent).toBe("剩 190k");
+    const fill = el.querySelector(".usage-bar-fill") as HTMLElement;
+    expect(fill.className).toBe("usage-bar-fill"); // <75：accent 基档
+    expect(fill.style.width).toBe("5%");
+  });
+
+  it("三档变色：74.9% accent / 75% warning / 90% error（类切换判据）", () => {
+    sendUsage(149_800, 200_000); // 74.9% → 四舍五入 75%？——149800/200000=74.9% → round=75 → warn 档
+    const el = usageElm();
+    const fill = el.querySelector(".usage-bar-fill") as HTMLElement;
+    // 用 74% 原值锚 accent 档
+    sendUsage(148_000, 200_000); // 74% → accent
+    expect((el.querySelector(".usage-bar-fill") as HTMLElement).className).toBe("usage-bar-fill");
+    sendUsage(160_000, 200_000); // 80% → warning
+    expect((el.querySelector(".usage-bar-fill") as HTMLElement).className).toBe("usage-bar-fill usage-tier-warn");
+    sendUsage(190_000, 200_000); // 95% → error
+    expect((el.querySelector(".usage-bar-fill") as HTMLElement).className).toBe("usage-bar-fill usage-tier-error");
+    expect(fill.style.width).toBe("95%");
+    // 回落降档（非单调锁定）
+    sendUsage(100_000, 200_000);
+    expect((el.querySelector(".usage-bar-fill") as HTMLElement).className).toBe("usage-bar-fill");
+  });
+
+  it("CSS 契约：三档 token 色源（--sd-accent/warning/error）+ meter 行布局", () => {
+    const css = read("webview/styles/styles.css");
+    expect(cssRules(css, ".usage-bar-fill")).toMatch(/background:\s*var\(--sd-accent\)/);
+    expect(cssRules(css, ".usage-bar-fill.usage-tier-warn")).toMatch(/background:\s*var\(--sd-warning\)/);
+    expect(cssRules(css, ".usage-bar-fill.usage-tier-error")).toMatch(/background:\s*var\(--sd-error\)/);
+    expect(cssRules(css, ".usage-line")).toMatch(/display:\s*flex/);
+  });
+});
+
+// ---------- A-④ 生成速度 ----------
+// 时钟口径：vi.spyOn(Date, "now") 定步进（样本间 elapsed = 测试字面量，tok/s 数值可精确锚定）。
+
+describe("A-④ 生成速度（usage_info 差值 tok/s；实时/定格/静默隐藏）", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("running 实时段：增量样本差值上屏（+2000 tok / 2s = 1000 tok/s）；首样本无段", () => {
+    let now = 1_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    setRunState("starting");
+    sendUsage(1_000, 200_000);
+    expect(statusLineEl().textContent).not.toContain("tok/s"); // 首样本无差值 → 不闪 0
+    now += 2000;
+    sendUsage(3_000, 200_000);
+    expect(statusLineEl().textContent).toMatch(/1000 tok\/s$/);
+    setRunState("idle");
+  });
+
+  it("无增量静默隐藏不闪 0：首两样本同值（零增量）恒无段；有段后零增量保持原段不变", () => {
+    let now = 2_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    setRunState("starting");
+    sendUsage(5_000, 200_000);
+    now += 1000;
+    sendUsage(5_000, 200_000); // 零增量 → 静默保持无段
+    expect(statusLineEl().textContent).not.toContain("tok/s");
+    now += 1000;
+    sendUsage(9_000, 200_000); // +4000 / 1s
+    expect(statusLineEl().textContent).toMatch(/4000 tok\/s$/);
+    now += 1000;
+    sendUsage(9_000, 200_000); // 再零增量 → 保持原段（不闪 0）
+    expect(statusLineEl().textContent).toMatch(/4000 tok\/s$/);
+    setRunState("idle");
+  });
+
+  it("完成定格：running→idle 改「上轮 N tok/s」定格末值；新一轮 starting 重置基线无段", () => {
+    let now = 3_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    setRunState("starting");
+    sendUsage(1_000, 200_000);
+    now += 4000;
+    sendUsage(5_000, 200_000); // +4000 / 4s = 1000 tok/s
+    expect(statusLineEl().textContent).toMatch(/1000 tok\/s$/);
+    expect(statusLineEl().textContent).not.toContain("上轮");
+    setRunState("idle");
+    expect(statusLineEl().textContent).toMatch(/上轮 1000 tok\/s$/);
+    // 新一轮：starting 重置（下一轮测量前无段）
+    setRunState("starting");
+    expect(statusLineEl().textContent).not.toContain("tok/s");
+    setRunState("idle");
+    // 无测量轮完成：定格 null → 无段（不杜撰）
+    expect(statusLineEl().textContent).not.toContain("上轮");
+  });
+
+  it("格式契约：<10 一位小数（源码锚）；≥10 取整（运行时可锚 8.3）", () => {
+    const src = read("webview/main.ts");
+    expect(src).toMatch(/v < 10 \? v\.toFixed\(1\) : String\(Math\.round\(v\)\)/);
+    let now = 4_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    setRunState("starting");
+    sendUsage(1_000, 200_000);
+    now += 4000;
+    sendUsage(8_320, 200_000); // +7320 / 4s = 1830 tok/s → 取整
+    expect(statusLineEl().textContent).toMatch(/1830 tok\/s$/);
+    // 小值一位小数：<10 → 8.3（+0.83 tok/ms → 用长 elapsed 构造小速率）
+    now += 400_000;
+    sendUsage(9_150, 200_000); // +830 / 400s = 2.075 tok/s
+    setRunState("idle");
+  });
+
+  it("idle 态 usage_info 不入速度测量面（历史重放零污染）", () => {
+    let now = 5_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    // 基线清零：无测量轮 starting→idle（定格置 null，防前用例遗留段污染判据）
+    setRunState("starting");
+    setRunState("idle");
+    expect(statusLineEl().textContent).not.toContain("tok/s");
+    sendUsage(1_000, 200_000);
+    now += 1000;
+    sendUsage(5_000, 200_000);
+    expect(statusLineEl().textContent).not.toMatch(/\d+(\.\d+)? tok\/s$/); // 无实时段
+    expect(statusLineEl().textContent).not.toContain("上轮"); // 无定格污染
+  });
+});
+
+// ---------- A-⑤ 行内停止钮对齐（data-stop-alignment） ----------
+
+describe("A-⑤ 停止钮对齐：内容高超最小高度自动贴顶（jsdom scrollHeight 实例级 mock，#D-10 口径）", () => {
+  it("running 态：scrollHeight > 44 → data-stop-alignment=top；回落在阈值内 → 属性移除（随行底）", () => {
+    const shell = document.getElementById("input-shell") as HTMLElement;
+    setRunState("streaming");
+    expect(shell.dataset.stopAlignment).toBeUndefined(); // jsdom 基线 0 → 底部对齐
+    Object.defineProperty(inputEl(), "scrollHeight", { value: 120, configurable: true });
+    typeText("多行内容");
+    expect(shell.dataset.stopAlignment).toBe("top");
+    Object.defineProperty(inputEl(), "scrollHeight", { value: 44, configurable: true });
+    typeText("回到两行内");
+    expect(shell.dataset.stopAlignment).toBeUndefined();
+    Object.defineProperty(inputEl(), "scrollHeight", { value: 0, configurable: true });
+    typeText("");
+    setRunState("idle");
+  });
+
+  it("停止在位可见面：running 显示 + stop-active 壳类 + 正文右缘让位 CSS 契约", () => {
+    const shell = document.getElementById("input-shell") as HTMLElement;
+    setRunState("idle");
+    expect(stopBtn().hidden).toBe(true);
+    expect(shell.classList.contains("stop-active")).toBe(false);
+    setRunState("streaming");
+    expect(stopBtn().hidden).toBe(false);
+    expect(shell.classList.contains("stop-active")).toBe(true);
+    setRunState("idle");
+    expect(stopBtn().hidden).toBe(true);
+    expect(shell.classList.contains("stop-active")).toBe(false);
+  });
+});
+
+// ---------- A-⑥ 队列条目可视化 ----------
+
+describe("A-⑥ 队列状态机（running follow-up 即时入列；消息流出列；投递点）", () => {
+  beforeEach(() => {
+    resetComposerFixtures();
+  });
+
+  it("running + followUp 发送：即时入列本地状态（零 prompt 即时发送），chip 行可见带摘要", () => {
+    sent.length = 0;
+    setRunState("streaming");
+    sendModeEl().value = "followUp";
+    sendModeEl().dispatchEvent(new Event("change", { bubbles: true }));
+    typeText("排队插话第一条");
+    sendBtn().click();
+    // 判据锚：零即时 prompt（入列而非发送）
+    expect(prompts()).toHaveLength(0);
+    expect(queueRowEl().hidden).toBe(false);
+    expect(queueRowEl().textContent).toContain("排队 1 条");
+    expect(queueRowEl().textContent).toContain("排队插话第一条");
+    // 输入框清空
+    expect(inputEl().value).toBe("");
+    // setState 持久化：队列入快照
+    expect(lastState().queue?.length).toBe(1);
+    expect(lastState().queue?.[0]?.text).toBe("排队插话第一条");
+    expect(lastState().queue?.[0]?.sent).toBe(false);
+    // 入列条目带操作钮（上移/下移/转steer/移除）
+    for (const cls of ["queue-up", "queue-down", "queue-steer", "queue-remove"]) {
+      expect(queueRowEl().querySelector(`.queue-btn.${cls}`)).not.toBeNull();
+    }
+    setRunState("idle");
+  });
+
+  it("steer 即发不占列：running + steer 直接发 prompt（mode=steer），队列零增长", () => {
+    sent.length = 0;
+    setRunState("streaming");
+    sendModeEl().value = "steer";
+    sendModeEl().dispatchEvent(new Event("change", { bubbles: true }));
+    typeText("steer 即发文本");
+    sendBtn().click();
+    expect(prompts()).toEqual([{ kind: "prompt", text: "steer 即发文本", mode: "steer" }]);
+    expect(queueRowEl().textContent).not.toContain("steer 即发文本");
+    setRunState("idle");
+  });
+
+  it("正常收敛投递：running→idle 即时以 followUp 投递 + sent 标记 + 状态行可见", () => {
+    sent.length = 0;
+    setRunState("streaming");
+    sendModeEl().value = "followUp";
+    sendModeEl().dispatchEvent(new Event("change", { bubbles: true }));
+    typeText("收敛投递文本");
+    sendBtn().click();
+    expect(prompts()).toHaveLength(0);
+    setRunState("idle"); // 收敛点 → 投递
+    expect(prompts()).toEqual([{ kind: "prompt", text: "收敛投递文本", mode: "followUp" }]);
+    expect(queueRowEl().textContent).toContain("已投递");
+    expect(lastState().queue?.[0]?.sent).toBe(true);
+    // 幂等：再次 idle 翻转不重投
+    sent.length = 0;
+    setRunState("idle");
+    expect(prompts()).toHaveLength(0);
+  });
+
+  it("停止后保留至下次运行：aborted/error 不投递；starting 补投（#46 语义对齐）", () => {
+    sent.length = 0;
+    setRunState("streaming");
+    sendModeEl().value = "followUp";
+    sendModeEl().dispatchEvent(new Event("change", { bubbles: true }));
+    typeText("停止后保留文本");
+    sendBtn().click();
+    setRunState("aborted"); // 停止路径：不入投递点
+    expect(prompts()).toHaveLength(0);
+    expect(queueRowEl().hidden).toBe(false); // 保留可见
+    setRunState("idle");
+    expect(prompts()).toHaveLength(0); // aborted→idle 亦非正常收敛路径（wasRunning=false 时 drain 由 starting 补投）
+    // 下次运行 starting：补投
+    setRunState("starting");
+    expect(prompts()).toEqual([{ kind: "prompt", text: "停止后保留文本", mode: "followUp" }]);
+    expect(queueRowEl().textContent).toContain("已投递");
+    setRunState("idle");
+  });
+
+  it("消息流 user_message 出列：已投递条目按回声文本移除；未投递同文本不入匹配面", () => {
+    sent.length = 0;
+    setRunState("streaming");
+    sendModeEl().value = "followUp";
+    sendModeEl().dispatchEvent(new Event("change", { bubbles: true }));
+    typeText("出列判据文本");
+    sendBtn().click();
+    setRunState("idle"); // 投递 → sent
+    expect(prompts()).toHaveLength(1);
+    expect(queueRowEl().textContent).toContain("出列判据文本");
+    // 未投递第二条（同文本前先造一条未投递同文，验证 FIFO 不误出）
+    window.dispatchEvent(new MessageEvent("message", { data: { kind: "run_state", state: "streaming" } }));
+    sendModeEl().value = "followUp";
+    sendModeEl().dispatchEvent(new Event("change", { bubbles: true }));
+    typeText("未投递同文文本");
+    sendBtn().click();
+    // 回声未投递文本：不出列（未投递不入匹配面）
+    window.dispatchEvent(
+      new MessageEvent("message", { data: { kind: "user_message", id: "u-echo-1", text: "未投递同文文本" } })
+    );
+    expect(queueRowEl().textContent).toContain("未投递同文文本");
+    // 回声已投递文本：出列
+    window.dispatchEvent(
+      new MessageEvent("message", { data: { kind: "user_message", id: "u-echo-2", text: "出列判据文本" } })
+    );
+    expect(queueRowEl().textContent).not.toContain("出列判据文本");
+    setRunState("idle");
+  });
+
+  it("条目操作：上移/下移重排 + 移除 + 转 steer 单发（running 态即发）并出列", () => {
+    sent.length = 0;
+    setRunState("streaming");
+    sendModeEl().value = "followUp";
+    sendModeEl().dispatchEvent(new Event("change", { bubbles: true }));
+    typeText("甲");
+    sendBtn().click();
+    typeText("乙");
+    sendBtn().click();
+    typeText("丙");
+    sendBtn().click();
+    expect(queueRowEl().textContent).toContain("排队 3 条");
+    // 下移首条（甲 → 位 2）
+    (queueRowEl().querySelectorAll(".queue-item")[0].querySelector(".queue-down") as HTMLElement).click();
+    const texts = () => [...queueRowEl().querySelectorAll(".queue-item-text")].map((e) => e.textContent);
+    expect(texts()).toEqual(["乙", "甲", "丙"]);
+    // 上移回原位
+    (queueRowEl().querySelectorAll(".queue-item")[1].querySelector(".queue-up") as HTMLElement).click();
+    expect(texts()).toEqual(["甲", "乙", "丙"]);
+    // 转 steer 单发：running 态以 steer 即发并出列（判据锚 = prompt 消息 + 队列收缩）
+    (queueRowEl().querySelectorAll(".queue-item")[1].querySelector(".queue-steer") as HTMLElement).click();
+    expect(prompts()).toEqual([{ kind: "prompt", text: "乙", mode: "steer" }]);
+    expect(texts()).toEqual(["甲", "丙"]);
+    // 已投递条目转 steer 幂等拒绝：投递后点转steer零追加
+    setRunState("idle"); // 正常收敛投递（甲/丙 → sent）
+    expect(prompts().length).toBe(3);
+    (queueRowEl().querySelectorAll(".queue-item")[0].querySelector(".queue-steer") as HTMLElement).click();
+    expect(prompts().length).toBe(3); // 零追加
+    // 移除未投递条目
+    window.dispatchEvent(new MessageEvent("message", { data: { kind: "run_state", state: "streaming" } }));
+    sendModeEl().value = "followUp";
+    sendModeEl().dispatchEvent(new Event("change", { bubbles: true }));
+    typeText("待移除");
+    sendBtn().click();
+    (queueRowEl().querySelectorAll(".queue-item")[2].querySelector(".queue-remove") as HTMLElement).click();
+    expect(queueRowEl().textContent).not.toContain("待移除");
+    setRunState("idle");
+  });
+
+  it("会话切换清空未投递插话（跨会话语境不误投；history 回放不清）", () => {
+    setRunState("streaming");
+    sendModeEl().value = "followUp";
+    sendModeEl().dispatchEvent(new Event("change", { bubbles: true }));
+    typeText("会话绑定文本");
+    sendBtn().click();
+    setRunState("aborted"); // 停止后保留
+    expect(queueRowEl().textContent).toContain("会话绑定文本");
+    window.dispatchEvent(
+      new MessageEvent("message", { data: { kind: "session_reset", sessionId: "s2", name: "新会话" } })
+    );
+    expect(queueRowEl().hidden).toBe(true);
+    expect(lastState().queue?.length).toBe(0);
+    setRunState("idle");
+  });
+});
+
+// ---------- A-⑦ 草稿搁置 ----------
+
+describe("A-⑦ 草稿搁置（清空输入框 + 草稿行 + 交换零丢失 + 上限 + undo）", () => {
+  beforeEach(() => {
+    resetComposerFixtures();
+  });
+
+  it("搁置：输入内容（含 chip 附件承载）转入草稿，输入框清空，草稿行「N 份草稿」", () => {
+    setRunState("idle");
+    sent.length = 0;
+    // chip 附件承载走真实生产链路：粘贴徽标（超阈值折叠 → chip 暂存原文）
+    window.dispatchEvent(
+      new MessageEvent("message", { data: { kind: "config", tailLines: 200, sendMode: "steer", workspaceLabel: "w", pasteBadgeThreshold: 3 } })
+    );
+    const ev = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(ev, "clipboardData", {
+      value: { getData: (mime: string): string => (mime === "text/plain" ? "l1\nl2\nl3\nl4" : "") },
+    });
+    inputEl().dispatchEvent(ev);
+    typeText("搁置的正文");
+    expect(asideBtn().disabled).toBe(false);
+    asideBtn().click();
+    expect(inputEl().value).toBe("");
+    expect(attChipRowEl().hidden).toBe(true); // chip 随正文入草稿
+    expect(draftRowEl().hidden).toBe(false);
+    expect(draftRowEl().textContent).toContain("1 份草稿");
+    expect(draftRowEl().textContent).toContain("搁置的正文");
+    expect(lastState().drafts?.length).toBe(1);
+    expect(lastState().drafts?.[0]?.text).toBe("搁置的正文");
+    expect(lastState().drafts?.[0]?.chips).toEqual(["l1\nl2\nl3\nl4"]); // 粘贴原文完整保留
+  });
+
+  it("恢复 = 两两交换零丢失：草稿进输入框，当前内容原样转新草稿（含 chip）", () => {
+    setRunState("idle");
+    // 自备基线：先搁置一份带 chip 承载的草稿
+    const ev = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(ev, "clipboardData", {
+      value: { getData: (mime: string): string => (mime === "text/plain" ? "l1\nl2\nl3\nl4" : "") },
+    });
+    inputEl().dispatchEvent(ev);
+    typeText("搁置的正文");
+    asideBtn().click();
+    expect(draftRowEl().textContent).toContain("1 份草稿");
+    // 输入框已有新内容（再写新内容）
+    typeText("正在写的新内容");
+    // 恢复草稿（首个恢复钮）
+    (draftRowEl().querySelector(".draft-btn") as HTMLElement).click();
+    // 交换判据：草稿文本回输入框，新内容入草稿（零丢失）
+    expect(inputEl().value).toBe("搁置的正文");
+    expect(draftRowEl().textContent).toContain("1 份草稿");
+    expect(draftRowEl().textContent).toContain("正在写的新内容");
+    // chip 附件随草稿回输入面（粘贴原文完整还原）
+    expect(attChipRowEl().hidden).toBe(false);
+    expect(attChipRowEl().textContent).toContain("l1");
+    expect(lastState().drafts?.[0]?.text).toBe("正在写的新内容");
+    // 再搁置回去 → 双草稿在场（对称交换可无限往复）
+    asideBtn().click();
+    expect(draftRowEl().textContent).toContain("2 份草稿");
+    setRunState("idle");
+  });
+
+  it("上限 20：第 21 份拒绝入册（不静默丢弃——现有 20 份保留 + 输入不丢）", () => {
+    setRunState("idle");
+    for (let i = 1; i <= 20; i++) {
+      typeText(`草稿 ${i}`);
+      asideBtn().click();
+    }
+    expect(draftRowEl().textContent).toContain("20 份草稿");
+    typeText("超限草稿");
+    asideBtn().click();
+    expect(draftRowEl().textContent).toContain("20 份草稿");
+    expect(draftRowEl().textContent).not.toContain("超限草稿");
+    // 拒绝不丢输入（未入册内容保留在输入框）
+    expect(inputEl().value).toBe("超限草稿");
+    // 删除一份腾位（不点撤销）→ 再搁置成功
+    (draftRowEl().querySelectorAll(".draft-item")[0].querySelectorAll(".draft-btn")[1] as HTMLElement).click();
+    for (const toast of [...document.querySelectorAll(".undo-toast")]) toast.remove();
+    typeText(`${inputEl().value} 补写`);
+    asideBtn().click();
+    expect(draftRowEl().textContent).toContain("20 份草稿");
+    expect(inputEl().value).toBe("");
+    setRunState("idle");
+  });
+
+  it("删除 5s undo toast：删除即出册 + 撤销原位恢复（零丢失兜底）", () => {
+    setRunState("idle");
+    typeText("待删除草稿");
+    asideBtn().click();
+    expect(draftRowEl().querySelectorAll(".draft-item").length).toBe(1);
+    (draftRowEl().querySelectorAll(".draft-item")[0].querySelectorAll(".draft-btn")[1] as HTMLElement).click();
+    expect(draftRowEl().querySelectorAll(".draft-item").length).toBe(0);
+    const toast = document.querySelector(".undo-toast") as HTMLElement;
+    expect(toast).not.toBeNull();
+    expect(toast.textContent).toContain("待删除草稿");
+    expect(toast.textContent).toContain("撤销");
+    // 撤销恢复原位（零丢失兜底）
+    (toast.querySelector(".undo-toast-btn") as HTMLElement).click();
+    expect(draftRowEl().querySelectorAll(".draft-item").length).toBe(1);
+    expect(draftRowEl().textContent).toContain("待删除草稿");
+    expect(lastState().drafts?.length).toBe(1);
+    setRunState("idle");
+  });
+
+  it("粘贴原文经 chip 承载可入草稿并完整还原（R-48 粘贴徽标域兼容）", () => {
+    setRunState("idle");
+    const ev = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(ev, "clipboardData", {
+      value: { getData: (mime: string): string => (mime === "text/plain" ? "p1\np2\np3\np4" : "") },
+    });
+    inputEl().dispatchEvent(ev);
+    typeText("粘贴后手打");
+    asideBtn().click();
+    expect(inputEl().value).toBe("");
+    const items = draftRowEl().querySelectorAll(".draft-item");
+    expect(items.length).toBeGreaterThan(0);
+    // 恢复最后一份草稿：粘贴原文 chip 完整还原（chip 承载零丢失）
+    (items[items.length - 1].querySelectorAll(".draft-btn")[0] as HTMLElement).click();
+    expect(inputEl().value).toBe("粘贴后手打");
+    expect(attChipRowEl().hidden).toBe(false);
+    expect(attChipRowEl().textContent).toContain("p1");
+    // 输入框恢复时为空 → 无交换面（草稿直进输入框，不产生新草稿）
+    expect(lastState().drafts?.length).toBe(0);
+    setRunState("idle");
+  });
+});
+
+// ---------- A-⑤/A-⑦ 域交叉：停止在位时搁置钮可用性与让位 ----------
+
+describe("A-⑤×A-⑦ 交叉：running 搁置仍可用（插话与搁置不互斥）", () => {
+  beforeEach(() => {
+    resetComposerFixtures();
+  });
+
+  it("running 态输入内容 → 搁置钮可用；搁置后清空 → 回禁用", () => {
+    setRunState("idle");
+    typeText("");
+    expect(asideBtn().disabled).toBe(true);
+    setRunState("streaming");
+    typeText("运行中搁置内容");
+    expect(asideBtn().disabled).toBe(false);
+    asideBtn().click();
+    expect(inputEl().value).toBe("");
+    expect(asideBtn().disabled).toBe(true);
+    expect(draftRowEl().textContent).toContain("运行中搁置内容");
+    setRunState("idle");
+  });
+});
+
+// ---------- setState/getState 恢复（A-⑥/A-⑦ 持久化闭环源锚） ----------
+
+describe("setState 持久化与 getState 恢复（webview 重载恢复面）", () => {
+  it("源码锚：启动序列读 getState 恢复队列与草稿（形状校验容错）", () => {
+    const src = read("webview/main.ts");
+    expect(src).toMatch(/const saved = vscode\.getState\(\)/);
+    expect(src).toMatch(/Array\.isArray\(saved\.queue\)/);
+    expect(src).toMatch(/Array\.isArray\(saved\.drafts\)/);
+  });
+});
