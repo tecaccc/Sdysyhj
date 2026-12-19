@@ -25,9 +25,13 @@ docs/review/ledger.md P-16 行治理动作列。总调度在关闭 R-NN Issue / 
      不是脚本误报，报告原文点出）；
   ④ P 行行内一致：状态 proposed ⟺ 去向列含「待裁决」；accepted/dismissed 行去向列不得
      仍含「待裁决」（R-35 行内矛盾检测：「整批 accepted 但去向列仍待裁决」）；
-  ⑤ P-17 证据三件套（警示级，不计入漂移判定）：accepted 行宜附「文件路径 + mtime + commit」
-     落地证据（spiral-upward §6 P-NN 状态翻转证据义务）；历史行缺失归 R-35/#37 处置面，
-     P-17 生效（2026-12-09）之后翻转的 accepted 行缺失即应在此报告点出并回填。
+  ⑤ P-17 证据三件套 + 指向正确性校验（警示级，不计入漂移判定；⑤ 腿升级 = TASK-028，#49/R-44
+     盲区闭合、P-20 判据落地）：accepted 行宜附「文件路径 + mtime + commit/sha256」落地证据
+     （spiral-upward §6 P-NN 状态翻转证据义务；历史行缺失归 R-35/#37 处置面，P-17 生效
+     （2026-12-09）之后翻转的 accepted 行缺失即应在此报告点出并回填）；行含 sha256: 前缀指纹时，
+     按去向列路径提示解析落地面文件（显式相对路径/别名提示；无法解析则跳过并注记，不猜）并现算
+     sha256 对照——一致留 [指向核验] 痕；不一致报 [指向错]（能匹配其他 DevelopmentGuidelines 文件
+     现值时点名跨文件错指 = R-44 形态；纯滞后形态提示行主按 P-17/P-20 刷新三件套）。
   ⑥ P 表结构断言（R-39 结构盲区修复，TASK-022；语义腿前置门）：P 行序列自 P-01 至最大在册
      编号连续无跳号、行首编号唯一且升序、每行管线列数 == 6（P-14 并入 P-13 的既定豁免除外）；
      任一断言失败即报「表损坏」并跳过 ④⑤ 语义腿（结构不可信时语义结论必假——R-39 假阴性
@@ -41,6 +45,7 @@ docs/review/ledger.md P-16 行治理动作列。总调度在关闭 R-NN Issue / 
 """
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -64,6 +69,30 @@ P_EXPECTED_COLS = 6  # P 表管线列数：编号|状态|去向|内容|将拦截
 # 表内无 P-14 行属既定治理态而非跳号损伤；豁免集外缺号 = 表损坏。
 P_MERGED_ABSENT = {"14"}
 
+# ---- ⑤ 腿指向正确性校验（#49/R-44 盲区升级，P-20 判据落地，TASK-028）----
+# 旧判据仅查「mtime 字样存在」——R-44 实证其对「记录指纹 ≠ 落地面文件」零检出：P-18 行曾载
+# spiral-upward 指纹（8dc42916d6b3）而路径提示自称 dev-guidelines，旧 ⑤ 腿全绿（假阴性盲区）。
+# 新判据：accepted 行去向列含 sha256: 前缀指纹时，按行内路径提示解析落地面文件，现算 sha256 对照：
+#   一致 → [指向核验] 留痕（绿）；
+#   不一致 → [指向错] 警示（P-20 载文口径「错指行进警示」，警示级不计入漂移判定）——能匹配其他
+#            DevelopmentGuidelines 文件现值时点名跨文件错指（R-44 形态），否则提示落地面后续
+#            修订致三件套滞后、行主按 P-17/P-20 刷新（滞后形态同为「与现值不符」的如实报告）；
+#   路径提示无法解析 → [指向未验] 跳过并注记（不猜）。
+# 路径提示解析两形态：①显式相对路径（如「DevelopmentGuidelines/spiral-upward.md §6」，须实际存在）；
+# ②别名提示（如「dev-guidelines」「spiral-upward」→ DevelopmentGuidelines/ 对应文件）；取 sha256:
+# 记录位之前最近的提示（「三件套=路径 X+mtime…+sha256:…」形态即紧邻路径），记录位前无提示时取
+# 全文首个提示。
+FINGERPRINT_RE = re.compile(r"sha256:([0-9a-fA-F]{6,64})")
+EXPLICIT_PATH_RE = re.compile(r"(?:[\w.-]+/)*[\w.-]+\.(?:md|ts|tsx|js|mjs|py)")
+PATH_ALIASES = (
+    ("dev-guidelines", "DevelopmentGuidelines/development-guidelines.md"),
+    ("development-guidelines", "DevelopmentGuidelines/development-guidelines.md"),
+    ("spiral-upward", "DevelopmentGuidelines/spiral-upward.md"),
+    ("github-operations", "DevelopmentGuidelines/github-operations.md"),
+    ("versioning", "DevelopmentGuidelines/versioning.md"),
+    ("agent-workflow", "DevelopmentGuidelines/agent-workflow.md"),
+)
+
 # P-10 注入演练留痕（TASK-022 §4，2026-12-18；探针对象 = 本断言组，演练体 = /tmp 副本）：
 #   演练 A 嵌行（R-38 P-07/P-08 形态复刻）：将 P-10 行并入 P-09 行尾（行首「| P-10 |」摘除）
 #     → 严格模式 exit 1，表损坏 ×2（P-09 列数 12≠6 + P-10 序列缺行）；旧版同一损坏表报
@@ -72,9 +101,83 @@ P_MERGED_ABSENT = {"14"}
 #   演练 C 跳号：整行删除 P-15 → exit 1，表损坏 ×1（P-15 序列缺行）；
 #   假阳性反证：修复后 repo ledger 复跑 → 结构断言 PASS + 本地腿零漂移。
 
+# P-10 注入演练留痕（TASK-028 §4，2026-12-19；探针对象 = ⑤ 腿指向正确性校验，演练体 = /tmp 副本
+# [仅 scripts/ + docs/review/ledger.md + DevelopmentGuidelines/，零仓库污染、用后即清亲证]）：
+#   演练 A 错指注入（R-44 形态复刻）：/tmp 副本 ledger P-18 行 sha256:583c6c396668 → 8dc42916d6b3
+#     （= spiral-upward.md 现值，跨文件错指）→ ⑤ 腿红：
+#     「[指向错] P-18 行 sha256:8dc42916d6b3 ≠ DevelopmentGuidelines/development-guidelines.md
+#     现算 491fe442d99e——实为 DevelopmentGuidelines/spiral-upward.md 现值（跨文件错指,R-44 形态）」；
+#   对照腿：git HEAD 旧版脚本（仅查 mtime 字样/三件套在场面）对同一错指注入态 → 零检出
+#     （grep 指向错|指向核验 = 0）= R-44 盲区复现位——旧判据对指纹错指全绿；
+#   演练 B 正确指纹注入：P-18 行 sha256 → 副本内 development-guidelines.md 现算值
+#     （491fe442d99e）→ ⑤ 腿绿：[指向核验] P-17/P-18 两行一致留痕、零 [指向错]；
+#   演练 C 路径提示不可解析：抹除 P-18 行两处路径提示（保留 sha256:）→
+#     [指向未验] 跳过现算对照并注记（P-20 口径:不猜；同步如实报三件套缺路径警示）；
+#   假阳性反证：仓库现值复跑 → P-17 行 [指向核验] 一致（spiral-upward.md 12-09 后未变，
+#     8dc42916d6b3 现值即行载值）；P-18 行载文为 2026-12-18 时点指纹（583c6c396668，
+#     TASK-028 批前亲测与文件一致）——TASK-028 批内 development-guidelines.md 修订（#D 索引消歧/
+#     P-21 条款/修订记录）后按滞后形态如实报 [指向错] 并载现算值，行主（总调度）按 P-17/P-20
+#     刷新三件套后即清——判据如实披露，非脚本误报。
+
 
 def repo_root():
     return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def file_sha256_hex(rel_path):
+    """现算落地面文件 sha256（十六进制全值）；文件不可读返回 None。"""
+    full = os.path.join(repo_root(), rel_path)
+    try:
+        with open(full, "rb") as fh:
+            return hashlib.sha256(fh.read()).hexdigest()
+    except OSError:
+        return None
+
+
+def guideline_hashes():
+    """⑤ 腿跨文件错指点名辅助：DevelopmentGuidelines/*.md 现算指纹表（相对路径 → sha256 hex）。"""
+    out = {}
+    root = os.path.join(repo_root(), "DevelopmentGuidelines")
+    if not os.path.isdir(root):
+        return out
+    for name in sorted(os.listdir(root)):
+        if not name.endswith(".md"):
+            continue
+        rel = "DevelopmentGuidelines/" + name
+        digest = file_sha256_hex(rel)
+        if digest:
+            out[rel] = digest
+    return out
+
+
+def resolve_landing_hint(disposition):
+    """⑤ 腿路径提示解析：返回落地面相对路径，无法解析返回 None（规则见模块注释，不猜）。"""
+    fp = FINGERPRINT_RE.search(disposition)
+    anchor = fp.start() if fp else len(disposition)
+    candidates = []  # (位置, 相对路径)；取 sha256: 记录位之前最近者
+    for m in EXPLICIT_PATH_RE.finditer(disposition):
+        rel = m.group(0)
+        if m.start() < anchor and os.path.isfile(os.path.join(repo_root(), rel)):
+            candidates.append((m.start(), rel))
+    for alias, rel in PATH_ALIASES:
+        pos = disposition.find(alias)
+        if pos != -1 and pos < anchor:
+            candidates.append((pos, rel))
+    if not candidates:  # 记录位前无提示 → 全文首个可用提示兜底（显式路径优先于别名）
+        for m in EXPLICIT_PATH_RE.finditer(disposition):
+            rel = m.group(0)
+            if os.path.isfile(os.path.join(repo_root(), rel)):
+                candidates.append((m.start(), rel))
+                break
+        if not candidates:
+            for alias, rel in PATH_ALIASES:
+                pos = disposition.find(alias)
+                if pos != -1:
+                    candidates.append((pos, rel))
+                    break
+    if not candidates:
+        return None
+    return max(candidates, key=lambda c: c[0])[1]
 
 
 def parse_ledger(ledger_path):
@@ -291,20 +394,42 @@ def main():
         accepted = sum(1 for row in p_rows if row["status"] == "accepted")
         print("P 行：proposed={}（待裁决）accepted={} dismissed/其他={}".format(proposed, accepted, len(p_rows) - proposed - accepted))
 
-        # ⑤ P-17 证据三件套（警示级——不计入漂移判定,历史行缺失归 R-35/#37 处置面）
+        # ⑤ P-17 证据三件套 + 指向正确性校验（警示级——不计入漂移判定;历史行缺失归 R-35/#37 处置面;
+        # 指纹对照腿 = #49/R-44 盲区闭合,P-20 判据落地,TASK-028）
         for row in p_rows:
             if row["status"] != "accepted":
                 continue
             text = row["text"]
-            has_path = bool(re.search(r"(?:/|\.(?:md|ts|py|js|mjs))", row["disposition"]))
+            # 路径判据升级：显式路径/扩展名形态，或可解析的别名提示（「路径 dev-guidelines」形态——
+            # 旧判据只认 /与扩展名,P-18 行 d3c1b06 补写的别名形态被误报缺路径;与 ⑤ 腿解析器同口径）
+            has_path = bool(re.search(r"(?:/|\.(?:md|ts|py|js|mjs))", row["disposition"])) or resolve_landing_hint(row["disposition"]) is not None
             has_mtime = "mtime" in text
             has_commit = "commit" in text or re.search(r"\b[0-9a-f]{7,40}\b", row["disposition"]) is not None
             if not (has_path and has_mtime and has_commit):
                 missing = [name for name, ok in (("路径", has_path), ("mtime", has_mtime), ("commit", has_commit)) if not ok]
-                warnings.append("{} 行 accepted 缺证据三件套（{}）——P-17 生效后翻转的行须补;历史行归 R-35/#37 处置面".format(row["id"], "+".join(missing)))
+                warnings.append("[P-17 警示] {} 行 accepted 缺证据三件套（{}）——P-17 生效后翻转的行须补;历史行归 R-35/#37 处置面".format(row["id"], "+".join(missing)))
+            fp = FINGERPRINT_RE.search(row["disposition"])
+            if not fp:
+                continue  # 无 sha256: 指纹的行不参与现算对照（三件套在场面归上项警示判据）
+            recorded = fp.group(1).lower()
+            hint = resolve_landing_hint(row["disposition"])
+            if hint is None:
+                warnings.append("[指向未验] {} 行含 sha256:{} 但去向列路径提示无法解析——跳过现算对照并注记（P-20 口径:不猜）".format(row["id"], recorded))
+                continue
+            actual = file_sha256_hex(hint)
+            if actual is None:
+                warnings.append("[指向错] {} 行路径提示 {} 载体文件不存在——落地面悬空".format(row["id"], hint))
+            elif actual.startswith(recorded):
+                print("[指向核验] {} 行 sha256:{} 与 {} 现算一致（指向正确,P-20 判据）".format(row["id"], recorded, hint))
+            else:
+                cross = [p for p, h in guideline_hashes().items() if h.startswith(recorded)]
+                if cross:
+                    warnings.append("[指向错] {} 行 sha256:{} ≠ {} 现算 {}——实为 {} 现值（跨文件错指,R-44 形态）".format(row["id"], recorded, hint, actual[:12], "、".join(cross)))
+                else:
+                    warnings.append("[指向错] {} 行 sha256:{} ≠ {} 现算 {}（非跨文件错指——疑落地面后续修订致三件套滞后,行主按 P-17/P-20 刷新三件套）".format(row["id"], recorded, hint, actual[:12]))
 
     for w in warnings:
-        print("[P-17 警示] " + w)
+        print(w)  # 各条自带前缀（[P-17 警示]/[指向错]/[指向未验]）
     if drifts:
         for d in drifts:
             print("[漂移] " + d)

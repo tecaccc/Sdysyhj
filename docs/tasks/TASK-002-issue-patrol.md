@@ -8,6 +8,7 @@
 > 3. **产品具体问题**（type:bug）：分析验证 → 属实则走流水线修复（研发→核验→发版，按 development-guidelines 第二部分 §4）→ 回写 Issue 并关闭；
 > 4. **疑问类**（type:question）：不进流水线，整理答案回写后关闭（github-operations.md §4.2）。
 > 5. 发版严格按 versioning.md（0.1.x 锁定、PATCH +1、五处一致、`v<version>` 标签）。
+> 6. **供应链巡检条款（P-12 执行输入面，Issue #51/R-46 落地，2026-12-19）**：每轮巡检附 `npm audit --package-lock-only` 结果留痕（计数入巡检报告行，如「audit=0 稳态」）；**计数翻转（≠上轮）即按供应链事件上报**——翻转为非 0 → 定位受影响包与 advisory（GHSA/CVE，advisory 列表查询用 `?ecosystem=npm&affects=<包名>`、禁用 `package=`），按 type:bug 分诊（严重走缺陷流水线）；归 0 → 记恢复留痕。（口径与巡检 cron prompt ⑥ 条款一致——cron 已由总调度续期更新在先，本节为任务剧本侧执行输入面载体补齐，双载体一致；R-46 缺口自此有 open 载体。）
 
 ## 1. 巡检记录（时序）
 
