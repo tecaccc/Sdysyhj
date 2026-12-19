@@ -111,3 +111,7 @@
 | 59~61 | feature×3 | 2026-12-19 17:0x | 对方会话设置屏 roadmap 回流(内置设置屏/行控件形态/order 治理);分诊 todo,自主裁决:#58 完成后串行立项 | open ×3 |
 | 58 | feature | 2026-12-19 21:0x | v0.1.20 双通道确认(run 50486663463);批次 A~C 十项闭环,F-1~F-7 非阻塞留档;#59 接续立项 in-progress | 58 closed / 59 in-progress |
 | 59/60/61 | feature×3 | 2026-12-19 23:5x | v0.1.21 双通道确认(run 50501625858);设置屏 roadmap 三连回写 agent:done+completed(#61 三验 FAIL→FAIL→PASS 链留痕) | closed |
+| 62 | feature(R-52) | 2026-12-20 01:2x | 第 46 轮主槽回流:#58 F-1~F-7 沉底零载体(R-46 类);REST 201 建号即分诊;P-24 提案随呈 | open(agent:todo) |
+| 63 | feature(R-53) | 2026-12-20 01:2x | 第 46 轮主槽回流:设置路由 toast 全盲(宿主通知丢失);REST 201 建号即分诊 | open(agent:todo) |
+| 64 | feature(R-54) | 2026-12-20 01:2x | 第 46 轮主槽回流:P-23 已落地三面反证+R-50 本体未落(#56 关闭条件未兑现,R-35 类复发);REST 201 建号即分诊;P-25 随呈 | open(agent:todo) |
+| 65 | feature(R-55) | 2026-12-20 01:2x | 第 46 轮主槽回流:TASK-033 双任务单同号(P-21 当日复发,R-45 类);REST 201 建号即分诊 | open(agent:todo) |
