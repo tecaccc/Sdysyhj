@@ -104,3 +104,6 @@
 | 55/56/57 | feature×3 | 2026-12-19 14:2x | 自主裁决授权首单:#55(R-49 行回填+防再犯判据闭环)/#56(R-50 P-23 accepted 复跑窗口径)/#57(R-51 死 CSS 已删亲证);三张 REST 回写 agent:done+completed | closed |
 | 53/54 | feature+bug | 2026-12-19 14:4x | v0.1.19 双通道确认(run 50451743864+vsix),自主裁决授权回写:#53 四阶段闭环(agent:done+completed)/#54 R-48 修复+判据锚闭环 | closed |
 | 58 | feature | 2026-12-19 16:2x | 人类指令直建（Composer 交互调研沉淀，通道 B 输入）：深化第二波三批次——A 纯 webview（行内停止钮/tok/s/计量表/队列条目/草稿搁置）+ B 宿主小增（一键压缩/选择器搜索 pin）+ C Shell 直通（! 前缀变身+run_shell 通道）；#53 阶段三续篇+#48 方案演进（去重关联已呈）；REST 201 建号即分诊 type:feature+agent:todo；无 R-NN 对应（人类输入） | open(agent:todo) |
+| 59 | feature | 2026-12-19 18:2x | 人类指令直建（设置体系调研同源拆分①）：聊天面板内置设置屏——路由页 + settings 读写协议 4 条 + 作用域路由三规则 + open_settings 语义升级（双轨同源）；前置 = 无（#60 依赖本张）；粒度纪律首例（github-operations §4.3-6）；REST 201 type:feature+agent:todo | open(agent:todo) |
+| 60 | feature | 2026-12-19 18:2x | 人类指令直建（设置体系调研同源拆分②）：设置屏行控件形态升级——enum 分段/stepper/路径浏览/thinkingDefault 实拉 combobox；前置依赖 #59（正文声明）；REST 201 type:feature+agent:todo | open(agent:todo) |
+| 61 | feature | 2026-12-19 18:2x | 人类指令直建（设置体系调研同源拆分③）：配置项 order 排序 + 「生效模式」中文标注治理（package.json 声明层零代码）；与 #59 零依赖可先行；REST 201 type:feature+agent:todo | open(agent:todo) |
