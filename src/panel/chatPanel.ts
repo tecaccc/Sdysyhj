@@ -106,7 +106,9 @@ export class ChatPanel implements vscode.WebviewViewProvider {
     switch (msg.kind) {
       case "ready": {
         const config = this.getConfig();
-        this.post({ kind: "config", tailLines: config.outputTailLines, sendMode: config.sendMode, workspaceLabel: path.basename(this.cwd) });
+        // Issue #53 阶段三:粘贴徽标阈值(chatPanel 配置读取路径;SdysyhjConfig 未扩字段,直取工作区配置)
+        const pasteBadge = vscode.workspace.getConfiguration("sdysyhj").get<number>("pasteBadgeThreshold", 15);
+        this.post({ kind: "config", tailLines: config.outputTailLines, sendMode: config.sendMode, workspaceLabel: path.basename(this.cwd), pasteBadgeThreshold: pasteBadge });
         const startupError = this.getStartupError();
         if (startupError) {
           this.post({ kind: "error", message: startupError.message, hint: startupError.hint });

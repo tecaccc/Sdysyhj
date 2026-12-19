@@ -54,7 +54,7 @@ export interface ModelSummary {
 
 /** 宿主 → Webview */
 export type HostToWebview =
-  | { kind: "config"; tailLines: number; sendMode: "steer" | "followUp"; workspaceLabel: string }
+  | { kind: "config"; tailLines: number; sendMode: "steer" | "followUp"; workspaceLabel: string; pasteBadgeThreshold?: number }
   | { kind: "session_reset"; sessionId: string; name: string }
   | { kind: "history_loaded"; messages: UiMessage[] }
   | { kind: "user_message"; id: string; text: string }

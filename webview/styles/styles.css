@@ -415,6 +415,81 @@ body {
   }
 }
 
+/* Issue #53 阶段三:assistant 流式尾部三点 pulse(工作指示动效;终态由 JS 清除节点) */
+.stream-pulse-dots {
+  display: inline-block;
+  margin-left: 2px;
+  animation: stream-pulse 1.4s ease-in-out infinite;
+  color: var(--sd-fg-muted);
+  letter-spacing: 2px;
+}
+
+@keyframes stream-pulse {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+
+/* Issue #53 阶段三:排队/插话 chip(输入区上方,纯展示层;sendMode/run_state 语义零改动) */
+.queue-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--sd-fg-muted);
+  background: var(--sd-surface-hover);
+  border: 1px solid var(--sd-border-subtle);
+  margin-bottom: 4px;
+}
+
+/* Issue #53 阶段三:附件 chip 行(Composer 上下文可视化;发送时展开为正文文本) */
+.att-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.att-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--sd-fg);
+  background: var(--sd-surface-hover);
+  border: 1px solid var(--sd-border-subtle);
+}
+
+.att-chip .att-chip-x {
+  cursor: pointer;
+  color: var(--sd-fg-muted);
+  font-weight: bold;
+}
+
+.att-chip .att-chip-x:hover {
+  color: var(--sd-error);
+}
+
+/* Issue #53 阶段三:粘贴折叠徽标(阈值 sdysyhj.pasteBadgeThreshold,默认 15,0=关闭) */
+.paste-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: var(--sd-fg-muted);
+  background: var(--sd-surface-hover);
+  border: 1px solid var(--sd-border-subtle);
+  cursor: pointer;
+  margin-bottom: 4px;
+  user-select: none;
+}
+
 .aborted-marker {
   opacity: 0.75;
   font-size: 12px;
@@ -600,6 +675,12 @@ body {
   }
 
   #btn-send.running .btn-send-icon-stop {
+    animation: none;
+  }
+
+  /* Issue #53 阶段三:全部流式动效降级静态(reduce 口径先例 #48) */
+  .stream-cursor,
+  .stream-pulse-dots {
     animation: none;
   }
 }

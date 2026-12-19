@@ -139,6 +139,12 @@
           "minimum": 10,
           "description": "工具输出卡片保留的尾部行数（默认 200）；“复制全部”始终取完整输出。"
         },
+        "sdysyhj.pasteBadgeThreshold": {
+          "type": "number",
+          "default": 15,
+          "minimum": 0,
+          "description": "输入框粘贴超过该行数时折叠为「[粘贴 N 行]」徽标（可展开预览，发送仍为全文）。0 = 关闭折叠。"
+        },
         "sdysyhj.sendMode": {
           "type": "string",
           "enum": [

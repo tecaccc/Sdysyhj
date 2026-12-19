@@ -37,6 +37,16 @@ const settingsBtn = document.getElementById("btn-settings") as HTMLButtonElement
 const statusLine = document.getElementById("status-line") as HTMLElement;
 const sessionNameEl = document.getElementById("session-name") as HTMLElement;
 const sendModeEl = document.getElementById("send-mode") as HTMLSelectElement;
+// Issue #53 阶段三:粘贴徽标阈值(宿主 config 消息传入;默认 15,0=关闭)
+let pasteBadgeThreshold = 15;
+// Issue #53 阶段三:附件 chip 列表(@文件 → 可删 chip;发送时展开为正文文本)
+interface AttachChip { text: string; }
+const attachChips: AttachChip[] = [];
+const attChipRow = document.createElement("div");
+attChipRow.id = "att-chip-row";
+attChipRow.className = "att-chip-row";
+attChipRow.hidden = true;
+document.getElementById("input-shell")!.insertBefore(attChipRow, document.getElementById("input")!);
 const cmdMenuEl = document.getElementById("cmd-menu") as HTMLElement;
 const modelBtn = document.getElementById("model-selector") as HTMLButtonElement;
 const modelNameEl = document.getElementById("model-selector-name") as HTMLElement;
@@ -276,12 +286,42 @@ function autoGrowInput(): void {
 
 function sendInput(): void {
   const text = inputEl.value.trim();
-  if (text.length === 0) return;
-  post({ kind: "prompt", text, mode: isRunning() ? (sendModeEl.value as "steer" | "followUp") : "auto" });
+  // Issue #53 阶段三:附件 chip 展开为正文前缀(协议零改动:chip 文本 = @文件名,内联展开)
+  const chipPrefix = attachChips.length > 0 ? attachChips.map((c) => c.text).join(" ") + "\n" : "";
+  const fullText = chipPrefix + text;
+  if (fullText.trim().length === 0) return;
+  post({ kind: "prompt", text: fullText, mode: isRunning() ? (sendModeEl.value as "steer" | "followUp") : "auto" });
+  attachChips.length = 0;
+  renderAttChips();
   inputEl.value = "";
   autoGrowInput();
   refreshSendEnabled();
 }
+
+// Issue #53 阶段三:粘贴折叠徽标(超阈值折叠为「[粘贴 N 行]」,点击展开预览;发送仍为全文)
+inputEl.addEventListener("paste", (e: ClipboardEvent) => {
+  if (pasteBadgeThreshold === 0) return; // 配置关闭
+  const text = e.clipboardData?.getData("text/plain") ?? "";
+  if (!text) return;
+  const lines = text.split("\n").length;
+  if (lines <= pasteBadgeThreshold) return; // 阈值内正常粘贴
+  e.preventDefault();
+  // 折叠:替换为徽标(原文暂存;发送时 chip 前缀+正文合并仍发全文)
+  const stored = text;
+  const badge = document.createElement("span");
+  badge.className = "paste-badge";
+  badge.textContent = `[粘贴 ${lines} 行]`;
+  badge.title = "点击展开预览";
+  badge.addEventListener("click", () => {
+    // 展开:把原文放回 textarea
+    insertAtCursor(stored);
+    badge.remove();
+  });
+  attChipRow.hidden = false;
+  attChipRow.appendChild(badge);
+  // chip 展开语义:发送时需展开全文——把原文存入 attachChips(与附件 chip 同协议)
+  attachChips.push({ text: stored });
+});
 
 sendBtn.addEventListener("click", () => {
   // Issue #48：同槽双态——running 时点击 = 中止（原 #btn-stop 行为），否则发送
@@ -356,6 +396,32 @@ inputEl.addEventListener("input", () => {
 });
 
 /** 在光标处插入文本（file_ref / sendToPi 预填）。 */
+function renderAttChips(): void {
+  attChipRow.innerHTML = "";
+  if (attachChips.length === 0) { attChipRow.hidden = true; return; }
+  attChipRow.hidden = false;
+  attachChips.forEach((chip, i) => {
+    const el = document.createElement("span");
+    el.className = "att-chip";
+    const label = document.createElement("span");
+    label.textContent = chip.text;
+    const x = document.createElement("span");
+    x.className = "att-chip-x";
+    x.textContent = "×";
+    x.title = "移除附件引用";
+    x.addEventListener("click", () => { attachChips.splice(i, 1); renderAttChips(); });
+    el.appendChild(label); el.appendChild(x);
+    attChipRow.appendChild(el);
+  });
+}
+
+function addAttachChip(text: string): void {
+  if (!attachChips.some((c) => c.text === text)) {
+    attachChips.push({ text });
+    renderAttChips();
+  }
+}
+
 function insertAtCursor(text: string, replaceAt = false): void {
   const start = inputEl.selectionStart;
   const end = inputEl.selectionEnd;
@@ -535,6 +601,8 @@ function handleHostMessage(raw: unknown): void {
   switch (msg.kind) {
     case "config": {
       sendModeEl.value = msg.sendMode;
+      // Issue #53 阶段三:粘贴徽标阈值(宿主传入;旧 host 不发 → 默认 15)
+      if (typeof msg.pasteBadgeThreshold === "number") pasteBadgeThreshold = msg.pasteBadgeThreshold;
       break;
     }
     case "session_reset": {
@@ -636,6 +704,8 @@ function handleHostMessage(raw: unknown): void {
       break;
     }
     case "file_ref": {
+      // Issue #53 阶段三:附件 chip 可视化(既有回填正文保留,chip 同步生成)
+      addAttachChip(`@${msg.path}`);
       insertAtCursor(`@${msg.path} `, true);
       break;
     }

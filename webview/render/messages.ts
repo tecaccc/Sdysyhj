@@ -751,6 +751,7 @@ export class MessageView {
   private readonly bodyEl: HTMLElement;
   private readonly blocks = new Map<number, BlockView>();
   private cursorEl: HTMLElement | null = null;
+  private pulseDotsEl: HTMLElement | null = null;
   private finalized = false;
 
   constructor(
@@ -768,6 +769,8 @@ export class MessageView {
     this.root.appendChild(this.bodyEl);
     if (role === "assistant") {
       this.cursorEl = el("span", "stream-cursor", "▍");
+      // Issue #53 阶段三:assistant 流式尾部三点 pulse(工作指示动效)
+      this.pulseDotsEl = el("span", "stream-pulse-dots", "···");
     }
   }
 
@@ -788,6 +791,7 @@ export class MessageView {
       for (const [, v] of ordered) this.bodyEl.appendChild(v.root);
       if (this.cursorEl && this.role === "assistant" && !this.finalized) {
         this.bodyEl.appendChild(this.cursorEl);
+        if (this.pulseDotsEl) this.bodyEl.appendChild(this.pulseDotsEl);
       }
     }
     return view;
@@ -830,7 +834,9 @@ export class MessageView {
    *  ③活动分组（连续 routine 卡 ≥ TOOL_GROUP_MIN_RUN 折叠为一行组卡）。均不进流式热路径。 */
   finalize(message: UiMessage): void {
     this.finalized = true;
-    if (this.cursorEl) this.cursorEl.remove();
+    // Issue #53 阶段三:终态清除流式指示(stream-cursor + pulse dots)
+    if (this.cursorEl) { this.cursorEl.remove(); this.cursorEl = null; }
+    if (this.pulseDotsEl) { this.pulseDotsEl.remove(); this.pulseDotsEl = null; }
     this.timeEl.textContent = formatHHmm(message.timestamp);
     // Issue #53 阶段二：旧视图态采集——耗时计时跨终稿重建交接（宿主协议零改动，唯一时源 =
     // 流式视图 Date.now 计时）；用户手动展开过的卡记入分组豁免集（展开卡不折叠）。采集即停表，
