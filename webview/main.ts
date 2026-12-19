@@ -4,6 +4,7 @@ import type {
   HostToWebview,
   ModelSummary,
   RunState,
+  SessionSidebarItem,
   SlashCommandInfo,
   UiMessage,
   WebviewToHost,
@@ -52,6 +53,23 @@ const modelBtn = document.getElementById("model-selector") as HTMLButtonElement;
 const modelNameEl = document.getElementById("model-selector-name") as HTMLElement;
 const modelMenuEl = document.getElementById("model-menu") as HTMLElement;
 const usageEl = document.getElementById("usage-line") as HTMLElement;
+
+// ---------- 会话侧栏（Issue #53 阶段四） ----------
+
+const sidebarEl = document.getElementById("session-sidebar") as HTMLElement;
+const sidebarToggleEl = document.getElementById("session-sidebar-toggle") as HTMLButtonElement;
+const sidebarListEl = document.getElementById("session-sidebar-list") as HTMLElement;
+
+/** 窄面板断点（折叠种子）：300px 窄面板 + 余量；jsdom 无 matchMedia → typeof 守卫，测试注入 stub。 */
+const SIDEBAR_NARROW_QUERY = "(max-width: 420px)";
+/** 用户已显式点击折叠钮（优先于种子断点，会话内锁定；不持久化——FR-CHAT-09 跟随态先例）。 */
+let sidebarUserToggled = false;
+let sidebarCollapsed = false;
+/** 上帧快照（完成未读差分基准；首帧基线不整列标未读）。 */
+let lastSessionsFrame: Map<string, number> | null = null;
+/** 已知未读会话 id 集（点击切换即清除；宿主新帧不携带未读域，本地维护）。 */
+const unreadSessionIds = new Set<string>();
+let activeSessionId: string | null = null;
 
 // ---------- 状态 ----------
 
@@ -313,9 +331,12 @@ inputEl.addEventListener("paste", (e: ClipboardEvent) => {
   badge.textContent = `[粘贴 ${lines} 行]`;
   badge.title = "点击展开预览";
   badge.addEventListener("click", () => {
-    // 展开:把原文放回 textarea
+    // R-48/#54 修复:展开 = 恢复原文本入输入框 + 撤销 chip 承载(发送单源 = 输入框,零双份)
     insertAtCursor(stored);
+    const idx = attachChips.findIndex((c) => c.text === stored);
+    if (idx >= 0) attachChips.splice(idx, 1);
     badge.remove();
+    renderAttChips();
   });
   attChipRow.hidden = false;
   attChipRow.appendChild(badge);
@@ -584,6 +605,131 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") handleModelMenuDismiss(null, "Escape");
 });
 
+// ---------- 会话侧栏：渲染与交互（Issue #53 阶段四） ----------
+
+/** 当前快照缓存（run_state 翻转/点击时重渲染用）。 */
+let sessionsCache: SessionSidebarItem[] = [];
+
+/** 折叠态应用：类 + 按钮语义/文案（折叠态条目收缩为状态点列，仍可点击切换）。 */
+function applySidebarCollapsed(): void {
+  sidebarEl.classList.toggle("collapsed", sidebarCollapsed);
+  sidebarToggleEl.textContent = sidebarCollapsed ? "»" : "«";
+  sidebarToggleEl.title = sidebarCollapsed ? "展开会话列表" : "折叠会话列表";
+  sidebarToggleEl.setAttribute("aria-label", sidebarCollapsed ? "展开会话列表" : "折叠会话列表");
+  sidebarToggleEl.setAttribute("aria-expanded", String(!sidebarCollapsed));
+}
+
+sidebarToggleEl.addEventListener("click", () => {
+  sidebarUserToggled = true; // 用户显式选择锁定（不再随断点种子重估）
+  sidebarCollapsed = !sidebarCollapsed;
+  applySidebarCollapsed();
+});
+
+// 载入种子：窄面板（≤420px，300px 级窄面板含余量）默认折叠为图标条；matchMedia 缺席（jsdom）
+// → 宽面板展开口径；不持久化（FR-CHAT-09 跟随态先例：会话内瞬时 UI 状态）
+if (typeof window.matchMedia === "function" && window.matchMedia(SIDEBAR_NARROW_QUERY).matches) {
+  sidebarCollapsed = true;
+}
+applySidebarCollapsed();
+
+/** 相对时间（条目第二段）：刚刚 / N 分钟前 / N 小时前 / N 天前 / 日期。 */
+function formatRelativeTime(modifiedAt: number, now: number): string {
+  const diff = Math.max(0, now - modifiedAt);
+  if (diff < 60_000) return "刚刚";
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} 分钟前`;
+  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)} 小时前`;
+  if (diff < 7 * 86_400_000) return `${Math.floor(diff / 86_400_000)} 天前`;
+  const d = new Date(modifiedAt);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** 单条目构建：名称 + 相对时间 + 状态点；点击发既有 switch_session 消息（宿主路由 bridge.switchSession）。 */
+function buildSessionRow(item: SessionSidebarItem): HTMLButtonElement {
+  const isActive = item.id === activeSessionId;
+  const running = isActive && isRunning();
+  const unread = !isActive && unreadSessionIds.has(item.id);
+  const row = document.createElement("button");
+  row.type = "button";
+  row.className = isActive ? "sidebar-item sidebar-item-active" : "sidebar-item";
+  row.setAttribute("role", "option");
+  row.title = item.messageCount > 0 ? `${item.title} · ${item.messageCount} 条消息` : item.title;
+  const dot = document.createElement("span");
+  dot.className = running ? "sidebar-dot sidebar-dot-running" : unread ? "sidebar-dot sidebar-dot-unread" : "sidebar-dot";
+  if (running) dot.title = "运行中";
+  else if (unread) dot.title = "完成未读（点击切换后清除）";
+  row.appendChild(dot);
+  const main = document.createElement("span");
+  main.className = "sidebar-item-main";
+  const titleEl = document.createElement("span");
+  titleEl.className = "sidebar-item-title";
+  titleEl.textContent = item.title;
+  const metaEl = document.createElement("span");
+  metaEl.className = "sidebar-item-meta";
+  metaEl.textContent = formatRelativeTime(item.modifiedAt, Date.now());
+  main.appendChild(titleEl);
+  main.appendChild(metaEl);
+  row.appendChild(main);
+  row.addEventListener("click", () => {
+    unreadSessionIds.delete(item.id); // 切换即清除未读（点击意向即时生效；权威清除随切换后快照）
+    post({ kind: "switch_session", sessionPath: item.path });
+    renderSessions();
+  });
+  return row;
+}
+
+/** 全量重建（列表小，确定性高——renderCommandMenu 同口径）。 */
+function renderSessions(): void {
+  sidebarListEl.innerHTML = "";
+  const items = sessionsCache;
+  if (items.length === 0) {
+    const empty = document.createElement("div");
+    empty.className = "sidebar-empty";
+    empty.textContent = "暂无历史会话";
+    sidebarListEl.appendChild(empty);
+    return;
+  }
+  // 运行中会话置顶分组：单活动会话（FR-SESS-06）下 = 当前会话且运行态；置顶重排 + 「运行中」分组标签
+  if (isRunning() && activeSessionId !== null) {
+    const idx = items.findIndex((s) => s.id === activeSessionId);
+    const ordered = idx > 0 ? [items[idx], ...items.slice(0, idx), ...items.slice(idx + 1)] : items;
+    const label = document.createElement("div");
+    label.className = "sidebar-group-label";
+    label.textContent = "运行中";
+    sidebarListEl.appendChild(label);
+    for (const item of ordered) sidebarListEl.appendChild(buildSessionRow(item));
+    return;
+  }
+  for (const item of items) sidebarListEl.appendChild(buildSessionRow(item));
+}
+
+/**
+ * sessions_list 快照接入（阶段四数据流终点）：
+ * · 完成未读差分 = 相邻快照 modifiedAt 增长且非当前/上一帧活动会话（上一帧活动者的增长属
+ *   用户正在阅读的内容，不标未读——防自家运行轮次被误标）；首帧基线不整列标未读；
+ * · 切换到某会话（activeSessionId 承接）即清除其未读；离开列表的会话同步清未读集。
+ */
+function applySessionsSnapshot(sessions: SessionSidebarItem[], newActiveSessionId: string | null): void {
+  const prevFrame = lastSessionsFrame;
+  const prevActive = activeSessionId;
+  activeSessionId = newActiveSessionId;
+  if (prevFrame) {
+    for (const s of sessions) {
+      const before = prevFrame.get(s.id);
+      if (before !== undefined && s.modifiedAt > before && s.id !== activeSessionId && s.id !== prevActive) {
+        unreadSessionIds.add(s.id);
+      }
+    }
+  }
+  if (activeSessionId !== null) unreadSessionIds.delete(activeSessionId);
+  const live = new Set(sessions.map((s) => s.id));
+  for (const id of [...unreadSessionIds]) {
+    if (!live.has(id)) unreadSessionIds.delete(id);
+  }
+  lastSessionsFrame = new Map(sessions.map((s) => [s.id, s.modifiedAt]));
+  sessionsCache = sessions;
+  renderSessions();
+}
+
 // ---------- 底部上下文用量行（FR-MOD-04） ----------
 
 function refreshUsage(totalTokens: number | null, contextWindow: number | null): void {
@@ -680,6 +826,7 @@ function handleHostMessage(raw: unknown): void {
       if (msg.detail && (msg.state === "error" || msg.state === "aborted")) {
         showToast(msg.detail);
       }
+      renderSessions(); // 阶段四：运行态翻转联动状态点/置顶分组（无快照时空重建零额外）
       break;
     }
     case "model_info": {
@@ -727,6 +874,11 @@ function handleHostMessage(raw: unknown): void {
     }
     case "usage_info": {
       refreshUsage(msg.totalTokens, msg.contextWindow);
+      break;
+    }
+    case "sessions_list": {
+      // 阶段四：宿主快照接入（未读差分/折叠态不受影响，全量重建列表）
+      applySessionsSnapshot(msg.sessions, msg.activeSessionId);
       break;
     }
     default:

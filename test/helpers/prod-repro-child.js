@@ -76,6 +76,16 @@ const vscodeStub = require(path.join(layout, "node_modules", "vscode", "index.js
     process.exitCode = 1;
   }
   await ext.deactivate();
+  // 真实宿主生命周期兑底：VS Code 退出前自动 dispose context.subscriptions（本桩脚本须显式
+  // 执行同一动作，否则扩展存留的定时器（Issue #53 阶段四会话目录 watcher 等）持活事件循环，
+  // 子进程无法退出）；断言已全部完成，后置清理不影响验收面。
+  for (const d of context.subscriptions) {
+    try {
+      d.dispose();
+    } catch {
+      // 忽略
+    }
+  }
   fs.rmSync(wsDir, { recursive: true, force: true });
 })().catch((e) => {
   console.error("REPRO ERROR:", e);

@@ -52,6 +52,19 @@ export interface ModelSummary {
   reasoning?: boolean;
 }
 
+/**
+ * 会话侧栏条目（Issue #53 阶段四；SessionSummary 的可序列化展示子集）。
+ * 数据源 = pi 原生会话存储 listSessions（FR-SESS-02，零新建存储）；path 为切换通道载荷
+ * （宿主路由 bridge.switchSession，与 QuickPick 同一 RPC/#46 防重入通道）。
+ */
+export interface SessionSidebarItem {
+  id: string;
+  path: string;
+  title: string;
+  modifiedAt: number;
+  messageCount: number;
+}
+
 /** 宿主 → Webview */
 export type HostToWebview =
   | { kind: "config"; tailLines: number; sendMode: "steer" | "followUp"; workspaceLabel: string; pasteBadgeThreshold?: number }
@@ -75,7 +88,8 @@ export type HostToWebview =
   | { kind: "input_prefill"; text: string }
   | { kind: "commands"; commands: SlashCommandInfo[] }
   | { kind: "models_list"; models: ModelSummary[] }
-  | { kind: "usage_info"; totalTokens: number | null; contextWindow: number | null };
+  | { kind: "usage_info"; totalTokens: number | null; contextWindow: number | null }
+  | { kind: "sessions_list"; sessions: SessionSidebarItem[]; activeSessionId: string | null };
 
 /** Webview → 宿主 */
 export type WebviewToHost =
@@ -94,7 +108,8 @@ export type WebviewToHost =
   | { kind: "copy_output"; toolCallId: string }
   | { kind: "request_commands" }
   | { kind: "request_models" }
-  | { kind: "set_model"; provider: string; modelId: string };
+  | { kind: "set_model"; provider: string; modelId: string }
+  | { kind: "switch_session"; sessionPath: string };
 
 export function isHostToWebview(msg: unknown): msg is HostToWebview {
   return typeof msg === "object" && msg !== null && typeof (msg as { kind?: unknown }).kind === "string";

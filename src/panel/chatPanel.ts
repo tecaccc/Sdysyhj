@@ -12,7 +12,8 @@ import type { PiBridge } from "../bridge/piBridge";
 import { createHostActions, type HostActions, type StartupError } from "./hostActions";
 import type { SdysyhjConfig } from "../util/config";
 import type { Logger } from "../util/log";
-import { isHostToWebview, type HostToWebview, type WebviewToHost } from "./messages";
+import { SessionFileWatcher, defaultSessionsRoot, encodeSessionDirName, listSessions, mostRecentSession } from "../session/sessionStore";
+import { isHostToWebview, type HostToWebview, type SessionSidebarItem, type WebviewToHost } from "./messages";
 
 export type { StartupError } from "./hostActions";
 
@@ -22,6 +23,21 @@ export class ChatPanel implements vscode.WebviewViewProvider {
   private view: vscode.WebviewView | null = null;
   private readonly disposables: vscode.Disposable[] = [];
   private readonly actions: HostActions;
+
+  // ---------- Issue #53 阶段四：会话侧栏宿主侧数据源 ----------
+
+  /**
+   * 会话目录监视器（与桥内当前会话文件监视器同类型、不同目标）：track 面向整个工作区会话目录
+   * ——目录 mtime/size 变化恰覆盖「外部创建/删除/重命名会话」（FR-SESS-02 列表实时更新的
+   * 事件源）；单文件监视由桥内既有 watcher 保留（FR-SESS-07 外部修改提示，两者职责互不重叠）。
+   * 资源面：单一 interval，dispose 随面板生命周期回收；触发面均为低频事件，推送不做去重
+   * （快照须携最新 modifiedAt 供 webview 相邻帧差分，见 pushSessionsList）。
+   */
+  private readonly sessionsWatcher: SessionFileWatcher;
+  /** 当前活动会话 id（侧栏高亮/状态点域）。 */
+  private activeSessionId: string | null = null;
+  /** 已从 session_reset 获权威活动会话 id（true 后停用启动续接推断）。 */
+  private activeSessionAuthoritative = false;
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -44,6 +60,30 @@ export class ChatPanel implements vscode.WebviewViewProvider {
       reveal: () => this.reveal(),
     });
     this.disposables.push(new vscode.Disposable(this.bridge.onAny((event) => this.post(event))));
+    // 阶段四：桥事件驱动的列表刷新（外部修改提示（FR-SESS-07）与重命名（session_name）等
+    // 桥内已吸收的信号直接带动列表同步；run_state/run 域事件不触发重扫，保持轮询为唯一文件面）
+    this.disposables.push(
+      new vscode.Disposable(
+        this.bridge.onAny((event) => {
+          if (event.kind === "session_reset") {
+            this.activeSessionAuthoritative = true; // 权威承接后停用启动续接推断
+          }
+          if (event.kind === "session_reset" || event.kind === "session_name" || event.kind === "external_change") {
+            this.pushSessionsList(event.kind === "session_reset" ? event.sessionId : undefined);
+          }
+        })
+      )
+    );
+    // 阶段四：会话目录监视器（复用既有 SessionFileWatcher 能力，零新建存储）；随扩展生命周期
+    // 轮询（桥内当前会话文件 watcher 同款口径），dispose 随面板回收。activeSessionId 于 ready
+    // 时以 mostRecentSession 启动续接推断（FR-SESS-03 续接最近会话；推断窗漂移面如实登记任务单
+    // §断点），首个 session_reset 后由事件权威承接（activeSessionAuthoritative）。
+    this.sessionsWatcher = new SessionFileWatcher({
+      onExternalChange: () => this.pushSessionsList(),
+    });
+    this.sessionsWatcher.track(this.sessionsDir());
+    this.sessionsWatcher.start();
+    this.disposables.push(this.sessionsWatcher);
     this.disposables.push(
       vscode.window.registerWebviewViewProvider(ChatPanel.viewType, this, {
         webviewOptions: { retainContextWhenHidden: true },
@@ -124,6 +164,13 @@ export class ChatPanel implements vscode.WebviewViewProvider {
         this.post({ kind: "usage_info", ...this.bridge.getUsageInfo() });
         this.post({ kind: "run_state", state: this.bridge.getRunState() });
         this.post({ kind: "history_loaded", messages: this.bridge.getUiMessages() });
+        // Issue #53 阶段四：ready 后主动推首帧会话列表（勿等 watcher 事件才填侧栏）；
+        // activeSessionId 未获 session_reset 权威值前以 mostRecentSession 启动续接推断
+        // （FR-SESS-03 续接最近会话；推断窗漂移面登记任务单 §断点）
+        if (!this.activeSessionAuthoritative) {
+          this.activeSessionId = mostRecentSession(this.cwd, this.sessionsRoot)?.id ?? null;
+        }
+        this.pushSessionsList();
         break;
       }
       case "prompt":
@@ -183,6 +230,11 @@ export class ChatPanel implements vscode.WebviewViewProvider {
         await this.actions.copyOutput(msg.toolCallId);
         break;
       }
+      case "switch_session":
+        // 阶段四：侧栏点击切换 —— 既有 bridge.switchSession 同一 RPC 通道（QuickPick 同源；
+        // #46 防重入由桥 sessionOpInFlight 覆盖三入口，宿主零新增守卫）
+        await this.guard(() => this.bridge.switchSession(msg.sessionPath), "切换会话失败");
+        break;
       default:
         break;
     }
@@ -201,6 +253,34 @@ export class ChatPanel implements vscode.WebviewViewProvider {
     void this.view?.webview.postMessage(message);
   }
 
+  /** 工作区会话目录（listSessions 同源编码；watcher track 目标）。 */
+  private sessionsDir(): string | null {
+    try {
+      const root = this.sessionsRoot ?? defaultSessionsRoot();
+      return path.join(root, encodeSessionDirName(this.cwd));
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * 会话侧栏数据源（Issue #53 阶段四）：复用 listSessions（FR-SESS-02 零新建存储），全量重扫后
+   * 推送 sessions_list。触发面均为低频事件（目录 mtime 变化 / session_reset / session_name /
+   * external_change），不另做去重——快照须携最新 modifiedAt/path 供 webview 相邻帧差分（完成未读）。
+   * activeSessionId 承接：session_reset 事件携带时直接采用（权威），否则保持当前值。
+   */
+  private pushSessionsList(activeSessionIdFromReset?: string): void {
+    if (activeSessionIdFromReset !== undefined) this.activeSessionId = activeSessionIdFromReset;
+    const sessions: SessionSidebarItem[] = listSessions(this.cwd, this.sessionsRoot).map((s) => ({
+      id: s.id,
+      path: s.path,
+      title: s.title,
+      modifiedAt: s.modifiedAt,
+      messageCount: s.messageCount,
+    }));
+    this.post({ kind: "sessions_list", sessions, activeSessionId: this.activeSessionId });
+  }
+
   private getHtml(webview: vscode.Webview): string {
     const nonce = crypto.randomBytes(16).toString("base64");
     const scriptUri = webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, "media", "main.js"));
@@ -216,7 +296,16 @@ export class ChatPanel implements vscode.WebviewViewProvider {
   <title>Sdysyhj</title>
 </head>
 <body>
-  <header id="header">
+  <div id="app-shell">
+    <aside id="session-sidebar" aria-label="会话列表">
+      <div id="session-sidebar-head">
+        <span id="session-sidebar-title">会话</span>
+        <button id="session-sidebar-toggle" aria-label="折叠会话列表" title="折叠/展开会话列表">☰</button>
+      </div>
+      <nav id="session-sidebar-list" role="listbox" aria-label="历史会话"></nav>
+    </aside>
+    <div id="chat-main">
+      <header id="header">
     <div class="header-row">
       <span id="session-name" class="session-name" title="点击重命名">未命名会话</span>
       <span class="header-actions">
@@ -259,6 +348,8 @@ export class ChatPanel implements vscode.WebviewViewProvider {
       </div>
     </div>
   </footer>
+    </div>
+  </div>
   <script nonce="${nonce}" src="${scriptUri}"></script>
 </body>
 </html>`;
