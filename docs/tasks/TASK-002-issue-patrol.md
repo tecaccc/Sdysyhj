@@ -93,3 +93,4 @@
 | 51 | feature(R-46) | 2026-12-19 01:2x | 第 44 轮 b 槽回流:P-12 执行输入面缺口失去 open 载体(巡检 prompt 463ee3d9 与 TASK-002 均零 audit 条款);REST 201 建号即分诊 type:feature+agent:todo;P-22 提案随呈 | open(agent:todo) |
 | 52 | feature(R-47) | 2026-12-19 01:2x | 第 44 轮 b 槽回流:#D-NN 编号卫生(#D-12 同号双行 + rpcClient.test.ts #D-11 跨号误引);REST 201 建号即分诊 type:feature+agent:todo;与主槽 #49/#50 同批裁决 | open(agent:todo) |
 | 53 | feature | 2026-12-19 08:5x | 人类指令直建（本会话 UI 调研沉淀，通道 B 输入）：Webview UI 体系化升级四阶段 roadmap——阶段一 token 收敛+主题自适应（含 hljs 明暗双主题）/阶段二 工具卡类型化渲染+活动分组/阶段三 Composer 附件 chip+动效/阶段四 会话侧栏；REST 201 建号即分诊 type:feature+agent:todo；无 R-NN 对应（非审计发现） | open(agent:todo) |
+| 53 | feature | 2026-12-19 09:0x | 巡检收讫:Webview UI 体系化升级四阶段 roadmap(建档方已自登记 56db37d,标签完整);巡检通道评论留档 7858085253 补齐三件套;hljs 深色对比度为唯一实质缺陷候选,整体或分阶段批准留人类裁决 | open(agent:todo) |
