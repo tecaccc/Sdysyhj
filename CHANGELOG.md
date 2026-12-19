@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.20 — Composer 交互深化第二波:批次 A~C 十项(#58)
+
+- **批次 A(纯 webview 七项)**:placeholder ! shell 提示;模型钮运行中 wait 态;上下文计量表(role=meter,三档变色 75/90,aria);生成速度 tok/s(实时/定格「上轮 N tok/s」,无增量静默);**停止钮行内化**(#48 演进:双钮分离,恒发送语义,红色系+多行对齐+幂等);队列条目可视化(重排/移除/转 steer,setState 持久化);草稿搁置(两两交换零丢失+上限 20+5s undo)
+- **批次 B(宿主增强)**:**一键压缩**(pi RPC compact 亲证支持→全功能:计量表旁按钮,#46 守卫复用,compaction 事件驱动 busy);模型选择器增强(搜索过滤+sdysyhj.pinnedModels 预设 pin+运行中 wait)
+- **批次 C(! Shell 直通)**:! 前缀变身($ gutter+hljs bash 高亮覆盖+等宽);宿主工作区执行(30s 超时+输出截断);输出卡片+--- sdysyhj-shell-output --- 标记块随下条消息发送(agent 可见);「不发送」开关仅本地
+- 追溯:任务单 TASK-033/034/035(自主裁决授权批次);核验 report-t58-batch PASS(三批联合,变异双向红,交叠面探针)
+
+
 ## 0.1.19 — Webview UI 体系化升级四阶段(#53)+ 粘贴徽标双份修复(#54)
 
 - **设计 token 收敛层**(阶段一):`--sd-*` 语义 token(基础映射+color-mix 派生),69 处散写收敛;语法高亮明暗双主题(deep↔light↔高对比度零重载切换,深色对比度 1.02:1→≥4.5:1)
