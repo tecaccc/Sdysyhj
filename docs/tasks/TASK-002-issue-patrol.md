@@ -110,3 +110,4 @@
 | 58 | feature | 2026-12-19 16:1x | 人类指令「查看并实施」→ 自主裁决立项:Composer 深化第二波批次 A~C;A 批研发中(七项纯 webview) | in-progress |
 | 59~61 | feature×3 | 2026-12-19 17:0x | 对方会话设置屏 roadmap 回流(内置设置屏/行控件形态/order 治理);分诊 todo,自主裁决:#58 完成后串行立项 | open ×3 |
 | 58 | feature | 2026-12-19 21:0x | v0.1.20 双通道确认(run 50486663463);批次 A~C 十项闭环,F-1~F-7 非阻塞留档;#59 接续立项 in-progress | 58 closed / 59 in-progress |
+| 59/60/61 | feature×3 | 2026-12-19 23:5x | v0.1.21 双通道确认(run 50501625858);设置屏 roadmap 三连回写 agent:done+completed(#61 三验 FAIL→FAIL→PASS 链留痕) | closed |
