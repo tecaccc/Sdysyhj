@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.21 — 聊天面板内置设置屏:roadmap 三连(#59/#60/#61)
+
+- **内置设置屏**(#59):⚙ 面板内路由(双轨同源:原生设置 UI 保留,存储层单一);协议四新成员(读写/重置/快照回推);配置作用域路由三规则(读=workspace>global>默认原始值;写=显式档位零跨档污染;无工作区降级);7 键 4 分组
+- **行控件形态升级**(#60):enum 分段选择(role=radiogroup)/数字 stepper(下界铡止)/路径浏览按钮(showOpenDialog 通道)/thinkingDefault 实拉 combobox(与 thinking 选择器同源 RPC)
+- **order 治理**(#61):七键 order 排序(运行时→输入→输出分组)+ 生效模式中文标注(口径经独立核验三轮修正至与代码读取点全文一致:三键=重载窗口后生效/例外注 ! Shell 活读)
+- 追溯:任务单 TASK-036/037/038(自主裁决授权批次);核验 report-settings-roadmap + t61-reverify + t61-reverify2(FAIL→FAIL→PASS 全链留痕)
+
+
 ## 0.1.20 — Composer 交互深化第二波:批次 A~C 十项(#58)
 
 - **批次 A(纯 webview 七项)**:placeholder ! shell 提示;模型钮运行中 wait 态;上下文计量表(role=meter,三档变色 75/90,aria);生成速度 tok/s(实时/定格「上轮 N tok/s」,无增量静默);**停止钮行内化**(#48 演进:双钮分离,恒发送语义,红色系+多行对齐+幂等);队列条目可视化(重排/移除/转 steer,setState 持久化);草稿搁置(两两交换零丢失+上限 20+5s undo)
