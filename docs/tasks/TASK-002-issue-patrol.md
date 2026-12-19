@@ -107,3 +107,4 @@
 | 59 | feature | 2026-12-19 18:2x | 人类指令直建（设置体系调研同源拆分①）：聊天面板内置设置屏——路由页 + settings 读写协议 4 条 + 作用域路由三规则 + open_settings 语义升级（双轨同源）；前置 = 无（#60 依赖本张）；粒度纪律首例（github-operations §4.3-6）；REST 201 type:feature+agent:todo | open(agent:todo) |
 | 60 | feature | 2026-12-19 18:2x | 人类指令直建（设置体系调研同源拆分②）：设置屏行控件形态升级——enum 分段/stepper/路径浏览/thinkingDefault 实拉 combobox；前置依赖 #59（正文声明）；REST 201 type:feature+agent:todo | open(agent:todo) |
 | 61 | feature | 2026-12-19 18:2x | 人类指令直建（设置体系调研同源拆分③）：配置项 order 排序 + 「生效模式」中文标注治理（package.json 声明层零代码）；与 #59 零依赖可先行；REST 201 type:feature+agent:todo | open(agent:todo) |
+| 58 | feature | 2026-12-19 16:1x | 人类指令「查看并实施」→ 自主裁决立项:Composer 深化第二波批次 A~C;A 批研发中(七项纯 webview) | in-progress |
