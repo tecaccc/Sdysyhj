@@ -7,6 +7,10 @@
 // 每帧全量重排单帧即超 16.67ms 帧预算（R-05 机制类 ×18 频率复现，须退让重排粒度）；
 // message_final 整体替换该消息 DOM（权威终稿，全量重排兜底，终态一致）；大输出仅保留尾部
 // （outputTruncated 标记）。
+// Issue #53 阶段二（工具卡类型化渲染 + 活动分组 + 耗时显示）：类型化 body 分派 / routine
+// 连续卡分组 / elapsed 定格交接仅在 finalize 与终稿后状态事件（#D-04 迟到 toolcall_status）
+// 执行——一次性、事件驱动低频，流式热路径零进入；R37 rAF/节流分档与 thinking rAF 合批域
+// 零触碰（验收 5 性能红线）。
 
 import type { UiBlock, UiMessage } from "../../src/panel/messages";
 import { formatHHmm } from "./format";
@@ -45,6 +49,48 @@ export const R37_RAF_LIMIT_BYTES = 8 * 1024;
  *  80ms 粒度把重排频率压至 ≤12.5 次/s，该负载 CPU 占空比 194%→~40%；亦为 rAF（≈16.7ms）与
  *  历史 300ms 之间的中间档（平滑感与主线程成本的折中）。终稿 finalize 全量重排兜底，终态一致。 */
 export const R37_RENDER_THROTTLE_MS = 80;
+
+// ---------- Issue #53 阶段二：工具卡类型化渲染 + 活动分组 + 耗时显示 ----------
+
+/** Issue #53 阶段二：连续 routine 工具卡折叠为一行组卡的最小连续数（导出可测常量，R37 先例）。
+ *  连续 read/search 族 + success 终态 + 用户未手动展开的卡 ≥ 此值才折叠；错误/中止卡与
+ *  展开过的卡不折（其所在段断开重新计数）。人类裁决口径 = Issue #53 阶段二方案「≥3」。 */
+export const TOOL_GROUP_MIN_RUN = 3;
+
+/** Issue #53 阶段二：read 输出首尾预览行数 N（导出可测常量）。输出行数 > 2N → 折叠为
+ *  首 N 行 + 展开钮 + 尾 N 行（点击展开全量）；≤ 2N 全量直出（折叠零收益不折叠）。 */
+export const TOOL_READ_PREVIEW_LINES = 8;
+
+/** Issue #53 阶段二：edit/write 行级 diff 折叠阈值（导出可测常量）。diff 行数超此值 →
+ *  仅渲染首阈值行 + 展开钮（点击展开全量）；≤ 阈值全量直出。 */
+export const TOOL_DIFF_COLLAPSE_LINES = 40;
+
+/** Issue #53 阶段二：elapsed 刷新粒度（500ms setInterval，方案定值）。粗粒度刻意——
+ *  计时显示不进流式渲染热路径（独立于 R37 rAF/节流分档体系）。 */
+export const TOOL_ELAPSED_TICK_MS = 500;
+
+/** Issue #53 阶段二：routine 工具族（活动分组对象 = 只读类工具：read + 检索族 grep/find/ls）。 */
+const ROUTINE_TOOL_NAMES: ReadonlySet<string> = new Set(["read", "grep", "find", "ls"]);
+
+/** 工具卡计时态（Issue #53 阶段二耗时显示）：流式视图在终稿整体重建（message_final 替换 DOM）
+ *  时经 captureTiming/adoptTiming 跨视图交接——终稿块不带时间戳（宿主协议零改动），唯一
+ *  时源 = 流式视图的 Date.now 计时；历史重放无流式前驱 → 零耗时显示（不可知不杜撰）。 */
+interface ToolTimingState {
+  /** 计时起点（running 态有效；null = 无可信时源） */
+  startAt: number | null;
+  /** 终态定格耗时（null = 未定格） */
+  frozenMs: number | null;
+}
+
+/** Issue #53 阶段二终态判定（running 之外均为终态 = elapsed 定格触发点）。 */
+function isTerminalToolStatus(status: string): boolean {
+  return status !== "running";
+}
+
+/** Issue #53 阶段二耗时格式：秒一位小数（500ms 计时粒度下的稳定显示位）。 */
+function formatElapsed(ms: number): string {
+  return `${(ms / 1000).toFixed(1)}s`;
+}
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -88,6 +134,53 @@ abstract class BlockView {
   }
   abstract finalize(block: UiBlock): void;
 }
+
+/** Issue #53 阶段二：args 安全解析（webview 侧 JSON.parse，失败返 null → 通用兜底卡）。
+ *  宿主协议零改动：args 仍为字符串化 JSON，解析职责下沉到展示侧。 */
+function parseToolArgs(args: string): Record<string, unknown> | null {
+  if (typeof args !== "string" || args.length === 0) return null;
+  try {
+    const parsed: unknown = JSON.parse(args);
+    if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>;
+    }
+  } catch {
+    // 流式中间态（args 不完整）与非法 JSON 同路：通用兜底卡
+  }
+  return null;
+}
+
+/** Issue #53 阶段二：命中数徽标口径（search 族）——非空输出行数（grep 每命中一行、
+ *  find/ls 每路径一行的输出形态下即命中数；尾部「[...]」截断提示行不入数）。 */
+function countMatchLines(output: string): number {
+  if (output.length === 0) return 0;
+  // grep 零命中契约文本（pi grep 工具 0 匹配时的全文输出）→ 命中 0
+  if (output.trim() === "No matches found") return 0;
+  let count = 0;
+  for (const line of output.split("\n")) {
+    const trimmed = line.trim();
+    if (trimmed.length > 0 && !trimmed.startsWith("[")) count += 1;
+  }
+  return count;
+}
+
+/** Issue #53 阶段二：bash exit 状态色判定——pi bash 工具输出尾部行「Command exited with
+ *  code N」（非零退出时 isError 文本末行；成功路径无此行 → 由 status success 推断 exit 0）。 */
+function bashExitCode(output: string): number | null {
+  const m = output.match(/Command exited with code (-?\d+)\s*$/);
+  return m ? Number(m[1]) : null;
+}
+
+/** Issue #53 阶段二：行级 diff 行集单元（edit = args 单源重建；write = content 全 + 行）。 */
+interface DiffRow {
+  kind: "del" | "add";
+  text: string;
+}
+
+function splitDiffLines(text: string): string[] {
+  return text === "" ? [] : text.split("\n");
+}
+
 
 class TextBlockView extends BlockView {
   private buffer = "";
@@ -245,6 +338,16 @@ class ToolCardView extends BlockView {
   private outputTruncated = false;
   private status = "running";
   private summary = "";
+  /** Issue #53 阶段二：头部右侧耗时段（#47 三段基干 icon+name+summary 与状态段不动，仅右端追加）。 */
+  private readonly elapsedEl: HTMLElement;
+  /** Issue #53 阶段二：计时态（跨终稿重建交接；语义见 ToolTimingState 定义注）。 */
+  private timing: ToolTimingState = { startAt: Date.now(), frozenMs: null };
+  private tickHandle: ReturnType<typeof setInterval> | null = null;
+  /** Issue #53 阶段二：用户手动展开标记（details toggle 驱动；粘滞——再折叠不回清，分组恒豁免）。 */
+  private userExpanded = false;
+  /** Issue #53 阶段二：body 定型标记（终态一次性类型化重建后置位；running 流式期恒 false——
+   *  热路径红线：类型化重排不进流式 delta 路径）。 */
+  private bodyFinalized = false;
 
   constructor(
     private readonly toolCallId: string,
@@ -262,6 +365,9 @@ class ToolCardView extends BlockView {
     summaryEl.appendChild(el("span", "toolcard-name", toolName));
     summaryEl.appendChild(el("span", "toolcard-summary"));
     summaryEl.appendChild(el("span", "toolcard-status"));
+    // Issue #53 阶段二耗时显示：头部右侧 elapsed（running 起 Date.now 计时，终态定格）。
+    this.elapsedEl = el("span", "toolcard-elapsed");
+    summaryEl.appendChild(this.elapsedEl);
     const body = el("div", "toolcard-body");
     body.appendChild(el("div", "toolcard-section-label", "输入"));
     body.appendChild(el("pre", "toolcard-args"));
@@ -278,6 +384,10 @@ class ToolCardView extends BlockView {
     details.appendChild(body);
     card.appendChild(details);
     this.root.appendChild(card);
+    // Issue #53 阶段二：用户展开粘滞标记（原生 disclosure toggle 事件驱动）。
+    details.addEventListener("toggle", () => {
+      if (details.open) this.userExpanded = true;
+    });
     this.refresh();
   }
 
@@ -288,6 +398,7 @@ class ToolCardView extends BlockView {
 
   appendArgsDelta(delta: string): void {
     this.argsBuffer += delta;
+    if (this.bodyFinalized) return; // 终态后迟到 delta 不污染已定型的类型化 body
     const argsEl = this.root.querySelector(".toolcard-args");
     if (argsEl) argsEl.textContent = this.argsBuffer;
   }
@@ -297,6 +408,78 @@ class ToolCardView extends BlockView {
     if (output !== undefined) this.outputText = output;
     if (outputTruncated !== undefined) this.outputTruncated = outputTruncated;
     this.refresh();
+    // #D-04 迟到 toolcall_status（终稿后状态事件）：单事件级重排（事件驱动低频，非流式热路径）。
+    if (this.bodyFinalized) this.rebuildBody();
+  }
+
+  /** Issue #53 阶段二：跨视图计时交接（流式视图 → 终稿重建视图；耗时显示唯一时源）。 */
+  adoptTiming(timing: ToolTimingState): void {
+    this.timing = timing;
+    this.refreshElapsed();
+  }
+
+  /** Issue #53 阶段二：跨视图计时态采集（终稿重建前由 MessageView 统一回收——同时停表）。 */
+  captureTiming(): ToolTimingState {
+    this.stopTick();
+    return this.timing;
+  }
+
+  /** Issue #53 阶段二：body 类型化分派（终态一次性执行；分派表 = buildTypedToolBody）。
+   *  幂等全量重建：finalize 与终稿后状态事件两处调用，形态恒由当前态单源决定。 */
+  private rebuildBody(): void {
+    if (!isTerminalToolStatus(this.status)) return; // running 流式期保持通用骨架直写形态
+    const body = this.root.querySelector(".toolcard-body");
+    if (!body) return;
+    const typed = buildTypedToolBody(this.toolName, this.argsBuffer, this.outputText, this.status, this.outputTruncated, this.toolCallId, this.onCopy);
+    if (typed !== null) {
+      typed.classList.add("toolcard-body");
+      body.replaceWith(typed);
+      this.bodyFinalized = true;
+      return;
+    }
+    // 通用兜底：保留原流式骨架（#47 形态零回归；refresh 已直写 args/output/copy 态），仅定型。
+    this.bodyFinalized = true;
+  }
+
+  /** Issue #53 阶段二：耗时显示——running 起 500ms interval 计时，终态定格停摆；
+   *  无时源（历史重放）零显示。 */
+  private refreshElapsed(): void {
+    if (this.timing.startAt === null) {
+      this.stopTick();
+      this.elapsedEl.textContent = "";
+      return;
+    }
+    if (this.timing.frozenMs !== null) {
+      this.stopTick();
+      this.elapsedEl.textContent = formatElapsed(this.timing.frozenMs);
+      return;
+    }
+    if (isTerminalToolStatus(this.status)) {
+      this.timing.frozenMs = Math.max(0, Date.now() - this.timing.startAt);
+      this.stopTick();
+      this.elapsedEl.textContent = formatElapsed(this.timing.frozenMs);
+      return;
+    }
+    this.elapsedEl.textContent = formatElapsed(Math.max(0, Date.now() - this.timing.startAt));
+    if (this.tickHandle === null) {
+      this.tickHandle = setInterval(() => this.tick(), TOOL_ELAPSED_TICK_MS);
+    }
+  }
+
+  private tick(): void {
+    // 脱离文档（会话清场丢弃视图）：自停表防悬挂 interval 长鸣（唯一运行期泄漏面）。
+    if (!this.root.isConnected) {
+      this.stopTick();
+      return;
+    }
+    this.refreshElapsed();
+  }
+
+  private stopTick(): void {
+    if (this.tickHandle !== null) {
+      clearInterval(this.tickHandle);
+      this.tickHandle = null;
+    }
   }
 
   private refresh(): void {
@@ -315,6 +498,7 @@ class ToolCardView extends BlockView {
     if (outputEl) outputEl.textContent = this.outputText;
     if (copyBtn) copyBtn.hidden = !this.outputTruncated;
     if (summaryEl) summaryEl.setAttribute("title", STATUS_LABELS[this.status] ?? this.status);
+    this.refreshElapsed();
   }
 
   finalize(block: UiBlock): void {
@@ -325,6 +509,228 @@ class ToolCardView extends BlockView {
     this.outputText = block.output;
     this.outputTruncated = block.outputTruncated;
     this.refresh();
+    this.rebuildBody();
+  }
+}
+
+// ---------- Issue #53 阶段二：终态 body 类型化分派表（五类专用形态 + 通用兜底） ----------
+// 语义：head（#47 三段基干 + 状态 + elapsed）不动，body 按 toolName 分派；args 在 webview 侧
+// JSON.parse（失败/非对象 → 通用兜底卡，#47 形态零回归）；宿主协议零改动。仅在终态执行
+// （性能红线验收 5：不进流式热路径——running 期间恒走通用骨架文本直写）。
+
+function toolSectionLabel(text: string): HTMLElement {
+  return el("div", "toolcard-section-label", text);
+}
+
+/** 复制全部按钮（FR-CHAT-04 大输出截断语义保留；仅截断卡显示）。 */
+function appendCopyButton(body: HTMLElement, outputTruncated: boolean, toolCallId: string, onCopy: (id: string) => void): void {
+  if (!outputTruncated) return;
+  const copyBtn = el("button", "toolcard-copy", "复制全部");
+  copyBtn.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    onCopy(toolCallId);
+  });
+  body.appendChild(copyBtn);
+}
+
+/** 折叠展开钮（read 预览 / diff 折叠共用控件：展开剩余 N 行，展开后自移除）。 */
+function buildFoldToggle(hiddenLineCount: number, onExpand: () => void): HTMLElement {
+  const btn = el("button", "toolcard-fold-toggle", `展开剩余 ${hiddenLineCount} 行`);
+  btn.type = "button";
+  btn.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    onExpand();
+    btn.remove();
+  });
+  return btn;
+}
+
+/** 分派表：bash —— 命令行 $ 前缀 + 输出尾部 + exit 状态色。
+ *  exit 行解析自 pi bash 工具输出尾部「Command exited with code N」（非零退出时 isError 文本
+ *  末行）；success 且无该行 → 推断 exit 0（bash 工具契约：非零退出必 isError）；aborted/timeout
+ *  等非 success 终态 → 零 exit 徽标（不可知不杜撰）。 */
+function buildBashBody(
+  parsed: Record<string, unknown>,
+  output: string,
+  status: string,
+  outputTruncated: boolean,
+  toolCallId: string,
+  onCopy: (id: string) => void,
+  rawArgs: string
+): HTMLElement {
+  const body = el("div");
+  const command = typeof parsed.command === "string" && parsed.command.length > 0 ? parsed.command : rawArgs;
+  // 类名保留 toolcard-args（输入域既有契约选择器；FR-CHAT-04 集成回归锚点）——命令行即输入形态。
+  const cmdline = el("pre", "toolcard-args toolcard-bash-cmdline");
+  const prompt = el("span", "toolcard-bash-prompt", "$");
+  prompt.setAttribute("aria-hidden", "true");
+  cmdline.appendChild(prompt);
+  cmdline.appendChild(el("code", "toolcard-bash-command", command));
+  body.appendChild(cmdline);
+  body.appendChild(toolSectionLabel("输出"));
+  const exit = bashExitCode(output) ?? (status === "success" && parsed.command !== undefined ? 0 : null);
+  const failed = exit !== null && exit !== 0;
+  const outputPre = el("pre", `toolcard-output toolcard-bash-output${failed ? " toolcard-bash-output-failed" : ""}`);
+  outputPre.textContent = output;
+  body.appendChild(outputPre);
+  if (exit !== null) {
+    body.appendChild(el("span", `toolcard-exit status-${exit === 0 ? "success" : "error"}`, `exit ${exit}`));
+  }
+  appendCopyButton(body, outputTruncated, toolCallId, onCopy);
+  return body;
+}
+
+/** 分派表：read —— 路径 chip + 行数徽标；输出首尾各 N 行折叠 + 展开。 */
+function buildReadBody(parsed: Record<string, unknown>, output: string): HTMLElement {
+  const body = el("div");
+  const chips = el("div", "toolcard-arg-chips");
+  const path = typeof parsed.path === "string" ? parsed.path : "";
+  chips.appendChild(el("span", "toolcard-path-chip", path));
+  const lines = output.length === 0 ? [] : output.replace(/\n$/, "").split("\n");
+  chips.appendChild(el("span", "toolcard-line-badge", `${lines.length} 行`));
+  body.appendChild(chips);
+  body.appendChild(toolSectionLabel("输出"));
+  if (lines.length > TOOL_READ_PREVIEW_LINES * 2) {
+    const pre = el("pre", "toolcard-output toolcard-read-preview");
+    const head = lines.slice(0, TOOL_READ_PREVIEW_LINES);
+    const tail = lines.slice(lines.length - TOOL_READ_PREVIEW_LINES);
+    for (const [i, line] of head.entries()) {
+      const row = el("div", "toolcard-preview-line", line);
+      if (i === head.length - 1) row.classList.add("toolcard-preview-edge");
+      pre.appendChild(row);
+    }
+    pre.appendChild(buildFoldToggle(lines.length - TOOL_READ_PREVIEW_LINES * 2, () => {
+      pre.textContent = lines.join("\n");
+    }));
+    for (const line of tail) {
+      pre.appendChild(el("div", "toolcard-preview-line", line));
+    }
+    body.appendChild(pre);
+  } else {
+    const pre = el("pre", "toolcard-output");
+    pre.textContent = output;
+    body.appendChild(pre);
+  }
+  return body;
+}
+
+/** 行级 diff 行集（edit）：edits[] 逐对 oldText（- 行）/newText（+ 行）——args 单源重建
+ *  （宿主协议零改动：edit 工具输出的 diff details 不入协议，仅 content 一行文本；webview 侧
+ *  以入参重建展示语义）。形态不符（edits 非法/空）→ null（调用方走通用兜底）。 */
+function collectEditDiffRows(parsed: Record<string, unknown>): DiffRow[] | null {
+  if (!Array.isArray(parsed.edits) || parsed.edits.length === 0) return null;
+  const rows: DiffRow[] = [];
+  let valid = false;
+  for (const entry of parsed.edits) {
+    if (typeof entry !== "object" || entry === null) continue;
+    const record = entry as Record<string, unknown>;
+    if (typeof record.oldText !== "string" || typeof record.newText !== "string") continue;
+    valid = true;
+    for (const text of splitDiffLines(record.oldText)) rows.push({ kind: "del", text });
+    for (const text of splitDiffLines(record.newText)) rows.push({ kind: "add", text });
+  }
+  return valid ? rows : null;
+}
+
+/** 行级 diff 行集（write）：content 全 + 行（新文件全文即新增行）。 */
+function collectWriteDiffRows(parsed: Record<string, unknown>): DiffRow[] | null {
+  if (typeof parsed.content !== "string") return null;
+  return splitDiffLines(parsed.content).map((text) => ({ kind: "add" as const, text }));
+}
+
+/** 分派表：edit/write —— 路径 chip + 行数徽标；输出侧行级 diff（+/- 行 --sd-diff-* 着色 +
+ *  行号列，超阈值折叠）。行号列 = diff 渲染行序（文件内偏移协议不携带——诚实口径不杜撰）。 */
+function buildEditWriteBody(toolName: string, parsed: Record<string, unknown>, output: string): HTMLElement {
+  const body = el("div");
+  const rows = toolName === "write" ? collectWriteDiffRows(parsed) : collectEditDiffRows(parsed);
+  const path = typeof parsed.path === "string" ? parsed.path : "";
+  const chips = el("div", "toolcard-arg-chips");
+  chips.appendChild(el("span", "toolcard-path-chip", path));
+  chips.appendChild(el("span", "toolcard-line-badge", `${rows === null ? 0 : rows.length} 行`));
+  body.appendChild(chips);
+  body.appendChild(toolSectionLabel("输出"));
+  if (rows === null) return body; // 形态不符：字段壳直出（分派入口已兜底通用卡，此处不达）
+  const box = el("div", "toolcard-diff");
+  if (rows.length > TOOL_DIFF_COLLAPSE_LINES) {
+    appendDiffRows(box, rows.slice(0, TOOL_DIFF_COLLAPSE_LINES), 1);
+    box.appendChild(buildFoldToggle(rows.length - TOOL_DIFF_COLLAPSE_LINES, () => {
+      appendDiffRows(box, rows.slice(TOOL_DIFF_COLLAPSE_LINES), TOOL_DIFF_COLLAPSE_LINES + 1);
+    }));
+  } else {
+    appendDiffRows(box, rows, 1);
+  }
+  body.appendChild(box);
+  // 工具原始输出（如 "Successfully replaced N block(s) in …"）保留为终态佐证行。
+  if (output.length > 0) {
+    const pre = el("pre", "toolcard-output toolcard-result-note");
+    pre.textContent = output;
+    body.appendChild(pre);
+  }
+  return body;
+}
+
+/** 行级 diff 行渲染：+/- 行着 --sd-diff-add/del（阶段一 token，styles.css 类组消费）+
+ *  行号列（2 档宽：总行数 ≤99 窄档 / 其余宽档，右对齐）。 */
+function appendDiffRows(container: HTMLElement, rows: DiffRow[], startNumber: number): void {
+  const width = rows.length + startNumber - 1 > 99 ? 4 : 2;
+  for (const [i, row] of rows.entries()) {
+    const rowEl = el("div", `diff-row diff-${row.kind}`);
+    const num = el("span", "diff-line-number", String(startNumber + i).padStart(width, " "));
+    const text = el("span", "diff-line-text", `${row.kind === "del" ? "-" : "+"} ${row.text}`);
+    rowEl.appendChild(num);
+    rowEl.appendChild(text);
+    container.appendChild(rowEl);
+  }
+}
+
+/** 分派表：search 族（grep/find/ls）—— 通用兜底 + 命中数徽标（非空输出行数）。
+ *  pattern/glob 与路径入 chip 行；输出域保持通用直出形态。 */
+function buildSearchBody(parsed: Record<string, unknown>, output: string): HTMLElement {
+  const body = el("div");
+  const chips = el("div", "toolcard-arg-chips");
+  const pattern = typeof parsed.pattern === "string" ? parsed.pattern : typeof parsed.glob === "string" ? parsed.glob : "";
+  if (pattern) chips.appendChild(el("span", "toolcard-path-chip", pattern));
+  const path = typeof parsed.path === "string" ? parsed.path : "";
+  if (path) chips.appendChild(el("span", "toolcard-path-chip", path));
+  chips.appendChild(el("span", "toolcard-line-badge", `命中 ${countMatchLines(output)}`));
+  body.appendChild(chips);
+  body.appendChild(toolSectionLabel("输出"));
+  const pre = el("pre", "toolcard-output");
+  pre.textContent = output;
+  body.appendChild(pre);
+  return body;
+}
+
+/** Issue #53 阶段二分派表入口：args webview 侧 JSON.parse（失败/非对象 → null → 通用兜底卡，
+ *  #47 形态零回归）；未知工具不推测语义，一律通用兜底。返回元素不带 toolcard-body 类
+ *  （rebuildBody 统一补挂）。 */
+function buildTypedToolBody(
+  toolName: string,
+  args: string,
+  output: string,
+  status: string,
+  outputTruncated: boolean,
+  toolCallId: string,
+  onCopy: (id: string) => void
+): HTMLElement | null {
+  const parsed = parseToolArgs(args);
+  if (parsed === null) return null;
+  switch (toolName) {
+    case "bash":
+      return buildBashBody(parsed, output, status, outputTruncated, toolCallId, onCopy, args);
+    case "read":
+      return buildReadBody(parsed, output);
+    case "edit":
+    case "write":
+      return buildEditWriteBody(toolName, parsed, output);
+    case "grep":
+    case "find":
+    case "ls":
+      return buildSearchBody(parsed, output);
+    default:
+      return null;
   }
 }
 
@@ -419,24 +825,66 @@ export class MessageView {
     }
   }
 
-  /** message_final：整体替换该消息 DOM（权威终稿）。 */
+  /** message_final：整体替换该消息 DOM（权威终稿）。Issue #53 阶段二：终稿一次性执行——
+   *  ①旧流式视图计时态/展开态采集（耗时交接 + 分组豁免）；②类型化 body（分派表）；
+   *  ③活动分组（连续 routine 卡 ≥ TOOL_GROUP_MIN_RUN 折叠为一行组卡）。均不进流式热路径。 */
   finalize(message: UiMessage): void {
     this.finalized = true;
     if (this.cursorEl) this.cursorEl.remove();
     this.timeEl.textContent = formatHHmm(message.timestamp);
+    // Issue #53 阶段二：旧视图态采集——耗时计时跨终稿重建交接（宿主协议零改动，唯一时源 =
+    // 流式视图 Date.now 计时）；用户手动展开过的卡记入分组豁免集（展开卡不折叠）。采集即停表，
+    // 旧视图统一回收不再悬挂 interval。
+    const timingByTool = new Map<string, ToolTimingState>();
+    const expandedToolCallIds = new Set<string>();
+    for (const view of this.blocks.values()) {
+      if (view instanceof ToolCardView) {
+        timingByTool.set(view["toolCallId"], view.captureTiming());
+        if (view["userExpanded"]) expandedToolCallIds.add(view["toolCallId"]);
+      }
+    }
     this.blocks.clear();
     this.bodyEl.innerHTML = "";
+    const views: Array<BlockView | null> = message.blocks.map((block) => this.createFinalBlock(block));
+    // #D-04：终稿块视图回填 this.blocks（含组内成员卡——迟到 toolcall_status 按 toolCallId 匹配
+    // 路由，不因分组丢失）；同批耗时交接（历史重放无流式前驱 → 零耗时显示，不杜撰）。
     message.blocks.forEach((block, index) => {
-      const view = this.createFinalBlock(block);
-      if (view) {
-        this.bodyEl.appendChild(view.root);
-        // #D-04：终稿块视图回填 this.blocks。toolcallStatus() 遍历此表按 toolCallId 匹配，
-        // agent 循环时序上 toolResult（toolcall_status）必然晚于含工具卡的 message_final 到达，
-        // 不回填则 final 后状态更新必然丢失（卡片恒“进行中”）。键取终稿块数组下标——
-        // toolcallStatus 匹配只看 toolCallId，与键无关；流式期间行为不变。
-        this.blocks.set(index, view);
+      const view = views[index];
+      if (!view) return;
+      this.blocks.set(index, view);
+      if (view instanceof ToolCardView && block.type === "toolcall") {
+        view.adoptTiming(timingByTool.get(block.id) ?? { startAt: null, frozenMs: null });
       }
     });
+    // Issue #53 阶段二活动分组：连续 routine（read/search 族）+ success 终态 + 未被用户手动
+    // 展开的卡成段，段长 ≥ TOOL_GROUP_MIN_RUN 折叠为一行组卡；错误/中止卡与展开卡断段不折。
+    const appendNodes: HTMLElement[] = [];
+    let run: ToolCardView[] = [];
+    const flushRun = (): void => {
+      if (run.length >= TOOL_GROUP_MIN_RUN) {
+        appendNodes.push(this.buildToolGroup(run));
+      } else {
+        for (const view of run) appendNodes.push(view.root);
+      }
+      run = [];
+    };
+    message.blocks.forEach((block, index) => {
+      const view = views[index];
+      if (
+        view instanceof ToolCardView &&
+        block.type === "toolcall" &&
+        block.status === "success" &&
+        ROUTINE_TOOL_NAMES.has(block.tool) &&
+        !expandedToolCallIds.has(block.id)
+      ) {
+        run.push(view);
+        return;
+      }
+      flushRun();
+      if (view) appendNodes.push(view.root);
+    });
+    flushRun();
+    for (const node of appendNodes) this.bodyEl.appendChild(node);
     if (message.aborted) {
       this.bodyEl.appendChild(el("div", "aborted-marker", "⏹ 已中止"));
     }
@@ -445,6 +893,30 @@ export class MessageView {
     }
     this.root.classList.toggle("message-aborted", message.aborted === true);
     this.root.classList.toggle("message-error-message", Boolean(message.errorMessage));
+  }
+
+  /** Issue #53 阶段二活动分组：一行组卡「读取 × N · 展开」（details 折叠；展开平铺成员卡，
+   *  头部文案随 open 态切换展开/收起）。routine 族只读语义统一记「读取」。 */
+  private buildToolGroup(members: ToolCardView[]): HTMLElement {
+    const wrap = el("div", "blk blk-toolcall-group");
+    const details = el("details", "toolcard-group");
+    const head = el("summary", "toolcard-group-head");
+    const icon = el("span", "toolcard-icon");
+    icon.appendChild(svgIcon(WRENCH_ICON_D));
+    const label = el("span", "toolcard-group-label");
+    const setLabel = (): void => {
+      label.textContent = `读取 × ${members.length} · ${details.open ? "收起" : "展开"}`;
+    };
+    details.addEventListener("toggle", setLabel);
+    setLabel();
+    head.appendChild(icon);
+    head.appendChild(label);
+    const body = el("div", "toolcard-group-body");
+    for (const member of members) body.appendChild(member.root);
+    details.appendChild(head);
+    details.appendChild(body);
+    wrap.appendChild(details);
+    return wrap;
   }
 
   private createFinalBlock(block: UiBlock): BlockView | null {

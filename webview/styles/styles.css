@@ -931,3 +931,189 @@ pre code.hljs {
 
 /* 官方主题「purposely ignored」组（不设色，走 --sd-hljs-fg 基色）：
    .hljs-char.escape_ / .hljs-link / .hljs-params / .hljs-property / .hljs-punctuation / .hljs-tag */
+
+/* ---------- 工具卡类型化渲染 + 活动分组 + 耗时显示（Issue #53 阶段二） ----------
+   仅新增规则（零存量改动）；着色一律走 --sd-* token（阶段一收敛层），零裸色值。
+   --sd-diff-* 四 token 自本期起进入消费态（阶段一为「仅定义」铺路）。 */
+
+/* 头部右侧耗时段（running 500ms interval 计时 / 终态定格；无时源时空——:empty 零占位） */
+.toolcard-elapsed {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-family: var(--sd-font-mono);
+  opacity: 0.75;
+}
+
+.toolcard-elapsed:empty {
+  display: none;
+}
+
+/* bash 命令行（$ 前缀 + 命令；pre 基底样式由既有 .toolcard-args 共享规则承担） */
+.toolcard-bash-cmdline {
+  margin: 4px 0;
+}
+
+.toolcard-bash-prompt {
+  color: var(--sd-fg-faint);
+  user-select: none;
+  margin-right: 6px;
+}
+
+.toolcard-bash-command {
+  font-family: var(--sd-font-mono);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+/* bash 输出尾部 exit 状态色（非零退出：左缘 --sd-error 标线；输出域本体零色彩侵入） */
+.toolcard-bash-output-failed {
+  border-left: 2px solid var(--sd-error);
+}
+
+/* exit 徽标（色由既有 .status-success/.status-error 规则承担——本规则零 color 声明，
+   无级联覆盖风险） */
+.toolcard-exit {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 11px;
+  font-family: var(--sd-font-mono);
+}
+
+/* 输入域 chip 行（路径 chip + 行数/命中徽标） */
+.toolcard-arg-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 4px 0;
+  min-width: 0;
+}
+
+.toolcard-path-chip {
+  background: var(--sd-chip-bg);
+  color: var(--sd-chip-fg);
+  border: 1px solid var(--sd-chip-border);
+  border-radius: 999px;
+  font-family: var(--sd-font-mono);
+  font-size: 11px;
+  padding: 1px 8px;
+  max-width: 60%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.toolcard-line-badge {
+  flex-shrink: 0;
+  background: var(--sd-code-bg);
+  color: var(--sd-fg-muted);
+  border-radius: 999px;
+  font-size: 10px;
+  padding: 1px 8px;
+  white-space: nowrap;
+}
+
+/* 折叠展开钮（read 首尾预览 / diff 超阈值折叠共用控件） */
+.toolcard-fold-toggle {
+  display: block;
+  width: 100%;
+  background: var(--sd-btn-secondary);
+  color: var(--sd-btn-secondary-fg);
+  border: none;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 11px;
+  padding: 3px 10px;
+  margin: 4px 0;
+}
+
+.toolcard-fold-toggle:hover {
+  background: var(--sd-btn-secondary-hover);
+}
+
+/* read 输出预览（首尾行 + 中缝展开钮；pre 基底样式由 .toolcard-output 共享规则承担） */
+.toolcard-read-preview .toolcard-preview-line {
+  min-height: 1.4em;
+}
+
+.toolcard-read-preview .toolcard-preview-edge {
+  opacity: 0.45;
+}
+
+/* edit/write 行级 diff（+/- 行 --sd-diff-* 着色 + 行号列） */
+.toolcard-diff {
+  background: var(--sd-code-bg);
+  border-radius: 4px;
+  overflow-x: auto;
+  font-family: var(--sd-font-mono);
+  font-size: 12px;
+  margin: 4px 0;
+  padding: 4px 0;
+}
+
+.diff-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 0 8px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.diff-line-number {
+  flex-shrink: 0;
+  text-align: right;
+  opacity: 0.6;
+  user-select: none;
+}
+
+.diff-line-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.diff-add {
+  background: var(--sd-diff-add-bg);
+  color: var(--sd-diff-add-fg);
+}
+
+.diff-del {
+  background: var(--sd-diff-del-bg);
+  color: var(--sd-diff-del-fg);
+}
+
+/* 工具原始输出佐证行（edit/write 终态一行文本，如 "Successfully replaced N block(s) …"） */
+.toolcard-result-note {
+  opacity: 0.8;
+}
+
+/* 活动分组：一行组卡（连续 routine 卡 ≥3 折叠；details 默认关） */
+.blk-toolcall-group {
+  margin: 4px 0;
+}
+
+.toolcard-group {
+  border: 1px solid var(--sd-border-subtle);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.toolcard-group-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  padding: 4px 8px;
+  font-size: 12px;
+  background: var(--sd-surface-hover);
+  user-select: none;
+}
+
+.toolcard-group-label {
+  opacity: 0.85;
+}
+
+.toolcard-group-body {
+  padding: 2px 8px;
+}

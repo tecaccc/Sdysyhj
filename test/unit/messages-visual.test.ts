@@ -195,7 +195,7 @@ describe("Issue #47 ④ 图标 SVG 化（内联 SVG 节点存在性与统一规�
     expect((view.root.querySelector(".thinking-icon") as HTMLElement).textContent).not.toContain("💭");
   });
 
-  it("工具卡：.toolcard-icon 内同规格内联 SVG，🔧 emoji 清零；head 四段结构零变更", () => {
+  it("工具卡：.toolcard-icon 内同规格内联 SVG，🔧 emoji 清零；head 基干结构（#53 阶段二右端新增 elapsed 段）", () => {
     const view = mountAssistant();
     view.toolcallStart(0, "call-1", "bash", '{"cmd":"ls"}', "");
     const svg = headSvg(view, ".toolcard-icon");
@@ -206,12 +206,14 @@ describe("Issue #47 ④ 图标 SVG 化（内联 SVG 节点存在性与统一规�
     expect(svg?.getAttribute("fill")).toBe("none");
     expect(svg?.querySelector("path")?.getAttribute("stroke")).toBe("currentColor");
     expect((view.root.querySelector(".toolcard-icon") as HTMLElement).textContent).not.toContain("🔧");
-    // 工具卡头部结构不动（状态图标与 #D-10 定宽布局域外，此处仅锚定基干结构零回归）
+    // 工具卡头部结构（#47 基干 icon+name+summary+status 零变更；Issue #53 阶段二耗时显示在
+    // 最右端追加 elapsed 段——规格交付物 3「头部右侧 elapsed」，基干零重排）
     expect(headSpans(view, "summary.toolcard-head")).toEqual([
       "toolcard-icon",
       "toolcard-name",
       "toolcard-summary",
       "toolcard-status",
+      "toolcard-elapsed",
     ]);
   });
 });
