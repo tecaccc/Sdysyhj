@@ -98,7 +98,26 @@ export type HostToWebview =
   | { kind: "commands"; commands: SlashCommandInfo[] }
   | { kind: "models_list"; models: ModelSummary[] }
   | { kind: "usage_info"; totalTokens: number | null; contextWindow: number | null }
-  | { kind: "sessions_list"; sessions: SessionSidebarItem[]; activeSessionId: string | null };
+  | { kind: "sessions_list"; sessions: SessionSidebarItem[]; activeSessionId: string | null }
+  | {
+      /** Issue #58 C-⑩：shell 直通执行结果（宿主 child_process 直跑回发；不入 pi 会话存储）。 */
+      kind: "shell_result";
+      /** 执行 id（宿主单源序号；webview 输出卡关联键） */
+      id: string;
+      /** 执行的命令原文（已去 ! 前缀） */
+      command: string;
+      /** 进程退出码（超时/无法启动 = null） */
+      exitCode: number | null;
+      /** stdout+stderr 合流输出（已按 outputTailLines 语义截断保留尾部） */
+      output: string;
+      outputTruncated: boolean;
+      /** 执行时长（ms） */
+      durationMs: number;
+      /** 超时保护触发（30s 上限 SIGTERM 终止） */
+      timedOut: boolean;
+      /** 执行时「随下一条消息发送」开关态回显（run_shell.includeInContext 原值；卡片初始待附加态依据） */
+      includeInContext: boolean;
+    };
 
 /** Webview → 宿主 */
 export type WebviewToHost =
@@ -119,7 +138,15 @@ export type WebviewToHost =
   | { kind: "request_models" }
   | { kind: "set_model"; provider: string; modelId: string }
   | { kind: "switch_session"; sessionPath: string }
-  | { kind: "request_compact" }; // Issue #58 B-⑧：一键压缩入口（协议第三增，阶段四 sessions_list/switch_session 演进先例；恰一条新成员）
+  | { kind: "request_compact" } // Issue #58 B-⑧：一键压缩入口（协议第三增，阶段四 sessions_list/switch_session 演进先例；恰一条新成员）
+  | {
+      /** Issue #58 C-⑩：! shell 直通执行入口（宿主 child_process 工作区直跑，不入 pi 子进程）。 */
+      kind: "run_shell";
+      /** shell 命令（已去 ! 变身前缀） */
+      command: string;
+      /** 会话内粘性「不发送给模型」开关态（宿主日志留痕面：输出是否可随消息入上下文） */
+      includeInContext: boolean;
+    };
 
 export function isHostToWebview(msg: unknown): msg is HostToWebview {
   return typeof msg === "object" && msg !== null && typeof (msg as { kind?: unknown }).kind === "string";

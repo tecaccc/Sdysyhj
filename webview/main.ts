@@ -9,6 +9,7 @@ import type {
   UiMessage,
   WebviewToHost,
 } from "../src/panel/messages";
+import hljs from "highlight.js/lib/common";
 import { CommandMenuState } from "./render/commandMenu";
 import { FollowState } from "./render/followState";
 import { formatContextUsage } from "./render/format";
@@ -193,8 +194,222 @@ let liveSpeed: number | null = null;
 /** 完成定格「上轮 N tok/s」（settled 后保留至被下一轮新测量替换） */
 let frozenSpeed: number | null = null;
 
-/** A-① idle 占位符：! 直通 shell 提示行（C-⑩ 未落地 → 「（规划中）」注记不误导；与 chatPanel 模板同文）。 */
-const IDLE_PLACEHOLDER = "输入消息…（Enter 发送 / Shift+Enter 换行；@ 引用文件、/ 呼出命令、! shell 直通（规划中））";
+/** C-⑩ shell 变身态（输入以 ! 开头 = 在位；refreshShellMode 单源切换）。 */
+let shellMode = false;
+
+/** A-① idle 占位符：! 直通 shell 提示行（C-⑩ 已落地 → 实际提示，不再「（规划中）」；与 chatPanel 模板同文）。 */
+const IDLE_PLACEHOLDER = "输入消息…（Enter 发送 / Shift+Enter 换行；输入 @ 引用文件、/ 呼出命令、! shell 直通）";
+
+// ---------- Issue #58 批次 C：! Shell 直通（textarea 变身 + 宿主执行通道 + 标记块） ----------
+
+/** shell 模式占位符（变身态 placeholder，切 shell 语义）。 */
+const SHELL_PLACEHOLDER = "输入 shell 命令…（Enter 在工作区执行；删掉行首 ! 退出 shell 模式）";
+/** 标记块定界符（Issue #58 C-⑩ spec 字面）：随下一条消息附加的 shell 输出块。 */
+const SHELL_MARKER_BEGIN = "--- sdysyhj-shell-output ---";
+const SHELL_MARKER_END = SHELL_MARKER_BEGIN;
+
+/** 输入是否处于 shell 模式：文本以 ! 开头（前导空白容忍）。 */
+function shellModeActive(): boolean {
+  return inputEl.value.startsWith("!");
+}
+
+/** 尚未执行的 shell 输出条目（id = 宿主 shell_result 执行 id；随下一条消息以标记块附加）。 */
+interface ShellOutputEntry {
+  id: string;
+  command: string;
+  output: string;
+  exitCode: number | null;
+}
+const shellOutputs: ShellOutputEntry[] = [];
+/** 「不发送给模型」开关（会话内粘性，默认发送；toggle 钮 aria-pressed 承载）。 */
+let shellIncludeInContext = true;
+
+/** shell 变身三件套（webview 层手术创建——批次 A 同口径，chatPanel 模板零改动）：
+ * · $ gutter（行首 warning accent 色，宽 14px 与 #input padding 同步）；
+ * · hljs bash 高亮覆盖层（文字透明化：#input 变身态 color:transparent + 覆盖层
+ *   innerHTML = hljs.highlight(...bash).value，复用 #53 阶段一 --sd-hljs token 面）；
+ * · 「不发送给模型」toggle 钮（aria-pressed；仅本地查看语义开关）。 */
+const shellGutter = document.createElement("div");
+shellGutter.id = "shell-gutter";
+shellGutter.className = "shell-gutter";
+shellGutter.setAttribute("aria-hidden", "true");
+shellGutter.textContent = "$";
+shellGutter.hidden = true;
+inputShell.insertBefore(shellGutter, document.getElementById("cmd-menu")!);
+
+const shellOverlay = document.createElement("pre");
+shellOverlay.id = "shell-overlay";
+shellOverlay.className = "shell-overlay";
+shellOverlay.setAttribute("aria-hidden", "true");
+shellOverlay.hidden = true;
+inputShell.insertBefore(shellOverlay, document.getElementById("input")!);
+
+const shellToggle = document.createElement("button");
+shellToggle.id = "shell-include-toggle";
+shellToggle.type = "button";
+shellToggle.className = "shell-include-toggle";
+shellToggle.textContent = "不发送给模型";
+shellToggle.hidden = true;
+shellToggle.setAttribute("aria-pressed", "false"); // 默认「随下一条消息发送」在位
+shellToggle.title = "shell 输出将随下一条消息以标记块附加给模型（点击切换为仅本地查看）";
+shellToggle.addEventListener("click", () => {
+  shellIncludeInContext = !shellIncludeInContext;
+  applyShellIncludeToggle();
+});
+inputShell.appendChild(shellToggle);
+
+/** 「不发送给模型」开关状态面（aria-pressed 承载；pressed = 仅本地查看零泄漏）。
+ *  开 = 输出将随下一条消息以标记块附加（spec「随下一条消息发送」默认）；关 = 仅本地查看。 */
+function applyShellIncludeToggle(): void {
+  shellToggle.setAttribute("aria-pressed", String(!shellIncludeInContext));
+  shellToggle.title = shellIncludeInContext
+    ? "shell 输出将随下一条消息以标记块附加给模型（点击切换为仅本地查看）"
+    : "shell 输出仅本地查看，不随消息发送给模型（点击恢复随下一条消息发送）";
+  refreshShellOutputRow();
+}
+
+/** 首次 shell 执行后开关常驻（可随时切回发送；不吸附进 shell 模式防「关后不可再开」死角）。 */
+let shellFeatureUsed = false;
+
+/** shell 模式开合单源：类切换 + 高亮同步 + placeholder（shell 语义优先）+ 开关可见性。 */
+function refreshShellMode(): void {
+  const active = shellModeActive();
+  if (active !== shellMode) {
+    shellMode = active;
+    inputShell.classList.toggle("shell-active", active);
+    if (!active) shellOverlay.innerHTML = "";
+  }
+  shellGutter.hidden = !active;
+  shellOverlay.hidden = !active;
+  inputEl.placeholder = active
+    ? SHELL_PLACEHOLDER
+    : isRunning()
+      ? `运行中：输入消息以 ${sendModeEl.value === "followUp" ? "follow-up" : "steer"} 方式插话…（Enter 发送）`
+      : IDLE_PLACEHOLDER;
+  if (active) syncShellOverlay();
+  shellToggle.hidden = !(active || shellFeatureUsed);
+  refreshShellOutputRow();
+}
+
+/** 高亮覆盖层同步：几何对位（offsetLeft/Top/Width/Height 相对壳层——真浏览器逐字对齐；
+ *  jsdom 无布局恒 0 退化无害，#D-10 同口径）+ hljs bash 高亮（语言不可用 → 纯文本兑底）；
+ *  文字透明化（textarea color:transparent）与 token 着色（--sd-hljs 面）由 CSS 承担。 */
+function syncShellOverlay(): void {
+  shellOverlay.style.left = `${inputEl.offsetLeft}px`;
+  shellOverlay.style.top = `${inputEl.offsetTop}px`;
+  shellOverlay.style.width = `${inputEl.offsetWidth}px`;
+  shellOverlay.style.height = `${inputEl.offsetHeight}px`;
+  shellOverlay.scrollTop = inputEl.scrollTop; // 多行超限内滚随动（真浏览器生效）
+  const body = inputEl.value.slice(1); // 去 ! 前缀高亮命令体
+  try {
+    shellOverlay.innerHTML = hljs.highlight(body, { language: "bash" }).value;
+  } catch {
+    shellOverlay.textContent = body;
+  }
+}
+
+/** shell 输出卡（消息流内；等宽 + exit 状态色 + 随消息发送/仅本地查看注记）。 */
+function appendShellResultCard(entry: {
+  id: string;
+  command: string;
+  exitCode: number | null;
+  output: string;
+  outputTruncated: boolean;
+  durationMs: number;
+  timedOut: boolean;
+  includeInContext: boolean;
+}): void {
+  const card = document.createElement("div");
+  card.className = "shell-result-card";
+  card.dataset.shellId = entry.id;
+  const head = document.createElement("div");
+  head.className = "shell-result-head";
+  const cmdEl = document.createElement("code");
+  cmdEl.className = "shell-result-cmd";
+  cmdEl.textContent = `$ ${entry.command}`;
+  head.appendChild(cmdEl);
+  const statusEl = document.createElement("span");
+  const statusText = entry.timedOut
+    ? "超时"
+    : entry.exitCode === null
+      ? "无法执行"
+      : entry.exitCode === 0
+        ? "exit 0"
+        : `exit ${entry.exitCode}`;
+  statusEl.className =
+    entry.exitCode === 0 && !entry.timedOut ? "shell-result-status shell-result-ok" : "shell-result-status shell-result-fail";
+  statusEl.textContent = statusText;
+  head.appendChild(statusEl);
+  const metaEl = document.createElement("span");
+  metaEl.className = "shell-result-meta";
+  metaEl.textContent = `${(entry.durationMs / 1000).toFixed(1)}s`;
+  head.appendChild(metaEl);
+  card.appendChild(head);
+  if (entry.output.length > 0) {
+    const outEl = document.createElement("pre");
+    outEl.className = "shell-result-output";
+    outEl.textContent = entry.output;
+    card.appendChild(outEl);
+    if (entry.outputTruncated) {
+      const noteEl = document.createElement("div");
+      noteEl.className = "shell-result-truncated";
+      noteEl.textContent = "输出过长，仅保留尾部（截断同工具卡口径）";
+      card.appendChild(noteEl);
+    }
+  }
+  const note = document.createElement("div");
+  note.className = "shell-result-note";
+  note.textContent = entry.includeInContext
+    ? "将随下一条消息发送（标记块附加，发送后清除）"
+    : "仅本地查看（不发送给模型）";
+  card.appendChild(note);
+  messagesEl.appendChild(card);
+  applyFollowScroll();
+}
+
+/** 待发送 shell 输出行（输入区上方；随下一条消息附加，提醒用户输出将进模型上下文）。 */
+const shellOutputRow = document.createElement("div");
+shellOutputRow.id = "shell-output-row";
+shellOutputRow.className = "shell-output-row";
+shellOutputRow.hidden = true;
+inputCol.insertBefore(shellOutputRow, inputShell);
+
+function refreshShellOutputRow(): void {
+  shellOutputRow.innerHTML = "";
+  if (!shellIncludeInContext || shellOutputs.length === 0) {
+    shellOutputRow.hidden = true;
+    return;
+  }
+  shellOutputRow.hidden = false;
+  const label = document.createElement("span");
+  label.className = "shell-output-row-label";
+  label.textContent = `将随下一条消息发送：${shellOutputs.length} 段 shell 输出`;
+  shellOutputRow.appendChild(label);
+  const clearBtn = document.createElement("button");
+  clearBtn.type = "button";
+  clearBtn.className = "shell-output-clear";
+  clearBtn.textContent = "×";
+  clearBtn.title = "清除待发送 shell 输出（不发送）";
+  clearBtn.setAttribute("aria-label", "清除待发送 shell 输出");
+  clearBtn.addEventListener("click", () => {
+    shellOutputs.length = 0;
+    refreshShellMode();
+  });
+  shellOutputRow.appendChild(clearBtn);
+}
+
+/** 标记块组帧：\`! cmd\` 行 + 定界符 + 输出（尾随截断注记）—— 以 @文件引用同机制附加到 prompt 文本。 */
+function composeShellMarkerBlocks(): string {
+  // 「不发送给模型」在位 = 零泄漏（条目保留，恢复开关后随下一条消息可再附加）
+  if (shellOutputs.length === 0 || !shellIncludeInContext) return "";
+  const blocks = shellOutputs.map((e) => {
+    const clipped = e.output.length > 0 ? e.output : "（无输出）";
+    return [SHELL_MARKER_BEGIN, `$ ${e.command}`, clipped, SHELL_MARKER_END].join("\n");
+  });
+  const payload = blocks.join("\n\n");
+  shellOutputs.length = 0; // 发送后清除（spec）
+  return payload;
+}
 
 // Issue #58 B-⑧：压缩在途本地标志（busy 态单源）。驱动源 = compaction_start/end 事件翻译的
 // toast 文本（宿主零新增协议事件 → webview 侧在 toast 接入点同文联动，双面同源收敛）。
@@ -457,9 +672,8 @@ function setRunState(state: RunState): void {
   // Issue #48：插话模式降级为底部行右侧条件 chip（仅 running 显示，idle 零恒显行；
   // #send-mode 本体即 chip 载体，仍为 <select>，change 路径与 FR-CHAT-06 语义不变）
   sendModeEl.hidden = !running;
-  inputEl.placeholder = running
-    ? `运行中：输入消息以 ${sendModeEl.value === "followUp" ? "follow-up" : "steer"} 方式插话…（Enter 发送）`
-    : IDLE_PLACEHOLDER;
+  // C-⑩：shell 变身在位时占位符保持 shell 语义（refreshShellMode 单源分派；运行态翻转不打断变身教学）
+  refreshShellMode();
   // A-⑥ 队列状态机：正常收敛（running→idle）即时投递；新一轮 starting 时补投（停止后保留的条目随新轮投递）。
   // aborted/error 不入投递点：用户已表达中断，保留至下次运行（#46 语义对齐）。
   if ((wasRunning && state === "idle") || state === "starting") drainQueuedMessages();
@@ -511,10 +725,17 @@ function applyStopAlignment(): void {
 }
 
 function sendInput(): void {
+  // Issue #58 C-⑩：shell 模式 Enter = 宿主执行（不走 pi prompt 通道；发消息需退出变身）
+  if (shellModeActive()) {
+    sendShellCommand();
+    return;
+  }
   const text = inputEl.value.trim();
   // Issue #53 阶段三:附件 chip 展开为正文前缀(协议零改动:chip 文本 = @文件名,内联展开)
   const chipPrefix = attachChips.length > 0 ? attachChips.map((c) => c.text).join(" ") + "\n" : "";
-  const fullText = chipPrefix + text;
+  // Issue #58 C-⑩：待发送 shell 输出以标记块前缀附加（@文件引用同机制——正文文本组帧，发送后清除）
+  const shellPayload = composeShellMarkerBlocks();
+  const fullText = chipPrefix + (shellPayload ? shellPayload + "\n\n" : "") + text;
   if (fullText.trim().length === 0) return;
   // A-⑥：running 态 follow-up 插话即时入列本地状态（本轮结束后投递；steer 即发不占列）
   if (isRunning() && sendModeEl.value === "followUp") {
@@ -531,6 +752,22 @@ function clearComposerAfterSend(): void {
   attachChips.length = 0;
   renderAttChips();
   inputEl.value = "";
+  autoGrowInput();
+  refreshShellMode();
+  refreshSendEnabled();
+}
+
+/**
+ * C-⑩ shell 命令执行：去 ! 前缀 → post run_shell（宿主 child_process 工作区直跑）。
+ * 空命令零派发；执行不消耗待发送输出条目（标记块随下一条普通消息附加，与执行独立）。
+ */
+function sendShellCommand(): void {
+  const command = inputEl.value.slice(1).trim();
+  if (command.length === 0) return; // 仅 ! 无命令：零派发（placeholder 保持教学）
+  post({ kind: "run_shell", command, includeInContext: shellIncludeInContext });
+  shellFeatureUsed = true;
+  inputEl.value = "";
+  refreshShellMode();
   autoGrowInput();
   refreshSendEnabled();
 }
@@ -697,6 +934,7 @@ function restoreDraft(index: number): void {
   renderAttChips();
   inputEl.value = draft.text;
   autoGrowInput();
+  refreshShellMode();
   refreshSendEnabled();
   renderDraftRow();
   persistComposerState();
@@ -924,13 +1162,16 @@ inputEl.addEventListener("keydown", (event) => {
 inputEl.addEventListener("input", () => {
   // Issue #48：自动增高（内容高驱动）+ 空输入禁用态刷新（对齐 Enter 语义）
   autoGrowInput();
+  // Issue #58 C-⑩：! 前缀触发/退出 shell 变身（类切换 + 高亮同步 + placeholder）
+  refreshShellMode();
   refreshSendEnabled();
   // `/` 命令补全菜单（FR-CMD-03 ②）：随输入实时过滤
   updateCommandMenu(inputEl.value);
-  // @file 触发（FR-FILE-02，唯一文件引用入口）：输入 @ 且前一字符为行首/空白时弹出文件选择器
+  // @file 触发（FR-FILE-02，唯一文件引用入口）：输入 @ 且前一字符为行首/空白时弹出文件选择器；
+  // C-⑩ shell 模式抑制（@ 属命令语法，不弹文件选择器——自主裁决，任务单留痕）
   const pos = inputEl.selectionStart;
   const value = inputEl.value;
-  if (pos > 0 && value[pos - 1] === "@") {
+  if (!shellMode && pos > 0 && value[pos - 1] === "@") {
     const before = pos >= 2 ? value[pos - 2] : "";
     const now = Date.now();
     if ((before === "" || /\s/.test(before)) && now - lastAtTrigger > 1000) {
@@ -938,6 +1179,11 @@ inputEl.addEventListener("input", () => {
       post({ kind: "insert_file_ref" });
     }
   }
+});
+
+// C-⑩：textarea 内滚（多行超限）时覆盖层随动对位
+inputEl.addEventListener("scroll", () => {
+  if (shellMode) shellOverlay.scrollTop = inputEl.scrollTop;
 });
 
 /** 在光标处插入文本（file_ref / sendToPi 预填）。 */
@@ -984,6 +1230,7 @@ function insertAtCursor(text: string, replaceAt = false): void {
     inputEl.value = value.slice(0, start) + text + value.slice(end);
     inputEl.selectionStart = inputEl.selectionEnd = start + text.length;
   }
+  refreshShellMode(); // C-⑩：程序化改值同源刷新变身态（input 事件不派发的编程路径）
   inputEl.focus();
 }
 
@@ -1360,6 +1607,12 @@ function handleHostMessage(raw: unknown): void {
         renderQueueRow();
         persistComposerState();
       }
+      // Issue #58 C-⑩：会话切换清空待发送 shell 输出（与旧会话消息流绑定，防跨会话误附加；
+      // 输出卡随 clearMessages 一并清场——shell 执行为本地视图态不入 pi 会话存储）
+      if (shellOutputs.length > 0) {
+        shellOutputs.length = 0;
+        refreshShellOutputRow();
+      }
       break;
     }
     case "history_loaded": {
@@ -1474,11 +1727,12 @@ function handleHostMessage(raw: unknown): void {
     case "file_ref": {
       // Issue #53 阶段三:附件 chip 可视化(既有回填正文保留,chip 同步生成)
       addAttachChip(`@${msg.path}`);
-      insertAtCursor(`@${msg.path} `, true);
+      insertAtCursor(`@${msg.path} `, true); // insertAtCursor 内刷新 C-⑩ 变身态
       break;
     }
     case "input_prefill": {
       inputEl.value = msg.text;
+      refreshShellMode(); // C-⑩：宿主预填同源刷新（! 开头文本即入变身态）
       inputEl.focus();
       break;
     }
@@ -1496,6 +1750,17 @@ function handleHostMessage(raw: unknown): void {
     case "usage_info": {
       // A-③ 计量表 + A-④ 生成速度（同一条既有消息双消费，零协议改动）
       handleUsageInfo(msg.totalTokens, msg.contextWindow);
+      break;
+    }
+    case "shell_result": {
+      // Issue #58 C-⑩：宿主直跑结果 → 消息流输出卡 + 待附加条目（默认「随下一条消息发送」；
+      // 「不发送给模型」在位（或执行时关） = 仅本地查看，不入待附加面）
+      appendShellResultCard(msg);
+      shellFeatureUsed = true;
+      if (msg.includeInContext) {
+        shellOutputs.push({ id: msg.id, command: msg.command, exitCode: msg.exitCode, output: msg.output });
+      }
+      refreshShellMode();
       break;
     }
     case "sessions_list": {

@@ -1706,3 +1706,171 @@ pre code.hljs {
   cursor: wait;
   opacity: 0.62;
 }
+
+/* ---------- Issue #58 批次 C：! Shell 直通（textarea 变身 + 输出卡 + 标记块待发行） ---------- */
+
+/* C-⑩ 变身三件之一：等宽字体 + 文字透明化（高亮覆盖层承色，#input 抬升 z-index 令 caret/选区
+   绘制于覆盖层之上）；行首让位 = gutter 弹性占位（非 padding——几何随流式布局自恰）。 */
+.input-shell.shell-active #input {
+  font-family: var(--sd-font-mono);
+  color: transparent;
+  caret-color: var(--sd-input-fg);
+  position: relative;
+  z-index: 1;
+  background: transparent;
+}
+
+/* 透明文字下 placeholder 显式保可见（UA ::placeholder 不随 color 透明——显式收敛防漂移）。 */
+.input-shell.shell-active #input::placeholder {
+  color: var(--sd-fg-muted);
+}
+
+/* C-⑩ 变身三件之二：行首 $ gutter（warning accent 色；flex 首项随流顶对齐首行）。 */
+.shell-gutter {
+  align-self: flex-start;
+  flex-shrink: 0;
+  padding: 3px 4px 0 4px;
+  font-family: var(--sd-font-mono);
+  font-size: var(--sd-font-size);
+  color: var(--sd-warning);
+  user-select: none;
+}
+
+/* C-⑩ 变身三件之三：hljs bash 高亮覆盖层 —— 几何（left/top/width/height）由 JS offsetLeft 族
+   对位（真浏览器逐字对齐；jsdom 无布局退化无害，#D-10 同口径）；token 着色复用 #53 阶段一
+   --sd-hljs 桥接规则（零新增色面）；padding/font 与 #input 同源（换行一致性关键面）。 */
+.shell-overlay {
+  position: absolute;
+  z-index: 0;
+  margin: 0;
+  overflow: hidden;
+  pointer-events: none;
+  font-family: var(--sd-font-mono);
+  font-size: var(--sd-font-size);
+  line-height: normal;
+  padding: 2px 4px;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.shell-overlay code.hljs,
+.shell-overlay.hljs {
+  display: block;
+  background: transparent;
+  padding: 0;
+}
+
+/* C-⑩ 「不发送给模型」开关（shell 模式或已用 shell 后常驻；aria-pressed 承载态）。 */
+.shell-include-toggle {
+  background: var(--sd-chip-bg);
+  color: var(--sd-chip-fg);
+  border: 1px solid var(--sd-chip-border);
+  border-radius: 999px;
+  font-size: 11px;
+  padding: 1px 10px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.shell-include-toggle:hover {
+  background: var(--sd-surface-hover);
+}
+
+.shell-include-toggle[aria-pressed="true"] {
+  background: var(--sd-warning-bg);
+  border-color: var(--sd-warning-border);
+  color: var(--sd-warning);
+}
+
+/* C-⑩ shell 输出卡（消息流内；等宽 + exit 状态色三档 + 待发送/仅本地查看注记）。 */
+.shell-result-card {
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: 100%;
+  background: var(--sd-code-bg);
+  border: 1px solid var(--sd-border-subtle);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.shell-result-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  width: 100%;
+}
+
+.shell-result-cmd {
+  font-family: var(--sd-font-mono);
+  font-weight: 600;
+  word-break: break-all;
+}
+
+.shell-result-status {
+  font-size: 11px;
+  flex-shrink: 0;
+}
+
+.shell-result-ok {
+  color: var(--sd-success);
+}
+
+.shell-result-fail {
+  color: var(--sd-error);
+}
+
+.shell-result-meta {
+  color: var(--sd-fg-muted);
+  font-size: 11px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.shell-result-output {
+  width: 100%;
+  margin: 4px 0;
+  padding: 6px 8px;
+  overflow-x: auto;
+  font-family: var(--sd-font-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.shell-result-truncated,
+.shell-result-note {
+  font-size: 11px;
+  color: var(--sd-fg-muted);
+}
+
+/* C-⑩ 待发送 shell 输出行（输入区上方；「随下一条消息发送」可视提醒 + 清除钮）。 */
+.shell-output-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.shell-output-row-label {
+  font-size: 11px;
+  color: var(--sd-warning);
+}
+
+.shell-output-clear {
+  background: transparent;
+  border: none;
+  color: var(--sd-fg-muted);
+  cursor: pointer;
+  font-size: 10px;
+  padding: 0 3px;
+  border-radius: 3px;
+}
+
+.shell-output-clear:hover {
+  background: var(--sd-surface-hover);
+  color: var(--sd-fg);
+}

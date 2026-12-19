@@ -5,6 +5,7 @@
 // assistant-ui 新 UI 与 chatViewClassic 双轨注册随批次退役）；vscode 交互动作仍经
 // hostActions.ts 同名委托（TASK-009 D3 机械提取，行为零变化）。
 
+import * as childProcess from "child_process";
 import * as crypto from "crypto";
 import * as path from "path";
 import * as vscode from "vscode";
@@ -13,9 +14,17 @@ import { createHostActions, type HostActions, type StartupError } from "./hostAc
 import type { SdysyhjConfig } from "../util/config";
 import type { Logger } from "../util/log";
 import { SessionFileWatcher, defaultSessionsRoot, encodeSessionDirName, listSessions, mostRecentSession } from "../session/sessionStore";
+import { firstLine, truncateToTail } from "../util/text";
 import { isHostToWebview, type HostToWebview, type SessionSidebarItem, type WebviewToHost } from "./messages";
 
 export type { StartupError } from "./hostActions";
+
+/** Issue #58 C-⑩：! shell 直通执行超时上限（spec「如 30s」定值；超时 SIGTERM 终止）。 */
+const SHELL_TIMEOUT_MS = 30_000;
+
+/** Issue #58 C-⑩：shell 直通 spawn 函数（缺省 = child_process.spawn 直跑；测试注入 fake，
+ *  rpcClient SpawnFn 注入缝先例同构）。 */
+export type ShellSpawnFn = (command: string, options: childProcess.SpawnOptions) => childProcess.ChildProcess;
 
 export class ChatPanel implements vscode.WebviewViewProvider {
   public static readonly viewType = "sdysyhj.chatView";
@@ -39,6 +48,15 @@ export class ChatPanel implements vscode.WebviewViewProvider {
   /** 已从 session_reset 获权威活动会话 id（true 后停用启动续接推断）。 */
   private activeSessionAuthoritative = false;
 
+  // ---------- Issue #58 C-⑩：! Shell 直通宿主执行通道 ----------
+
+  /** shell 在途标志（独立 in-flight——自主裁决留痕：不复用 #46 sessionOpInFlight，该守卫属会话
+   * 重建域而 shell 独立于 pi 子进程（pi turn 运行中可并存执行）；仅防 shell 自身并发重入。
+   * 在途重复触发吞并 + toast 提示（#46 吞并语义同构）。 */
+  private shellInFlight = false;
+  /** shell 执行序（宿主单源执行 id：shell-1…）。 */
+  private shellSeq = 0;
+
   constructor(
     private readonly context: vscode.ExtensionContext,
     private readonly bridge: PiBridge,
@@ -49,7 +67,9 @@ export class ChatPanel implements vscode.WebviewViewProvider {
     /** 无工作区打开时为 true：允许聊天，提示文件工具受限 */
     private readonly noWorkspace: boolean,
     private readonly sessionsRoot?: string,
-    private readonly getStartupError: () => StartupError | null = () => null
+    private readonly getStartupError: () => StartupError | null = () => null,
+    /** Issue #58 C-⑩：shell 直通 spawn 函数（测试注入用；缺省 = child_process.spawn 直跑） */
+    private readonly shellSpawn: ShellSpawnFn = (command, options) => childProcess.spawn(command, options)
   ) {
     this.actions = createHostActions({
       bridge: this.bridge,
@@ -251,9 +271,112 @@ export class ChatPanel implements vscode.WebviewViewProvider {
         // sessionOpInFlight 覆盖，宿主零新增守卫；失败 = error 卡承接，成功 = compaction 事件 toast）
         await this.guard(() => this.bridge.compact(), "上下文压缩失败");
         break;
+      case "run_shell":
+        // Issue #58 C-⑩：! shell 直通 —— 宿主 child_process 工作区直跑（不入 pi 子进程；
+        // 独立 shellInFlight 守卫与 pi turn 并存安全；结果经 shell_result 回发输出卡）
+        this.runShell(msg.command, msg.includeInContext);
+        break;
       default:
         break;
     }
+  }
+
+  /**
+   * Issue #58 C-⑩：! shell 直通宿主执行 —— 工作区 cwd child_process 直跑（shell:true 平台 shell；
+   * 不入 pi 子进程，pi turn 运行中可并存执行）。超时 30s（spawn timeout → SIGTERM 终止）；
+   * stdout+stderr 合流后按 outputTailLines 语义截断保留尾部（FR-CHAT-04 工具卡同源口径）；
+   * 结果经 shell_result 回发（webview 输出卡呈现 exit 状态色）。并发防护 = 独立 shellInFlight
+   * 标志（自主裁决留痕：不复用 #46 sessionOpInFlight —— 该守卫属会话重建域，shell 与之正交；
+   * 在途重复触发吞并 + toast 提示）。includeInContext = 会话内粘性「不发送给模型」开关态，
+   * 宿主日志留痕面（标记块组帧在 webview 侧，宿主不另存 shell 执行台账）。
+   */
+  private runShell(command: string, includeInContext: boolean): void {
+    const trimmed = command.trim();
+    if (trimmed.length === 0) return; // 空命令零派发（webview 侧已拦，宿主兑底）
+    if (this.shellInFlight) {
+      this.logger.info(
+        `忽略重复 shell 执行：${firstLine(trimmed, 80)}（已有命令在途，Issue #58 C-⑩ 并发守卫）`
+      );
+      this.post({ kind: "toast", text: "已有 shell 命令在执行，请等待其完成。" });
+      return;
+    }
+    this.shellInFlight = true;
+    const id = `shell-${++this.shellSeq}`;
+    const startedAt = Date.now();
+    this.logger.info(
+      `shell 直通执行（${includeInContext ? "输出可随消息入上下文" : "仅本地查看"}）：${firstLine(trimmed, 80)}`
+    );
+    let child: childProcess.ChildProcess;
+    try {
+      child = this.shellSpawn(trimmed, { cwd: this.cwd, shell: true, timeout: SHELL_TIMEOUT_MS });
+    } catch (err) {
+      // 同步 spawn 抛出（异常参数等罕见面）：收敛为结果卡呈现，守卫复位
+      this.shellInFlight = false;
+      this.post({
+        kind: "shell_result",
+        id,
+        command: trimmed,
+        exitCode: null,
+        output: `无法执行：${err instanceof Error ? err.message : String(err)}`,
+        outputTruncated: false,
+        durationMs: Date.now() - startedAt,
+        timedOut: false,
+        includeInContext,
+      });
+      return;
+    }
+    let combined = "";
+    let finished = false;
+    child.stdout?.setEncoding("utf8");
+    child.stderr?.setEncoding("utf8");
+    child.stdout?.on("data", (chunk: string) => {
+      combined += chunk;
+    });
+    child.stderr?.on("data", (chunk: string) => {
+      combined += chunk;
+    });
+    const finish = (exitCode: number | null, signal: NodeJS.Signals | null): void => {
+      if (finished) return; // spawn 失败时 error 后 close 仍会到达 —— 首达收敛幂等
+      finished = true;
+      this.shellInFlight = false;
+      const timedOut = exitCode === null && signal === "SIGTERM"; // spawn timeout 以 SIGTERM 终止
+      let full = combined;
+      if (timedOut) {
+        full += `${full.length > 0 ? "\n" : ""}（命令超过 ${SHELL_TIMEOUT_MS / 1000}s 上限，已强制终止）`;
+      }
+      const { text, truncated } = truncateToTail(full, this.getConfig().outputTailLines);
+      this.post({
+        kind: "shell_result",
+        id,
+        command: trimmed,
+        exitCode,
+        output: text,
+        outputTruncated: truncated,
+        durationMs: Date.now() - startedAt,
+        timedOut,
+        includeInContext,
+      });
+    };
+    child.on("close", (code: number | null, signal: NodeJS.Signals | null) => finish(code, signal));
+    child.on("error", (err: Error) => {
+      // spawn 失败（ENOENT 等）：close 不必达 —— 直接收敛为结果卡（exitCode null 呈现错误色）
+      if (finished) return;
+      finished = true;
+      this.shellInFlight = false;
+      const message = `无法执行：${err.message}`;
+      const { text, truncated } = truncateToTail(message, this.getConfig().outputTailLines);
+      this.post({
+        kind: "shell_result",
+        id,
+        command: trimmed,
+        exitCode: null,
+        output: text,
+        outputTruncated: truncated,
+        durationMs: Date.now() - startedAt,
+        timedOut: false,
+        includeInContext,
+      });
+    });
   }
 
   /** @file 文件选择器（FR-FILE-02）：hostActions 委托。 */
@@ -340,7 +463,7 @@ export class ChatPanel implements vscode.WebviewViewProvider {
     <div class="content-col" id="input-col">
       <div class="input-shell" id="input-shell">
         <div id="cmd-menu" class="cmd-menu" role="listbox" aria-label="命令补全" hidden></div>
-        <textarea id="input" rows="2" placeholder="输入消息…（Enter 发送 / Shift+Enter 换行；输入 @ 引用文件、/ 呼出命令、! shell 直通（规划中））"></textarea>
+        <textarea id="input" rows="2" placeholder="输入消息…（Enter 发送 / Shift+Enter 换行；输入 @ 引用文件、/ 呼出命令、! shell 直通）"></textarea>
         <button id="btn-send" aria-label="发送" title="发送" disabled>
           <svg class="btn-send-icon-up" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false">
             <path d="M6.8 12.9V7.1H3.9L8 3.1l4.1 4H9.2v5.8Z" fill="currentColor" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" />

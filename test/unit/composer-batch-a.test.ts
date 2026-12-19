@@ -1,6 +1,7 @@
 // Issue #58 批次 A（TASK-033）Composer 交互深化单测——纯 webview 层七项（A-①~A-⑦）：
-//   A-① placeholder 教学补全：idle 占位符含「! shell 直通（规划中）」——C-⑩ 未落地前文案位
-//     不空指（不误导措辞）；与 chatPanel 模板 HTML 同文（宿主初始值）+ setRunState 运行态复位同文；
+//   A-① placeholder 教学补全：idle 占位符含「! shell 直通」——C-⑩ 落地后实际提示（批次 C
+//     随落地去「（规划中）」注记，spec §5）；与 chatPanel 模板 HTML 同文（宿主初始值）+
+//     setRunState 运行态复位同文；
 //   A-② 模型按钮运行中 wait 态：.running 类切换（cursor:wait + opacity .62 仅样式）；
 //   A-③ 上下文计量表：usage-line 升级 <div role="meter">（aria-valuenow/valuetext + 填充条
 //     三档变色 75/90 --sd-accent/warning/error + 剩余量短文本）；数据源 = 既有 usage_info 零协议改动；
@@ -169,9 +170,9 @@ function resetComposerFixtures(): void {
 // ---------- A-① placeholder 教学补全 ----------
 
 describe("A-① placeholder 教学补全（! shell 直通提示行；不空指不误导）", () => {
-  it("宿主模板初始 placeholder 含「! shell 直通（规划中）」（C-⑩ 未落地前的等效不误导措辞）", () => {
+  it("宿主模板初始 placeholder 含「! shell 直通」实际提示（C-⑩ 落地后「规划中」注记清零）", () => {
     expect(inputEl().placeholder).toContain("! shell 直通");
-    expect(inputEl().placeholder).toContain("规划中");
+    expect(inputEl().placeholder).not.toContain("规划中"); // 批次 C 随落地更新为实际提示（spec §5）
     // 不空指：@ / / / ! 三入口提示齐备
     expect(inputEl().placeholder).toContain("@ 引用文件");
     expect(inputEl().placeholder).toContain("/ 呼出命令");
@@ -179,12 +180,12 @@ describe("A-① placeholder 教学补全（! shell 直通提示行；不空指�
 
   it("宿主模板源与运行态复位同文（双源一致性——setRunState 回 idle 后模板原文恢复）", () => {
     const template = read("src/panel/chatPanel.ts");
-    expect(template).toContain("! shell 直通（规划中）");
+    expect(template).toContain("! shell 直通）");
     setRunState("streaming");
     expect(inputEl().placeholder).toContain("插话");
     setRunState("idle");
     expect(inputEl().placeholder).toContain("! shell 直通");
-    expect(inputEl().placeholder).toContain("规划中");
+    expect(inputEl().placeholder).not.toContain("规划中");
   });
 });
 
