@@ -124,3 +124,4 @@
 | 70 | feature | 2026-12-20 0x:xx | 视觉精修③（同源拆分）：间距与圆角韵律——space 五档全量采用 + 圆角三档统一（FR-CHAT-10② 8px 冻结收编不改动）+ 气泡/卡头/设置行密度重调；与 #69 消息密度一处联调点声明在案；REST 201 type:feature+agent:todo | open(agent:todo) |
 | 71 | feature | 2026-12-20 0x:xx | 视觉精修④（同源拆分）：动效体系——sd-msg-enter 入场 + 过渡 token 化 + 悬停质感 + reduced-motion 降级；前置依赖 #68（hover-fill 消费方）正文声明；流式热路径零新增（R-37 门禁不触碰）；REST 201 type:feature+agent:todo | open(agent:todo) |
 | 68~71 | feature×4 | 2026-12-20 18:0x | 对方会话「视觉精修 pass」四连(①色彩重量/②排版/③间距圆角/④动效);分诊 todo;自主裁决排队:#66/#67 分钟级先行→治理批→视觉四连(依赖序) | open ×4 |
+| 62~71 | feature×10 | 2026-12-21 00:4x | 「全部解决」批次收官:v0.1.22 双通道确认(run 50647835566);治理六+视觉四连回写 agent:done+completed ×10 | closed |
