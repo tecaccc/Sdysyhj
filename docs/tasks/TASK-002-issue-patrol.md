@@ -119,3 +119,7 @@
 | 66/67 | feature×2(R-56/57) | 2026-12-20 02:3x | b 槽独有:死代码三度沉底/mkdtemp 泄漏;自主裁决即刻处置(分钟级) | 处置中 |
 | 66 | feature(R-56) | 2026-12-20 02:2x | 巡检收讫:b 槽 R-56 openSettings 死代码三度登记未删零载体;创建时未挂 todo,本轮补齐(REST 200)+评论留档 7872436300;与 #62 P-24 同族 | open(agent:todo) |
 | 67 | feature(R-57) | 2026-12-20 02:2x | 巡检收讫:b 槽 R-57 host-shell-batchC mkdtemp 零清理(累积 11+);创建时未挂 todo,本轮补齐(REST 200)+评论留档 7872440291;测试基建分钟级 | open(agent:todo) |
+| 68 | feature | 2026-12-20 0x:xx | 人类指令直建（视觉精修四连拆分①，同源=整脸视觉走查诊断）：色彩重量级——轻量派生层 surface-subtle/hover-fill 单色交互系统/user-tint 替换重色引用（surface-hover×20/气泡实底亲证计数在案）；color-mix 百分比静态断言锚定；REST 201 type:feature+agent:todo | open(agent:todo) |
+| 69 | feature | 2026-12-20 0x:xx | 视觉精修②（同源拆分）：排版体系——五档字阶（69 处硬编码收敛）+ 字重 500/600 语义 + 字距微调 + 正文行高 1.7；零依赖可并行；REST 201 type:feature+agent:todo | open(agent:todo) |
+| 70 | feature | 2026-12-20 0x:xx | 视觉精修③（同源拆分）：间距与圆角韵律——space 五档全量采用 + 圆角三档统一（FR-CHAT-10② 8px 冻结收编不改动）+ 气泡/卡头/设置行密度重调；与 #69 消息密度一处联调点声明在案；REST 201 type:feature+agent:todo | open(agent:todo) |
+| 71 | feature | 2026-12-20 0x:xx | 视觉精修④（同源拆分）：动效体系——sd-msg-enter 入场 + 过渡 token 化 + 悬停质感 + reduced-motion 降级；前置依赖 #68（hover-fill 消费方）正文声明；流式热路径零新增（R-37 门禁不触碰）；REST 201 type:feature+agent:todo | open(agent:todo) |
