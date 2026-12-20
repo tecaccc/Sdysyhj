@@ -82,6 +82,11 @@ export class ChatPanel implements vscode.WebviewViewProvider {
    * 重建域而 shell 独立于 pi 子进程（pi turn 运行中可并存执行）；仅防 shell 自身并发重入。
    * 在途重复触发吞并 + toast 提示（#46 吞并语义同构）。 */
   private shellInFlight = false;
+  /** Issue #62/R-52 F-3（#58 核验报告非阻塞项承接）：shell 在途期间 session_reset 已达
+   * （会话切换钩子置位）——迟达结果仅本地查看回发（runShell finish/error 处消费），
+   * 旧会话的 shell 输出不随新会话消息入上下文（webview 侧 session_reset 清 shellOutputs
+   * 的宿主侧兑底，原缺口 = 结果卡落新会话视图且 includeInContext 对新会话生效）。 */
+  private shellSessionChanged = false;
   /** shell 执行序（宿主单源执行 id：shell-1…）。 */
   private shellSeq = 0;
 
@@ -115,6 +120,11 @@ export class ChatPanel implements vscode.WebviewViewProvider {
         this.bridge.onAny((event) => {
           if (event.kind === "session_reset") {
             this.activeSessionAuthoritative = true; // 权威承接后停用启动续接推断
+            // Issue #62/R-52 F-3：会话切换复位 shell 在途守卫——原无 session_reset 钩子，
+            // 执行中切会话（≤30s 窗）新会话首条 shell 被旧在途吞并；复位后新会话可即时执行
+            // （旧 child 照常收敛回发，迟达结果按 shellSessionChanged 仅本地查看）。
+            if (this.shellInFlight) this.shellSessionChanged = true;
+            this.shellInFlight = false;
           }
           if (event.kind === "session_reset" || event.kind === "session_name" || event.kind === "external_change") {
             this.pushSessionsList(event.kind === "session_reset" ? event.sessionId : undefined);
@@ -406,10 +416,17 @@ export class ChatPanel implements vscode.WebviewViewProvider {
       if (finished) return; // spawn 失败时 error 后 close 仍会到达 —— 首达收敛幂等
       finished = true;
       this.shellInFlight = false;
+      // Issue #62/R-52 F-3：在途期间会话已切换 → 迟达结果仅本地查看（includeInContext 归 false，
+      // 不随新会话消息入上下文）；命令/输出照常回发（webview 侧 session_reset 已清待发面）。
+      const lateForOtherSession = this.shellSessionChanged;
       const timedOut = exitCode === null && signal === "SIGTERM"; // spawn timeout 以 SIGTERM 终止
       let full = combined;
       if (timedOut) {
         full += `${full.length > 0 ? "\n" : ""}（命令超过 ${SHELL_TIMEOUT_MS / 1000}s 上限，已强制终止）`;
+      }
+      if (lateForOtherSession) {
+        full += `${full.length > 0 ? "\n" : ""}（会话已切换，本结果仅本地查看，不随消息发送）`;
+        this.shellSessionChanged = false;
       }
       const { text, truncated } = truncateToTail(full, this.getConfig().outputTailLines);
       this.post({
@@ -421,7 +438,7 @@ export class ChatPanel implements vscode.WebviewViewProvider {
         outputTruncated: truncated,
         durationMs: Date.now() - startedAt,
         timedOut,
-        includeInContext,
+        includeInContext: includeInContext && !lateForOtherSession,
       });
     };
     child.on("close", (code: number | null, signal: NodeJS.Signals | null) => finish(code, signal));
@@ -430,7 +447,10 @@ export class ChatPanel implements vscode.WebviewViewProvider {
       if (finished) return;
       finished = true;
       this.shellInFlight = false;
-      const message = `无法执行：${err.message}`;
+      // Issue #62/R-52 F-3：在途期间会话已切换 → 迟达错误结果同样仅本地查看
+      const lateForOtherSession = this.shellSessionChanged;
+      if (lateForOtherSession) this.shellSessionChanged = false;
+      const message = `无法执行：${err.message}${lateForOtherSession ? "\n（会话已切换，本结果仅本地查看，不随消息发送）" : ""}`;
       const { text, truncated } = truncateToTail(message, this.getConfig().outputTailLines);
       this.post({
         kind: "shell_result",
@@ -441,7 +461,7 @@ export class ChatPanel implements vscode.WebviewViewProvider {
         outputTruncated: truncated,
         durationMs: Date.now() - startedAt,
         timedOut: false,
-        includeInContext,
+        includeInContext: includeInContext && !lateForOtherSession,
       });
     });
   }

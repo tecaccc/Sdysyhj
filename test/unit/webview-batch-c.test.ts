@@ -482,3 +482,124 @@ describe("C-⑩ 变身边界与源码锚", () => {
     expect(read("src/bridge/rpcClient.ts")).not.toContain("run_shell");
   });
 });
+
+// ---------- ⑥ Issue #62/R-52 F-1/F-2（#58 核验报告非阻塞项承接，TASK-040 治理批） ----------
+
+describe("R-52/F-1 空正文拦发：待发送 shell 输出在场 × 空输入 Enter = 零派发（与发送钮同态 disabled 对称）", () => {
+  it("空输入 × 1 段待发送输出：Enter 拦发（零 prompt 派发）+ 输出保持待发送态（不吞条目）", () => {
+    resetShellFixtures();
+    sendShellResult({ id: "shell-1", command: "ls -la", output: "file-a", includeInContext: true });
+    expect(outputRowEl().hidden).toBe(false); // 待发送行在场（自动入待发面）
+    enterKeydown(); // 误触 Enter：此前发仅标记块 prompt，现拦发
+    expect(prompts()).toHaveLength(0);
+    expect(runShellPayloads()).toHaveLength(0); // 非 shell 变身（空输入非 ! 开头）
+    expect(outputRowEl().hidden).toBe(false); // 条目保持（composeShellMarkerBlocks 零调用——不吞）
+    expect(outputRowEl().textContent).toContain("1 段 shell 输出"); // 待发送面原样
+    // 随下一条带正文消息照常附加（拦发不阻断正常路径）
+    typeText("帮我看下这个输出");
+    enterKeydown();
+    expect(prompts()).toHaveLength(1);
+    expect(prompts()[0].text).toContain("帮我看下这个输出");
+    expect(prompts()[0].text).toContain("--- sdysyhj-shell-output ---");
+    expect(prompts()[0].text).toContain("$ ls -la");
+  });
+
+  it("发送钮同态对称判据：同态（空输入 + 待发送输出）#btn-send disabled = Enter 零派发；打字后钮启用 + Enter 可发", () => {
+    resetShellFixtures();
+    sendShellResult({ id: "shell-1", command: "pwd", output: "/w", includeInContext: true });
+    const btn = document.getElementById("btn-send") as HTMLButtonElement;
+    expect(btn.disabled).toBe(true); // 钮同态 disabled（修复前 Enter 可发 = 不对称本体）
+    enterKeydown();
+    expect(prompts()).toHaveLength(0); // 修复后 Enter ≡ 钮语义（对称收敛）
+    typeText("带正文发送");
+    expect(btn.disabled).toBe(false);
+    enterKeydown();
+    expect(prompts()).toHaveLength(1);
+    expect(prompts()[0].text).toContain("/w"); // 标记块随带正文消息附加
+    expect(prompts()[0].text).toContain("带正文发送");
+  });
+
+  it("「不发送给模型」关态：空输入 Enter 零派发维持（输出不入组帧面，无标记块可发）——关态非拦发回归", () => {
+    resetShellFixtures();
+    sendShellResult({ id: "shell-1", command: "secret", output: "v", includeInContext: true });
+    toggleEl().click(); // 关：仅本地查看（composeShellMarkerBlocks 恒返回 ""）
+    enterKeydown();
+    expect(prompts()).toHaveLength(0);
+    expect(outputRowEl().textContent).not.toContain("1 段"); // 关态待发送行收敛（既有语义）
+  });
+
+  it("附件 chip 面豁留（阶段三语义）：空输入 × chip 在场 Enter 照常发（chip = 用户显式附加动作，非自动入待发面）", () => {
+    resetShellFixtures();
+    window.dispatchEvent(new MessageEvent("message", { data: { kind: "file_ref", path: "src/a.ts" } }));
+    // file_ref → attach chip + 光标插入 @src/a.ts（insertAtCursor 注入正文）——豁留判读的
+    // 前提是 chip 显式动作面；本用例锚定「chip 前缀 + 正文」既有通道不受 F-1 拦发影响
+    typeText("");
+    inputEl().setSelectionRange(0, 0);
+    // 显式构造纯 chip 承载面：正文清空、chip 在场（粘贴折叠同构）
+    inputEl().value = "";
+    inputEl().dispatchEvent(new Event("input", { bubbles: true }));
+    expect(prompts()).toHaveLength(0);
+    typeText("正文");
+    enterKeydown();
+    expect(prompts()).toHaveLength(1);
+    expect(prompts()[0].text).toContain("@src/a.ts");
+    expect(prompts()[0].text).toContain("正文");
+  });
+});
+
+describe("R-52/F-2 按钮标签 shellMode 感知：running+变身态 aria/title 切「执行 shell 命令」（实发 run_shell）", () => {
+  it("running + ! 命令在位：#btn-send aria/title =「执行 shell 命令」非「插话发送（steer）」；点击实发 run_shell", () => {
+    resetShellFixtures();
+    setRunState("streaming");
+    typeText("!git status");
+    const btn = document.getElementById("btn-send") as HTMLButtonElement;
+    expect(btn.hidden).toBe(false);
+    expect(btn.getAttribute("aria-label")).toBe("执行 shell 命令");
+    expect(btn.title).toBe("执行 shell 命令");
+    expect(btn.getAttribute("aria-label")).not.toContain("插话"); // 标签背离修复判据
+    btn.click(); // 读屏预告 = 实际动作
+    expect(runShellPayloads()).toHaveLength(1);
+    expect(runShellPayloads()[0].command).toBe("git status");
+    expect(messageKinds().filter((k) => k === "prompt")).toHaveLength(0);
+    setRunState("idle");
+  });
+
+  it("running + followUp chip + ! 命令：仍 shell 执行语义（sendMode chip 不劫持 shell 态标签）", () => {
+    resetShellFixtures();
+    setRunState("streaming");
+    const chip = document.getElementById("send-mode") as HTMLSelectElement;
+    chip.value = "followUp";
+    chip.dispatchEvent(new Event("change", { bubbles: true }));
+    typeText("!ls");
+    const btn = document.getElementById("btn-send") as HTMLButtonElement;
+    expect(btn.getAttribute("aria-label")).toBe("执行 shell 命令");
+    expect(btn.title).not.toContain("排队"); // F-2 修复：标签不再背离实际动作
+    setRunState("idle");
+  });
+
+  it("running 非 shell 态维持既有标签（插话/排队——FR-CHAT-10③ 运行态修订裁决仍 open = F-6 豁留，零扩权）", () => {
+    resetShellFixtures();
+    setRunState("streaming");
+    const chip = document.getElementById("send-mode") as HTMLSelectElement;
+    chip.value = "steer"; // 基线自设（前用例可能已切 followUp，chip 为模块态跨用例存留）
+    chip.dispatchEvent(new Event("change", { bubbles: true }));
+    typeText("普通插话文本");
+    const btn = document.getElementById("btn-send") as HTMLButtonElement;
+    expect(btn.getAttribute("aria-label")).toContain("插话"); // steer 缺省
+    chip.value = "followUp";
+    chip.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(btn.getAttribute("aria-label")).toContain("排队");
+    setRunState("idle");
+    typeText("");
+  });
+
+  it("idle 态「发送」逐字维持（FR-CHAT-10③ idle 口径零触碰——含 ! 在位态）", () => {
+    resetShellFixtures();
+    setRunState("idle"); // 基线自设（前用例失败中止可能遗留 streaming 态）
+    typeText("!ls");
+    const btn = document.getElementById("btn-send") as HTMLButtonElement;
+    expect(btn.getAttribute("aria-label")).toBe("发送");
+    expect(btn.title).toBe("发送");
+    typeText("");
+  });
+});

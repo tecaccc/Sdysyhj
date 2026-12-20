@@ -541,6 +541,12 @@ function showError(message: string, hint?: string): void {
 }
 
 function showToast(text: string): void {
+  // Issue #63/R-53：toast 落点在 errors-col，设置路由在位期间被路由隐藏且 4s 自删零回看
+  // （auto-compaction 完成/已中止、run_state error detail、新建会话在途等宿主推送全盲）。
+  // 修复（Issue 规格最小面 = 屏内状态行镜像通道，#59 guard error 卡镜像同款）：路由在位时
+  // 镜像非错误态文本至 settingsStatus 行（不挂 error 变色类），屏内可见；后续 settings_state /
+  // 写入反馈/新镜像自然覆盖（状态行单行语义）；退出路由后主落点照常（4s 自删不变）。
+  if (settingsRouteActive) setSettingsStatus(text);
   const toast = document.createElement("div");
   toast.className = "toast";
   toast.textContent = text;
@@ -688,15 +694,25 @@ function setRunState(state: RunState): void {
 // ---------- 输入区 ----------
 
 /** A-⑤/#48 演进：#btn-send 恒发送语义——idle 常显（空输入禁用，40% 透明由 CSS 承担）；
- * running 空输入隐藏（停止钮承接中止）、打字重现，aria 联动 sendMode chip（插话/排队）。 */
+ * running 空输入隐藏（停止钮承接中止）、打字重现，aria 联动 sendMode chip（插话/排队）。
+ * Issue #62/R-52 F-2（#58 核验报告非阻塞项承接）：shell 变身在位时点击实发 run_shell
+ * （sendInput 同一分派）——running 态 aria/title 同步切 shell 执行语义，不再沿用「插话发送
+ * （steer）」与实际动作背离（读屏用户收到错误动作预告）；idle 态「发送」逐字维持
+ * （FR-CHAT-10③ idle 口径）；running 非 shell 态插话/排队标签维持（FR-CHAT-10③ 运行态
+ * 修订裁决仍 open = F-6 豁留注记，见 TASK-040 治理批）。 */
 function refreshSendEnabled(): void {
   const running = isRunning();
+  const shell = shellModeActive();
   const empty = inputEl.value.trim().length === 0;
   if (running) {
     sendBtn.hidden = empty;
     sendBtn.disabled = empty;
     if (!empty) {
-      const label = sendModeEl.value === "steer" ? "插话发送（steer）" : "排队至本轮结束（follow-up）";
+      const label = shell
+        ? "执行 shell 命令"
+        : sendModeEl.value === "steer"
+          ? "插话发送（steer）"
+          : "排队至本轮结束（follow-up）";
       sendBtn.setAttribute("aria-label", label);
       sendBtn.title = label;
     }
@@ -734,6 +750,15 @@ function sendInput(): void {
     return;
   }
   const text = inputEl.value.trim();
+  // Issue #62/R-52 F-1（#58 核验报告非阻塞项承接）：空正文 × 待发送 shell 输出在场 = 拦发。
+  // 此前误触 Enter 会把仅标记块（零正文）prompt 单独发给模型——shell 输出为执行后自动入
+  // 待发面（无显式附加动作），与发送钮同态 disabled 不对称；拦发后输出保持待发送态，随
+  // 下一条带正文消息附加（清除钮/「不发送」开关缓解面不变）。判定须在 composeShellMarkerBlocks
+  // 之前——其发送即清除，拦发路径不可吞条目。附件 chip 面豁留（阶段三语义）：chip 为用户
+  // 显式附加动作，非自动入待发面（核验报告「非 C 新引入回归」判读维持）。
+  if (text.length === 0 && attachChips.length === 0 && shellOutputs.length > 0 && shellIncludeInContext) {
+    return;
+  }
   // Issue #53 阶段三:附件 chip 展开为正文前缀(协议零改动:chip 文本 = @文件名,内联展开)
   const chipPrefix = attachChips.length > 0 ? attachChips.map((c) => c.text).join(" ") + "\n" : "";
   // Issue #58 C-⑩：待发送 shell 输出以标记块前缀附加（@文件引用同机制——正文文本组帧，发送后清除）

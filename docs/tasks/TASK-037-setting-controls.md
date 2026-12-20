@@ -77,7 +77,7 @@
 - **datalist UA 建议面**：jsdom 不渲染 UA 原生建议下拉（option 集合面已断言；下拉观感/过滤行为属浏览器域）——与「分段钮/步进钮」同为实机核验项。
 - **combobox 时效注记**：thinking 级别实拉 = 当前会话模型的可用级别（pi 侧 get_available_thinking_levels）；thinkingDefault 为启动期取值键（写入即持久化，新会话生效——#59 生效边界注记继承，屏内尾注未改）。
 - **browse 通道取消语义**：showOpenDialog 用户取消 = undefined → path:null 回推零写入；宿主 showOpenDialog 异常（guard 面）→ error 卡承接 + 零回推（webview 无挂起态——点击即消息，失败可再点）。
-- **issue 原文对读缺口**：平台禁操作纪律（TASK-035 F-7 / TASK-036 同款），规格以库内同源载体为权威面（TASK-033 §3 #60 行 + #59 预留接口位）；如有字面出入以平台原文为准回改。
+- **issue 原文对读缺口**：平台禁操作纪律（TASK-035 F-7 / TASK-036 同款），规格以库内同源载体为权威面（TASK-033-settings-issues §3 #60 行 + #59 预留接口位【撞号消歧见 033 头部注记，Issue #65/R-55】）；如有字面出入以平台原文为准回改。
 
 ## 建议后续
 

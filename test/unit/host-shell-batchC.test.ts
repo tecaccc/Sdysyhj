@@ -20,7 +20,7 @@ import * as path from "path";
 import { EventEmitter } from "events";
 import { PassThrough } from "stream";
 import type { ChildProcess, SpawnOptions as ChildProcessSpawnOptions } from "child_process";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { ChatPanel, type ShellSpawnFn } from "../../src/panel/chatPanel";
 import { PiBridge, type SessionWatcherLike } from "../../src/bridge/piBridge";
 import type { ResolvedRuntime } from "../../src/bridge/rpcTransport";
@@ -31,6 +31,13 @@ import { FakeRpcClient } from "../helpers/fake-rpc-client";
 
 const runtime: ResolvedRuntime = { source: "bundled", command: "node", baseArgs: ["/tmp/cli.js"], detail: "test" };
 const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "sdysyhj-host-shell-c-"));
+
+// Issue #67/R-57：mkdtemp 工作目录用后清理（家法同款 = paste-badge/host-settings 等同窗五文件
+// afterAll rmSync 先例；此前零清理 = 每全量跑泄漏一个空目录，/tmp 实测累积十数只）；
+// beforeAll 死 import 随本批剥除（此前导入零调用）。
+afterAll(() => {
+  fs.rmSync(workDir, { recursive: true, force: true });
+});
 
 /** 数据事件经 PassThrough 异步派发——close 注入前先冲刷（真实 child 的 close 在 stdio 排空后）。 */
 const flush = async () => {
@@ -62,6 +69,7 @@ class FakeShellChild extends EventEmitter {
 
 interface Harness {
   panel: ChatPanel;
+  bridge: PiBridge;
   logger: MemoryLogger;
   hostPosts: HostToWebview[];
   spawnCalls: Array<{ command: string; options: ChildProcessSpawnOptions }>;
@@ -147,6 +155,7 @@ function makePanel(options: { tailLines?: number; shellSpawn?: ShellSpawnFn } = 
       await flush();
     },
     shellResults: () => hostPosts.filter((m) => m.kind === "shell_result") as never,
+    bridge,
   };
 }
 
@@ -396,5 +405,69 @@ describe("C-⑩ 协议与实现源码锚（恰两条新成员 + 守卫裁决留�
     const panelSrc = fs.readFileSync(path.join(repoRoot, "src", "panel", "chatPanel.ts"), "utf8");
     expect(panelSrc).toContain("private shellInFlight = false;");
     expect(panelSrc).toContain("shell 独立于 pi 子进程"); // 裁决留痕注释锚
+  });
+});
+
+// ---------- ⑥ Issue #62/R-52 F-3（#58 核验报告非阻塞项承接，TASK-040 治理批） ----------
+
+describe("R-52/F-3 shell 在途 × session_reset：守卫复位 + 迟达结果仅本地查看", () => {
+  it("在途会话切换：新会话首条 shell 可即时执行（守卫复位）+ 旧在途迟达结果 includeInContext=false + 切换注记", async () => {
+    const h = makePanel();
+    await dispatchRunShell(h, "old-session-cmd", true);
+    expect(h.spawnCalls).toHaveLength(1);
+    // 在途窗口内会话切换（bridge session_reset 事件——switch_session/new_session 权威清场信号）
+    h.bridge.emit("session_reset", { sessionId: "s-new", name: "新会话" });
+    // F-3 修复判据①：守卫随 session_reset 复位——新会话首条 shell 不再被旧在途吞并（原 ≤30s 窗）
+    await dispatchRunShell(h, "new-session-cmd", true);
+    expect(h.spawnCalls).toHaveLength(2);
+    expect(h.spawnCalls[1].command).toBe("new-session-cmd");
+    const toasts = h.hostPosts.filter((m) => m.kind === "toast") as Array<{ text: string }>;
+    expect(toasts.some((t) => t.text.includes("已有 shell 命令在执行"))).toBe(false);
+    // F-3 修复判据②：旧在途迟达结果 = 仅本地查看（includeInContext 归 false，不随新会话消息入上下文）
+    h.children[0].stdout.write("old-output");
+    await flush();
+    h.children[0].closeWith(0);
+    await flush();
+    const old = h.shellResults().find((r) => r.command === "old-session-cmd");
+    expect(old).toBeDefined();
+    expect(old!.includeInContext).toBe(false);
+    expect(old!.output).toContain("会话已切换");
+    expect(old!.output).toContain("仅本地查看");
+    expect(old!.exitCode).toBe(0); // 结果照常回发（本地可见——丢弃输出更糟）
+    // 新会话命令照常（无切换标记，includeInContext 原语义）
+    h.children[1].closeWith(0);
+    await flush();
+    const fresh = h.shellResults().find((r) => r.command === "new-session-cmd");
+    expect(fresh!.includeInContext).toBe(true);
+    expect(fresh!.output).not.toContain("会话已切换");
+  });
+
+  it("错误路径同面：在途 spawn 失败迟达（error 事件）→ includeInContext=false + 切换注记", async () => {
+    const h = makePanel();
+    await dispatchRunShell(h, "ghost-cmd", true);
+    h.bridge.emit("session_reset", { sessionId: "s-new", name: "新会话" });
+    h.children[0].failWith(new Error("spawn ghost ENOENT"));
+    await flush();
+    const r = h.shellResults().find((m) => m.command === "ghost-cmd");
+    expect(r).toBeDefined();
+    expect(r!.includeInContext).toBe(false);
+    expect(r!.output).toContain("无法执行");
+    expect(r!.output).toContain("会话已切换");
+    // 守卫已复位：新会话可再派发
+    await dispatchRunShell(h, "after-switch");
+    expect(h.spawnCalls).toHaveLength(2);
+    h.children[1].closeWith(0);
+    await flush();
+    expect(h.shellResults().filter((m) => m.command === "after-switch")).toHaveLength(1);
+  });
+
+  it("会话内多命令照旧（session_reset 未发生时 includeInContext 原语义 + 守卫行为不变）", async () => {
+    const h = makePanel();
+    await dispatchRunShell(h, "in-session-cmd", true);
+    h.children[0].closeWith(0);
+    await flush();
+    const r = h.shellResults().find((m) => m.command === "in-session-cmd");
+    expect(r!.includeInContext).toBe(true);
+    expect(r!.output).not.toContain("会话已切换");
   });
 });

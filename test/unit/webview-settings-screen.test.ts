@@ -405,6 +405,62 @@ describe("Issue #59 错误镜像：写入失败（宿主 error 卡）→ 屏内�
   });
 });
 
+// ---------- ⑤-b toast 镜像（Issue #63/R-53：设置路由在位期间 toast 通知全盲修复） ----------
+
+describe("Issue #63 toast 镜像：路由在位期间宿主 toast → 屏内状态行可见（R-53 修复）", () => {
+  it("路由在位 + 宿主 toast（auto-compaction 完成/中止面）→ 状态行镜像文本 + 零 error 变色类", () => {
+    resetSettingsFixtures();
+    clickSettingsBtn();
+    dispatchState(STATE_ITEMS, true); // 屏内基线「已同步」
+    // 宿主 toast 到达（piBridge compaction_start/end 翻译同文——上下文压缩完成）
+    window.dispatchEvent(new MessageEvent("message", { data: { kind: "toast", text: "上下文压缩完成" } }));
+    expect(statusEl().textContent).toContain("上下文压缩完成");
+    expect(statusEl().classList.contains("settings-status-error")).toBe(false); // 非错误态零变色
+    // 同面第二样本：已中止（abort 通道翻译）镜像覆盖前一条（状态行单行语义）
+    window.dispatchEvent(new MessageEvent("message", { data: { kind: "toast", text: "上下文压缩已中止" } }));
+    expect(statusEl().textContent).toContain("上下文压缩已中止");
+    expect(statusEl().textContent).not.toContain("上下文压缩完成"); // 单行镜像 = 后达覆盖
+  });
+
+  it("run_state error detail toast 面同镜像（「已中止/出错」宿主推送）+ 不挂 error 变色类（镜像非写入失败）", () => {
+    resetSettingsFixtures();
+    clickSettingsBtn();
+    dispatchState(STATE_ITEMS, true);
+    window.dispatchEvent(
+      new MessageEvent("message", { data: { kind: "run_state", state: "error", detail: "pi 进程异常退出" } })
+    );
+    expect(statusEl().textContent).toContain("pi 进程异常退出");
+    expect(statusEl().classList.contains("settings-status-error")).toBe(false);
+  });
+
+  it("退出路由后 toast 主落点照常（errors-col 4s 瞬态）；重进设置屏镜像随下一条 toast 到达", () => {
+    resetSettingsFixtures();
+    clickSettingsBtn();
+    dispatchState(STATE_ITEMS, true);
+    pressEscape();
+    const errorsCol = document.getElementById("errors-col") as HTMLElement;
+    const before = errorsCol.querySelectorAll(".toast").length;
+    window.dispatchEvent(new MessageEvent("message", { data: { kind: "toast", text: "已复制全部输出" } }));
+    const toasts = errorsCol.querySelectorAll(".toast");
+    expect(toasts.length).toBe(before + 1); // 主落点照常（修复零改动）
+    expect(toasts[toasts.length - 1].textContent).toContain("已复制全部输出");
+    clickSettingsBtn(); // 重进：状态行不携带历史镜像（镜像仅路由在位期间到达的 toast）
+    dispatchState(STATE_ITEMS, true); // 重进快照回推收敛状态行
+    expect(statusEl().textContent).not.toContain("已复制全部输出");
+  });
+
+  it("写入失败镜像通道不受影响（#59 既有 error 卡镜像仍优先：error 变色类保持）", () => {
+    resetSettingsFixtures();
+    clickSettingsBtn();
+    dispatchState(STATE_ITEMS, true);
+    window.dispatchEvent(
+      new MessageEvent("message", { data: { kind: "error", message: "设置更新失败：EACCES" } })
+    );
+    expect(statusEl().textContent).toContain("设置更新失败");
+    expect(statusEl().classList.contains("settings-status-error")).toBe(true); // 写入失败仍 error 态
+  });
+});
+
 // ---------- ⑥ CSS 契约（token 纪律静态断言） ----------
 
 describe("Issue #59 CSS 契约：#53 token 体系复用零裸色", () => {

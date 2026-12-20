@@ -1,7 +1,10 @@
 // 宿主动作层（原 ChatPanel 内联 vscode 交互动作机械提取，TASK-009 §10.14 D3）：chatPanel.ts
 // 同名委托，行为零变化；TASK-011 A 项新 UI 退役后由 ChatPanel 独家消费。
 // 动作清单（D3 表）：showHistory/showFilePicker/showModelPicker/showThinkingPicker/showRenameInput/
-// guard/relativePath/copy_output/sendToPi（input_prefill 预填，FR-FILE-03）/open_settings/open_external。
+// guard/relativePath/copy_output/sendToPi（input_prefill 预填，FR-FILE-03）/open_external。
+// Issue #66/R-56：settings 跳转死代码已删——Issue #59 后 ⚙ 路由 webview 内置设置屏（open_settings
+// 消息，chatPanel.ts case 分支）；原 workbench 系统设置跳转实现（接口同名成员）全仓调用点
+// grep 零命中、零 open 载体，随本批剥除（删后 #59 源码锚升级为全仓 grep 判据）。
 
 import * as path from "path";
 import * as vscode from "vscode";
@@ -37,7 +40,6 @@ export interface HostActions {
   sendToPi(uri?: vscode.Uri): void;
   copyOutput(toolCallId: string): Promise<void>;
   guard(fn: () => Promise<void> | void, label: string): Promise<void>;
-  openSettings(): void;
   openExternal(url: string): void;
   relativePath(fsPath: string): string;
 }
@@ -185,10 +187,6 @@ export function createHostActions(ctx: HostActionsContext): HostActions {
       } else {
         ctx.post({ kind: "toast", text: "没有可复制的输出" });
       }
-    },
-
-    openSettings(): void {
-      void vscode.commands.executeCommand("workbench.action.openSettings", "sdysyhj");
     },
 
     openExternal(url: string): void {

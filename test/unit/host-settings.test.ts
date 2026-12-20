@@ -153,9 +153,12 @@ describe("Issue #59 读取通道：open_settings 语义升级（快照回发，�
     expect(states).toHaveLength(1);
     expect(states[0].items.map((i) => i.key)).toEqual(KEY_ORDER);
     expect(states[0].workspaceScopeAvailable).toBe(true);
-    // 语义升级源码锚：⚙ 不再跳转 workbench 系统设置（内置屏替代跳转；原生 UI 保留为存储层）
+    // 语义升级源码锚：⚙ 不再跳转 workbench 系统设置（内置屏替代跳转；原生 UI 保留为存储层）。
+    // Issue #66/R-56 升级：chatPanel 单文件锚 → 全仓锚（死代码 openSettings 已删，
+    // workbench.action.openSettings 全仓零命中 = 源码锚可升级全仓 grep）
     expect(readRepo("src/panel/chatPanel.ts")).not.toContain("workbench.action.openSettings");
     expect(readRepo("src/panel/chatPanel.ts")).toContain('case "open_settings":');
+    expect(readRepo("src/panel/hostActions.ts")).not.toContain("openSettings");
   });
 
   it("request_settings → 同源快照（屏内刷新/双轨重同步入口，同一切换面回推）", async () => {

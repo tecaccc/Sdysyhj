@@ -395,7 +395,15 @@ describe("依赖精确版本锁定（零 ^ / ~ / >= 前缀）", () => {
     ).toBe(rawKeyTotal(raw));
   });
 
-  it("⑦ P-03 无用依赖检测：dependencies+devDependencies 每键在 src/ webview/ test/ esbuild.mjs 有 ≥1 消费（R-19 修复后：①~④ 匹配面 = 剥离行/块注释后的代码文本；豁免清单见 UNUSED_DEP_EXEMPTIONS）", () => {
+  // Issue #64/R-54（R-50 本体处置腿）：扫描型重负载断言显式 testTimeout +「阈值非门禁语义」注记。
+  // 机制（R-50 实证）：60 文件×22 依赖×4 正则 O(面) 扫描 + vitest 默认 5s testTimeout 零负载余量，
+  // 满载（16×yes 压核）或 CI 并发窗下超时闪红（纯 timeout 无断言文本，排障成本高）；非确定性假红
+  // 侵蚀「门禁红=真问题」可信度。处置（development-guidelines §6 第 10 条口径①：显式 timeout +
+  // 归档注记）：本断言阈值 = 负载稳定性工程参数而非门禁语义——超时只代表扫描面需拆分/负载窗敏感，
+  // 判读按复跑窗口径（净态绿+负载红=负载敏感非代码回归；双红=真回归）。
+  // 【注记】本注记与显式 timeout 即 R-50 本体修复腿（P-23 落地配套，TASK-040 治理批）；
+  // 判据值非实测得出，为扫描面量级（60 文件×全依赖）留 4× 余量的工程定值，不随被测漂移。
+  it("⑦ P-03 无用依赖检测：dependencies+devDependencies 每键在 src/ webview/ test/ esbuild.mjs 有 ≥1 消费（R-19 修复后：①~④ 匹配面 = 剥离行/块注释后的代码文本；豁免清单见 UNUSED_DEP_EXEMPTIONS；R-50 负载假红处置 = 显式 testTimeout 20s + 阈值非门禁语义注记）", { timeout: 20_000 }, () => {
     for (const [name, reason] of Object.entries(UNUSED_DEP_EXEMPTIONS)) {
       expect(
         pkg.devDependencies[name],
