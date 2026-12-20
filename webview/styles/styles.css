@@ -30,6 +30,23 @@
   --sd-letter-spacing: 0.01em;
   --sd-line-height-body: 1.7;
 
+  /* ---------- Issue #70 ③间距与圆角韵律：space 五档 + 圆角三档 token（字面值锚定 = 断言面 ① 唯一被测源） ----------
+     space 五档（4/8/12/20/32）承载块级韵律间距；组件内密度字面值（气泡 10px 14px、卡头
+     5px 10px 等见 Issue #70 交付物 ③）与 1px 形态最小值（chip 药丸垂直内距）、6px 组件内
+     gap 为 Issue 明示/未列入收敛面的字面值，不进档系（清零哨兵白名单域，任务单 §2 注记）。
+     --sd-gap 8px 为既有基础映射别名（原引用消费不动，sm 档同值并立）；xl 档为五档完备面
+     定义、本期暂无消费（#68 pressed/focus-fill 同款铺路先例）。圆角三档：sm 4px（chip/小钮/
+     代码块）/ 默认 6px（卡片）/ lg 8px（8px 档——输入壳 FR-CHAT-10② 冻结值收编为引用
+     不改值，用户气泡/shell 输出卡同档）；999px 药 pill 与 50% 圆为形态值白名单，不进档系。 */
+  --sd-space-xs: 4px;
+  --sd-space-sm: 8px;
+  --sd-space-md: 12px;
+  --sd-space-lg: 20px;
+  --sd-space-xl: 32px;
+  --sd-radius-sm: 4px;
+  --sd-radius: 6px;
+  --sd-radius-lg: 8px;
+
   /* 基础映射层：每 token 一处 fallback（Issue #53 阶段一 token 清单） */
   --sd-bg: var(--vscode-sideBar-background, var(--vscode-editor-background));
   --sd-surface: var(--vscode-editorWidget-background, transparent);
@@ -168,8 +185,8 @@ body {
   color: var(--sd-fg);
   cursor: pointer;
   font-size: var(--sd-font-xl);
-  padding: 2px 6px;
-  border-radius: 3px;
+  padding: var(--sd-space-xs) 6px;
+  border-radius: var(--sd-radius-sm);
 }
 
 .header-actions button:hover {
@@ -198,7 +215,9 @@ body {
 }
 
 .message {
-  margin-bottom: 12px;
+  /* Issue #70 ③密度重调：消息垂直韵律 12px → 10px 0（与 #69 行高 1.7 联调点——行高增大后
+     收紧块间距，复合观感见任务单 §3）；.shell-result-card 同韵律角色同值（消息流块统一口径） */
+  margin: 10px 0;
   display: flex;
   flex-direction: column;
 }
@@ -225,8 +244,9 @@ body {
   /* Issue #68 ①色彩重量级：用户气泡重定向 --sd-input-bg → 派生层 --sd-user-tint
      （accent 6% + bg 轻染，替重实色 input 底） */
   background: var(--sd-user-tint);
-  border-radius: 8px;
-  padding: 6px 10px;
+  border-radius: var(--sd-radius-lg);
+  /* Issue #70 ③密度重调：气泡 6px 10px → 10px 14px（呼吸感）；圆角 8px 收编 lg 档不改值 */
+  padding: 10px 14px;
   max-width: 85%;
 }
 
@@ -259,21 +279,21 @@ body {
 .toolcard-args,
 .toolcard-output {
   background: var(--sd-code-bg);
-  border-radius: 4px;
-  padding: 6px 8px;
+  border-radius: var(--sd-radius-sm);
+  padding: 6px var(--sd-space-sm);
   overflow-x: auto;
   font-family: var(--sd-font-mono);
   font-size: var(--sd-font-md);
   white-space: pre-wrap;
   word-break: break-word;
-  margin: 4px 0;
+  margin: var(--sd-space-xs) 0;
 }
 
 .md code {
   font-family: var(--sd-font-mono);
   background: var(--sd-code-bg);
-  border-radius: 3px;
-  padding: 1px 4px;
+  border-radius: var(--sd-radius-sm);
+  padding: 1px var(--sd-space-xs);
 }
 
 .md pre.code-block code {
@@ -292,13 +312,13 @@ body {
 .md th,
 .md td {
   border: 1px solid var(--sd-border-strong);
-  padding: 3px 8px;
+  padding: var(--sd-space-xs) var(--sd-space-sm);
 }
 
 /* ---------- thinking 折叠（FR-CHAT-03） ---------- */
 
 .blk-thinking {
-  margin: 4px 0;
+  margin: var(--sd-space-xs) 0;
 }
 
 /* Issue #47：头部三段 span 与 .toolcard-head 同构（icon+label+snippet）。display:flex 与
@@ -344,13 +364,13 @@ body {
 /* ---------- 工具调用卡片（FR-CHAT-04） ---------- */
 
 .blk-toolcall {
-  margin: 4px 0;
+  margin: var(--sd-space-xs) 0;
 }
 
 .toolcard {
   /* Issue #68 ①色彩重量级：边框重定向 --sd-border → --sd-border-subtle（既有派生层 64% 降重） */
   border: 1px solid var(--sd-border-subtle);
-  border-radius: 4px;
+  border-radius: var(--sd-radius-sm);
   overflow: hidden;
 }
 
@@ -359,7 +379,8 @@ body {
   align-items: center;
   gap: 6px;
   cursor: pointer;
-  padding: 4px 8px;
+  /* Issue #70 ③密度重调：卡头 4px 8px → 5px 10px */
+  padding: 5px 10px;
   font-size: var(--sd-font-md);
   background: var(--sd-tool-surface);
   user-select: none;
@@ -409,22 +430,23 @@ body {
 }
 
 .toolcard-body {
-  padding: 6px 8px;
+  /* Issue #70 ③密度重调：卡内距 6px 8px → 8px 10px（8px 收编 sm 档不改值） */
+  padding: var(--sd-space-sm) 10px;
 }
 
 .toolcard-section-label {
   font-size: var(--sd-font-xs);
   opacity: 0.65;
   text-transform: uppercase;
-  margin-top: 4px;
+  margin-top: var(--sd-space-xs);
 }
 
 .toolcard-copy {
   background: var(--sd-btn-secondary);
   color: var(--sd-btn-secondary-fg);
   border: none;
-  border-radius: 3px;
-  padding: 3px 10px;
+  border-radius: var(--sd-radius-sm);
+  padding: var(--sd-space-xs) 10px;
   cursor: pointer;
   font-size: var(--sd-font-sm);
   margin-top: 6px;
@@ -466,16 +488,16 @@ body {
 .att-chip-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--sd-space-xs);
   align-items: center;
-  margin-bottom: 4px;
+  margin-bottom: var(--sd-space-xs);
 }
 
 .att-chip {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 1px 8px;
+  gap: var(--sd-space-xs);
+  padding: 1px var(--sd-space-sm);
   border-radius: 999px;
   font-size: var(--sd-font-sm);
   color: var(--sd-fg);
@@ -497,28 +519,28 @@ body {
 .paste-badge {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 10px;
+  gap: var(--sd-space-xs);
+  padding: var(--sd-space-xs) 10px;
   border-radius: 999px;
   font-size: var(--sd-font-sm);
   color: var(--sd-fg-muted);
   background: var(--sd-hover-fill);
   border: 1px solid var(--sd-border-subtle);
   cursor: pointer;
-  margin-bottom: 4px;
+  margin-bottom: var(--sd-space-xs);
   user-select: none;
 }
 
 .aborted-marker {
   opacity: 0.75;
   font-size: var(--sd-font-md);
-  margin-top: 4px;
+  margin-top: var(--sd-space-xs);
 }
 
 .message-error {
   color: var(--sd-error);
   font-size: var(--sd-font-md);
-  margin-top: 4px;
+  margin-top: var(--sd-space-xs);
 }
 
 /* ---------- 错误/提示区（FR-CHAT-07） ---------- */
@@ -533,15 +555,15 @@ body {
   position: relative;
   border: 1px solid var(--sd-error-border);
   background: var(--sd-error-bg);
-  border-radius: 4px;
-  padding: 6px 26px 6px 8px;
-  margin: 4px 0;
+  border-radius: var(--sd-radius-sm);
+  padding: 6px 26px 6px var(--sd-space-sm);
+  margin: var(--sd-space-xs) 0;
   font-size: var(--sd-font-md);
 }
 
 .error-hint {
   opacity: 0.9;
-  margin-top: 3px;
+  margin-top: var(--sd-space-xs);
 }
 
 .error-dismiss {
@@ -557,29 +579,29 @@ body {
 
 .toast {
   background: var(--sd-toast-bg);
-  border-radius: 4px;
-  padding: 4px 10px;
-  margin: 4px 0;
+  border-radius: var(--sd-radius-sm);
+  padding: var(--sd-space-xs) 10px;
+  margin: var(--sd-space-xs) 0;
   font-size: var(--sd-font-md);
 }
 
 .banner {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sd-space-sm);
   flex-wrap: wrap;
   border: 1px solid var(--sd-warning-border);
   background: var(--sd-warning-bg);
-  border-radius: 4px;
-  padding: 6px 8px;
-  margin: 4px 0;
+  border-radius: var(--sd-radius-sm);
+  padding: 6px var(--sd-space-sm);
+  margin: var(--sd-space-xs) 0;
   font-size: var(--sd-font-md);
 }
 
 .banner button {
   border: none;
-  border-radius: 3px;
-  padding: 3px 10px;
+  border-radius: var(--sd-radius-sm);
+  padding: var(--sd-space-xs) 10px;
   cursor: pointer;
   background: var(--sd-btn-secondary);
   color: var(--sd-btn-secondary-fg);
@@ -593,19 +615,19 @@ body {
   background: var(--sd-bg);
 }
 
-/* FR-CHAT-10 ②：输入框容器圆角 8px（冻结不动）；③：发送为图标按钮（无文字标签）。 */
-/* Issue #48：壳层 padding 6→8（呼吸感）；#btn-send 常驻壳内右下（同槽，位置不再随状态跳行）。 */
+/* FR-CHAT-10 ②：输入框容器圆角 8px（冻结值；Issue #70 ③收编为 --sd-radius-lg 引用，lg 档 = 8px 字面锚，值不变）；③：发送为图标按钮（无文字标签）。 */
+/* Issue #48：壳层 padding 6→8（呼吸感，Issue #70 ③收编 --sd-space-sm 同值）；#btn-send 常驻壳内右下（同槽，位置不再随状态跳行）。 */
 
 .input-shell {
   position: relative;
   display: flex;
   align-items: flex-end;
-  gap: 8px;
+  gap: var(--sd-space-sm);
   /* Issue #68 ①色彩重量级：输入壳重定向 --sd-input-bg → 派生层 --sd-surface-subtle（fg 6% 轻底） */
   background: var(--sd-surface-subtle);
   border: 1px solid var(--sd-input-border);
-  border-radius: 8px;
-  padding: 8px;
+  border-radius: var(--sd-radius-lg);
+  padding: var(--sd-space-sm);
 }
 
 .input-shell:focus-within {
@@ -623,7 +645,7 @@ body {
   background: transparent;
   color: var(--sd-input-fg);
   border: none;
-  padding: 2px 4px;
+  padding: var(--sd-space-xs) var(--sd-space-xs);
   resize: none;
   font-family: var(--sd-font);
   font-size: var(--sd-font-size);
@@ -704,7 +726,7 @@ body {
   overflow-y: auto;
   background: var(--sd-surface);
   border: 1px solid var(--sd-border-strong);
-  border-radius: 4px;
+  border-radius: var(--sd-radius-sm);
   box-shadow: var(--sd-shadow);
   z-index: 20;
 }
@@ -712,14 +734,14 @@ body {
 .cmd-item {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: var(--sd-space-sm);
   width: 100%;
   text-align: left;
   background: transparent;
   border: none;
   color: var(--sd-fg);
   cursor: pointer;
-  padding: 4px 8px;
+  padding: var(--sd-space-xs) var(--sd-space-sm);
   font-size: var(--sd-font-md);
 }
 
@@ -757,13 +779,13 @@ body {
 .model-selector {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--sd-space-xs);
   background: transparent;
   border: none;
   color: var(--sd-fg);
   cursor: pointer;
   font-size: var(--sd-font-sm);
-  padding: 1px 8px;
+  padding: 1px var(--sd-space-sm);
   border-radius: 999px;
   max-width: 60%;
   min-width: 0;
@@ -813,7 +835,7 @@ body {
   border: 1px solid var(--sd-chip-border);
   border-radius: 999px;
   font-size: var(--sd-font-sm);
-  padding: 1px 8px;
+  padding: 1px var(--sd-space-sm);
   flex-shrink: 0;
 }
 
@@ -831,7 +853,7 @@ body {
   overflow-y: auto;
   background: var(--sd-surface);
   border: 1px solid var(--sd-border-strong);
-  border-radius: 4px;
+  border-radius: var(--sd-radius-sm);
   box-shadow: var(--sd-shadow);
   z-index: 20;
 }
@@ -840,14 +862,14 @@ body {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--sd-space-sm);
   width: 100%;
   text-align: left;
   background: transparent;
   border: none;
   color: var(--sd-fg);
   cursor: pointer;
-  padding: 4px 8px;
+  padding: var(--sd-space-xs) var(--sd-space-sm);
   font-size: var(--sd-font-md);
 }
 
@@ -874,7 +896,7 @@ body {
 }
 
 .model-note {
-  padding: 6px 8px;
+  padding: 6px var(--sd-space-sm);
   opacity: 0.7;
   font-size: var(--sd-font-sm);
 }
@@ -1018,7 +1040,7 @@ body {
 .queue-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--sd-space-xs);
   align-items: center;
   margin-bottom: 6px;
 }
@@ -1031,8 +1053,8 @@ body {
 .queue-item {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 1px 8px;
+  gap: var(--sd-space-xs);
+  padding: 1px var(--sd-space-sm);
   border-radius: 999px;
   font-size: var(--sd-font-sm);
   background: var(--sd-hover-fill);
@@ -1064,8 +1086,8 @@ body {
   color: var(--sd-fg-muted);
   cursor: pointer;
   font-size: var(--sd-font-xs);
-  padding: 0 3px;
-  border-radius: 3px;
+  padding: 0 var(--sd-space-xs);
+  border-radius: var(--sd-radius-sm);
 }
 
 .queue-btn:hover {
@@ -1090,7 +1112,7 @@ body {
 .draft-item {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--sd-space-xs);
   margin-top: 2px;
   max-width: 100%;
 }
@@ -1103,7 +1125,7 @@ body {
   background: var(--sd-hover-fill);
   border: 1px solid var(--sd-border-subtle);
   border-radius: 999px;
-  padding: 1px 8px;
+  padding: 1px var(--sd-space-sm);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1116,7 +1138,7 @@ body {
   cursor: pointer;
   font-size: var(--sd-font-xs);
   padding: 1px 6px;
-  border-radius: 3px;
+  border-radius: var(--sd-radius-sm);
   flex-shrink: 0;
 }
 
@@ -1129,13 +1151,13 @@ body {
 .undo-toast {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--sd-space-sm);
 }
 
 .undo-toast-btn {
   border: none;
-  border-radius: 3px;
-  padding: 2px 10px;
+  border-radius: var(--sd-radius-sm);
+  padding: var(--sd-space-xs) 10px;
   cursor: pointer;
   background: var(--sd-btn-secondary);
   color: var(--sd-btn-secondary-fg);
@@ -1323,7 +1345,7 @@ pre code.hljs {
 
 /* bash 命令行（$ 前缀 + 命令；pre 基底样式由既有 .toolcard-args 共享规则承担） */
 .toolcard-bash-cmdline {
-  margin: 4px 0;
+  margin: var(--sd-space-xs) 0;
 }
 
 .toolcard-bash-prompt {
@@ -1347,7 +1369,7 @@ pre code.hljs {
    无级联覆盖风险） */
 .toolcard-exit {
   display: inline-block;
-  margin-top: 4px;
+  margin-top: var(--sd-space-xs);
   font-size: var(--sd-font-sm);
   font-family: var(--sd-font-mono);
 }
@@ -1358,7 +1380,7 @@ pre code.hljs {
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
-  margin: 4px 0;
+  margin: var(--sd-space-xs) 0;
   min-width: 0;
 }
 
@@ -1369,7 +1391,7 @@ pre code.hljs {
   border-radius: 999px;
   font-family: var(--sd-font-mono);
   font-size: var(--sd-font-sm);
-  padding: 1px 8px;
+  padding: 1px var(--sd-space-sm);
   max-width: 60%;
   min-width: 0;
   overflow: hidden;
@@ -1383,7 +1405,7 @@ pre code.hljs {
   color: var(--sd-fg-muted);
   border-radius: 999px;
   font-size: var(--sd-font-xs);
-  padding: 1px 8px;
+  padding: 1px var(--sd-space-sm);
   white-space: nowrap;
 }
 
@@ -1394,11 +1416,11 @@ pre code.hljs {
   background: var(--sd-btn-secondary);
   color: var(--sd-btn-secondary-fg);
   border: none;
-  border-radius: 3px;
+  border-radius: var(--sd-radius-sm);
   cursor: pointer;
   font-size: var(--sd-font-sm);
-  padding: 3px 10px;
-  margin: 4px 0;
+  padding: var(--sd-space-xs) 10px;
+  margin: var(--sd-space-xs) 0;
 }
 
 .toolcard-fold-toggle:hover {
@@ -1417,19 +1439,19 @@ pre code.hljs {
 /* edit/write 行级 diff（+/- 行 --sd-diff-* 着色 + 行号列） */
 .toolcard-diff {
   background: var(--sd-code-bg);
-  border-radius: 4px;
+  border-radius: var(--sd-radius-sm);
   overflow-x: auto;
   font-family: var(--sd-font-mono);
   font-size: var(--sd-font-md);
-  margin: 4px 0;
-  padding: 4px 0;
+  margin: var(--sd-space-xs) 0;
+  padding: var(--sd-space-xs) 0;
 }
 
 .diff-row {
   display: flex;
   align-items: baseline;
-  gap: 8px;
-  padding: 0 8px;
+  gap: var(--sd-space-sm);
+  padding: 0 var(--sd-space-sm);
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -1463,12 +1485,12 @@ pre code.hljs {
 
 /* 活动分组：一行组卡（连续 routine 卡 ≥3 折叠；details 默认关） */
 .blk-toolcall-group {
-  margin: 4px 0;
+  margin: var(--sd-space-xs) 0;
 }
 
 .toolcard-group {
   border: 1px solid var(--sd-border-subtle);
-  border-radius: 4px;
+  border-radius: var(--sd-radius-sm);
   overflow: hidden;
 }
 
@@ -1477,7 +1499,8 @@ pre code.hljs {
   align-items: center;
   gap: 6px;
   cursor: pointer;
-  padding: 4px 8px;
+  /* Issue #70 ③密度重调：组卡头与 .toolcard-head 同构同值（4px 8px → 5px 10px） */
+  padding: 5px 10px;
   font-size: var(--sd-font-md);
   background: var(--sd-tool-surface);
   user-select: none;
@@ -1488,7 +1511,7 @@ pre code.hljs {
 }
 
 .toolcard-group-body {
-  padding: 2px 8px;
+  padding: var(--sd-space-xs) var(--sd-space-sm);
 }
 
 /* ---------- 会话侧栏（Issue #53 阶段四；#53 方案节「阶段四」规格） ----------
@@ -1533,8 +1556,8 @@ pre code.hljs {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 4px;
-  padding: 4px 6px;
+  gap: var(--sd-space-xs);
+  padding: var(--sd-space-xs) 6px;
   border-bottom: 1px solid var(--sd-border-subtle);
   min-height: 28px;
 }
@@ -1558,8 +1581,8 @@ pre code.hljs {
   color: var(--sd-fg);
   cursor: pointer;
   font-size: var(--sd-font-md);
-  padding: 2px 4px;
-  border-radius: 3px;
+  padding: var(--sd-space-xs) var(--sd-space-xs);
+  border-radius: var(--sd-radius-sm);
   flex-shrink: 0;
 }
 
@@ -1570,7 +1593,7 @@ pre code.hljs {
 #session-sidebar-list {
   flex: 1;
   overflow-y: auto;
-  padding: 4px 0;
+  padding: var(--sd-space-xs) 0;
 }
 
 .sidebar-item {
@@ -1583,7 +1606,8 @@ pre code.hljs {
   border: none;
   color: var(--sd-fg);
   cursor: pointer;
-  padding: 4px 8px;
+  /* Issue #70 ③密度重调：侧栏条目 4px 8px → 6px 10px */
+  padding: 6px 10px;
   font-size: var(--sd-font-md);
 }
 
@@ -1661,12 +1685,12 @@ pre code.hljs {
 .sidebar-group-label {
   font-size: var(--sd-font-xs);
   color: var(--sd-fg-muted);
-  padding: 4px 8px 2px;
+  padding: var(--sd-space-xs) var(--sd-space-sm) var(--sd-space-xs);
   user-select: none;
 }
 
 .sidebar-empty {
-  padding: 8px;
+  padding: var(--sd-space-sm);
   font-size: var(--sd-font-sm);
   color: var(--sd-fg-muted);
 }
@@ -1687,8 +1711,8 @@ pre code.hljs {
   border: none;
   color: var(--sd-fg-muted);
   cursor: pointer;
-  padding: 1px 4px;
-  border-radius: 4px;
+  padding: 1px var(--sd-space-xs);
+  border-radius: var(--sd-radius-sm);
   flex-shrink: 0;
 }
 
@@ -1711,13 +1735,13 @@ pre code.hljs {
   display: block;
   box-sizing: border-box;
   width: calc(100% - 16px);
-  margin: 6px 8px 4px;
+  margin: 6px var(--sd-space-sm) var(--sd-space-xs);
   background: var(--sd-bg);
   border: 1px solid var(--sd-border);
-  border-radius: 3px;
+  border-radius: var(--sd-radius-sm);
   color: var(--sd-fg);
   font-size: var(--sd-font-md);
-  padding: 3px 6px;
+  padding: var(--sd-space-xs) 6px;
 }
 
 .model-search:focus {
@@ -1729,7 +1753,7 @@ pre code.hljs {
 .model-group-label {
   font-size: var(--sd-font-xs);
   color: var(--sd-fg-faint);
-  padding: 4px 8px 2px;
+  padding: var(--sd-space-xs) var(--sd-space-sm) var(--sd-space-xs);
   user-select: none;
 }
 
@@ -1762,7 +1786,7 @@ pre code.hljs {
 .shell-gutter {
   align-self: flex-start;
   flex-shrink: 0;
-  padding: 3px 4px 0 4px;
+  padding: var(--sd-space-xs) var(--sd-space-xs) 0 var(--sd-space-xs);
   font-family: var(--sd-font-mono);
   font-size: var(--sd-font-size);
   color: var(--sd-warning);
@@ -1781,7 +1805,7 @@ pre code.hljs {
   font-family: var(--sd-font-mono);
   font-size: var(--sd-font-size);
   line-height: normal;
-  padding: 2px 4px;
+  padding: var(--sd-space-xs) var(--sd-space-xs);
   white-space: pre-wrap;
   overflow-wrap: break-word;
 }
@@ -1817,21 +1841,23 @@ pre code.hljs {
 
 /* C-⑩ shell 输出卡（消息流内；等宽 + exit 状态色三档 + 待发送/仅本地查看注记）。 */
 .shell-result-card {
-  margin-bottom: 12px;
+  /* Issue #70 ③密度重调：消息流垂直韵律与 .message 同值（12px → 10px 0，同角色统一口径） */
+  margin: 10px 0;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   max-width: 100%;
   background: var(--sd-code-bg);
   border: 1px solid var(--sd-border-subtle);
-  border-radius: 8px;
-  padding: 8px 10px;
+  /* Issue #70 ③圆角三档：原 8px 值保留收编 lg 档（值不变仅换引用，与输入壳/用户气泡同档） */
+  border-radius: var(--sd-radius-lg);
+  padding: var(--sd-space-sm) 10px;
 }
 
 .shell-result-head {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: var(--sd-space-sm);
   flex-wrap: wrap;
   font-size: var(--sd-font-md);
   width: 100%;
@@ -1865,8 +1891,8 @@ pre code.hljs {
 
 .shell-result-output {
   width: 100%;
-  margin: 4px 0;
-  padding: 6px 8px;
+  margin: var(--sd-space-xs) 0;
+  padding: 6px var(--sd-space-sm);
   overflow-x: auto;
   font-family: var(--sd-font-mono);
   font-size: var(--sd-font-md);
@@ -1884,7 +1910,7 @@ pre code.hljs {
 .shell-output-row {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--sd-space-xs);
   margin-bottom: 6px;
 }
 
@@ -1899,8 +1925,8 @@ pre code.hljs {
   color: var(--sd-fg-muted);
   cursor: pointer;
   font-size: var(--sd-font-xs);
-  padding: 0 3px;
-  border-radius: 3px;
+  padding: 0 var(--sd-space-xs);
+  border-radius: var(--sd-radius-sm);
 }
 
 .shell-output-clear:hover {
@@ -1931,7 +1957,8 @@ pre code.hljs {
 .settings-col {
   display: flex;
   flex-direction: column;
-  gap: var(--sd-gap);
+  /* Issue #70 ③密度重调：设置屏 section 间 8px → 20px（lg 档，分组呼吸感） */
+  gap: var(--sd-space-lg);
 }
 
 .settings-head {
@@ -1951,7 +1978,7 @@ pre code.hljs {
 
 .settings-head-actions {
   display: flex;
-  gap: 4px;
+  gap: var(--sd-space-xs);
   flex-shrink: 0;
 }
 
@@ -1959,9 +1986,9 @@ pre code.hljs {
   background: var(--sd-btn-secondary);
   color: var(--sd-btn-secondary-fg);
   border: none;
-  border-radius: 3px;
+  border-radius: var(--sd-radius-sm);
   font-size: var(--sd-font-sm);
-  padding: 3px 8px;
+  padding: var(--sd-space-xs) var(--sd-space-sm);
   cursor: pointer;
 }
 
@@ -2023,24 +2050,25 @@ pre code.hljs {
 .settings-group-label {
   font-size: var(--sd-font-xs);
   color: var(--sd-fg-faint);
-  padding: 4px 0 2px;
+  padding: var(--sd-space-xs) 0 var(--sd-space-xs);
   user-select: none;
 }
 
 .settings-row {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 6px 8px;
+  /* Issue #70 ③密度重调：行内 gap 3px → 4px（xs 档）；行距 6px 8px → 10px 12px（md 档） */
+  gap: var(--sd-space-xs);
+  padding: 10px var(--sd-space-md);
   border: 1px solid var(--sd-border-subtle);
-  border-radius: 6px;
+  border-radius: var(--sd-radius);
   background: var(--sd-surface);
 }
 
 .settings-row-main {
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: var(--sd-space-sm);
 }
 
 .settings-row-label {
@@ -2085,10 +2113,10 @@ pre code.hljs {
   background: var(--sd-input-bg);
   color: var(--sd-input-fg);
   border: 1px solid var(--sd-input-border);
-  border-radius: 3px;
+  border-radius: var(--sd-radius-sm);
   font-family: var(--sd-font);
   font-size: var(--sd-font-md);
-  padding: 3px 6px;
+  padding: var(--sd-space-xs) 6px;
 }
 
 .settings-control:focus {
@@ -2107,8 +2135,8 @@ pre code.hljs {
   color: var(--sd-fg-muted);
   cursor: pointer;
   font-size: var(--sd-font-sm);
-  padding: 3px 6px;
-  border-radius: 3px;
+  padding: var(--sd-space-xs) 6px;
+  border-radius: var(--sd-radius-sm);
   flex-shrink: 0;
 }
 
@@ -2120,7 +2148,7 @@ pre code.hljs {
 .settings-footnote {
   font-size: var(--sd-font-sm);
   color: var(--sd-fg-muted);
-  padding-top: 4px;
+  padding-top: var(--sd-space-xs);
 }
 
 /* ---------- Issue #60：设置屏行控件形态升级（分段/步进器/路径行；零裸色） ---------- */
@@ -2130,7 +2158,7 @@ pre code.hljs {
   display: inline-flex;
   flex: 0 0 auto;
   border: 1px solid var(--sd-chip-border);
-  border-radius: 4px;
+  border-radius: var(--sd-radius-sm);
   overflow: hidden;
 }
 
@@ -2140,7 +2168,7 @@ pre code.hljs {
   border: none;
   font-family: var(--sd-font);
   font-size: var(--sd-font-sm);
-  padding: 3px 10px;
+  padding: var(--sd-space-xs) 10px;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -2163,7 +2191,7 @@ pre code.hljs {
   display: inline-flex;
   align-items: stretch;
   border: 1px solid var(--sd-input-border);
-  border-radius: 3px;
+  border-radius: var(--sd-radius-sm);
   overflow: hidden;
   flex: 1;
   min-width: 0;
@@ -2198,7 +2226,7 @@ pre code.hljs {
   border-right: 1px solid var(--sd-border-subtle);
   font-family: var(--sd-font-mono);
   font-size: var(--sd-font-md);
-  padding: 3px 6px;
+  padding: var(--sd-space-xs) 6px;
   text-align: center;
 }
 
@@ -2234,10 +2262,10 @@ pre code.hljs {
   border-left: none;
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
-  border-top-right-radius: 3px;
-  border-bottom-right-radius: 3px;
+  border-top-right-radius: var(--sd-radius-sm);
+  border-bottom-right-radius: var(--sd-radius-sm);
   font-size: var(--sd-font-sm);
-  padding: 3px 10px;
+  padding: var(--sd-space-xs) 10px;
   cursor: pointer;
   flex-shrink: 0;
   white-space: nowrap;

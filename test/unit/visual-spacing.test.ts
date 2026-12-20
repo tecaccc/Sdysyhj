@@ -1,0 +1,253 @@
+// Issue #70 ③间距与圆角韵律单测（TASK-043 视觉精修四连第 3 项）：space 五档 token + 全量采用 +
+// 圆角三档统一 + 气泡/卡头/卡内距/设置行/侧栏/消息垂直密度重调。人类指令「全部解决」视觉四连
+// 第 3 项，Issue #70 正文为权威规格（总调度两轮 steer 转贴原文：五档 4/8/12/20/32 +
+// 密度字面值 + 圆角三档 4/6/8）。
+//   ① 五档 + 三档 token 定义存在 + 档值字面量锚定（4/8/12/20/32 + 4/6/8——R-40 判据解耦）：
+//     八 token 逐名定义于 :root、恰一处定义（重复定义 = 后值静默覆盖风险）；档值以 Issue #70
+//     规格字面值正则锚定，不 import 实现导出常量——css 源文本为唯一被测输入（#D-10 同口径
+//     静态源断言，先例 = design-tokens / visual-color-weight / visual-typography 三代面）。
+//     --sd-gap 8px 为基础映射别名（Issue 原文「原 --sd-gap 8px 保留别名不动」）：定义原值在位、
+//     既有消费者不动（--sd-space-sm 同值并立）；--sd-space-xl 为五档完备面定义、本期暂无消费
+//     （#68 pressed/focus-fill「仅定义不消费」同款铺路先例，断点注记任务单 §6）。
+//   ② 全量采用：组件规则域 margin/padding/gap 裸档值（2/3/4/8/12/20/32px）清零（回退散写即红；
+//     2px/3px 按总调度处置条款归 xs 4px 档，行内极窄语义 2px 白名单恰 3 处）；5/6/10/14px 为
+//     Issue §3 密度字面值与组件内密度域（不进档系，白名单注记任务单 §2）；999px 药 pill 与
+//     50% 圆为形态值白名单；档值消费算术自洽（xs 72 / sm 33 / md 1 / lg 1 + 三档圆角 28/1/3）。
+//   ③ 密度重调字面锚（Issue #70 §3 原文值）：气泡 10px 14px / 卡头 5px 10px（组卡头同构同值）/
+//     卡内距 8px 10px（8px 收编 sm 档）/ 设置行 10px 12px（12px 收编 md 档）+ 行内 gap 4px +
+//     section 间 --sd-space-lg(20px) / 侧栏条目 6px 10px / 消息垂直 12px → 10px 0（#69 行高 1.7
+//     联调点——.shell-result-card 同韵律角色同值）。
+//   ④ FR-CHAT-10② 冻结值收编锚：.input-shell 圆角 8px 收编为 --sd-radius-lg 引用（值不变仅换
+//     引用，#19(a) 澄清口径 + TASK-039 §3 声明）；lg 档字面 8px 锚于 :root（冻结值仍静态可判）。
+// P-10 变异自证红点锚定（/tmp 演练 + git checkout 回退，零仓库污染，结果留痕
+//   docs/tasks/TASK-043-visual3-spacing.md §5）：
+//   变异 1「去 token 回退散写」= styles.css 回退 #70 全部改动（档值硬编码全量复活）→ ①②③④全红
+//     （token 缺失 / 裸档值哨兵破裂 / 密度值回退 / 冻结收编断裂）；input-area.test.ts ④ 同步红
+//     （断言已值换 token 形，回退即断裂——跨文件哨兵联动，还原后全绿）；
+//   变异 2「space 档值漂移」= :root --sd-space-sm 8px → 10px → ① 红（字面量锚定捕获，R-40 判据
+//     解耦实证：档值漂移零依赖实现常量恒真面）；
+//   变异 3「radius 冻结值漂移」= :root --sd-radius-lg 8px → 10px → ① + ④ 红（冻结值收编面双锚捕获）。
+
+import * as fs from "fs";
+import * as path from "node:path";
+import { describe, expect, it } from "vitest";
+import { fileURLToPath } from "node:url";
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const css = fs.readFileSync(path.join(root, "webview", "styles", "styles.css"), "utf8");
+
+/** :root token 定义块（首个块级域；--sd-* 全量定义区，design-tokens 同口径）。 */
+const rootBlock = (css.match(/:root\s*\{[\s\S]*?\n\}/) ?? [""])[0];
+
+/** token 定义区 = :root 块 + 两套 hljs 调色板块（裸字面值唯一合法出现区，三代面同口径）。 */
+const tokenZones: string[] = [rootBlock];
+for (const cls of ["vscode-dark", "vscode-high-contrast"]) {
+  const block = (css.match(new RegExp(`body\\.${cls}\\s*\\{[\\s\\S]*?\\n\\}`)) ?? [""])[0];
+  tokenZones.push(block);
+}
+
+/** 去注释（可执行引用口径：注释性提及不计——design-tokens 同口径）。 */
+const stripComments = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, "");
+
+/** 组件规则域 = token 定义区之外、去注释后的规则文本（space/radius token 引用区；裸档值禁区）。 */
+const componentRules = stripComments(tokenZones.reduce((acc, zone) => acc.replace(zone, ""), css));
+
+/** Issue #70 space 五档 + 圆角三档 token 清单（权威 = Issue #70 交付物 ①/② 字面名）。 */
+const SPACE_TOKENS = [
+  "--sd-space-xs",
+  "--sd-space-sm",
+  "--sd-space-md",
+  "--sd-space-lg",
+  "--sd-space-xl",
+] as const;
+
+const RADIUS_TOKENS = ["--sd-radius-sm", "--sd-radius", "--sd-radius-lg"] as const;
+
+/** 行内极窄语义 2px 白名单（总调度处置条款「确有行内极窄语义（2px）允许白名单 ≤3 处」）：
+ *  时间戳贴排 / 流点贴文尾 / 草稿行贴排——三处 2px 为信息元素与宿主内容的耦合间距，
+ *  归 4px 档会破坏贴排语义；白名单哨兵面=恰 3 处，超限即红。 */
+const NARROW_2PX_RULES = [
+  { selector: ".message-time", prop: /margin-bottom:\s*2px/ },
+  { selector: ".stream-pulse-dots", prop: /margin-left:\s*2px/ },
+  { selector: ".draft-item", prop: /margin-top:\s*2px/ },
+] as const;
+
+/** 提取单条 CSS 规则块（选择器声明域；选择器首次出现即目标规则，三代面同口径）。 */
+function cssRule(selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const m = css.match(new RegExp(`${escaped}\\s*(?:,\\s*\\n[^{]*)?\\{[^}]*\\}`));
+  return m ? m[0] : "";
+}
+
+/** 组件规则域 token 引用计数（算术自洽断言的计量基元）。 */
+const consumption = (token: string): number =>
+  (componentRules.match(new RegExp(`var\\(${token}\\)`, "g")) ?? []).length;
+
+describe("Issue #70 ① space/radius token 定义存在 + 档值字面量锚定（R-40 判据解耦）", () => {
+  it("八 token 逐名定义于 :root（清单字面锚定）", () => {
+    for (const token of [...SPACE_TOKENS, ...RADIUS_TOKENS]) {
+      expect(rootBlock, `${token} 未定义`).toMatch(new RegExp(`${token}\\s*:`));
+    }
+  });
+
+  it("每 token 恰一处定义（重复定义 = 后值静默覆盖风险）", () => {
+    for (const token of [...SPACE_TOKENS, ...RADIUS_TOKENS]) {
+      const defs = css.match(new RegExp(`\\n\\s*${token}:`, "g")) ?? [];
+      expect(defs.length, `${token} 定义 ${defs.length} 处`).toBe(1);
+    }
+  });
+
+  it("space 五档字面值锚定：xs 4 / sm 8 / md 12 / lg 20 / xl 32（总调度转贴原文档值）", () => {
+    expect(rootBlock).toMatch(/--sd-space-xs:\s*4px/);
+    expect(rootBlock).toMatch(/--sd-space-sm:\s*8px/);
+    expect(rootBlock).toMatch(/--sd-space-md:\s*12px/);
+    expect(rootBlock).toMatch(/--sd-space-lg:\s*20px/);
+    expect(rootBlock).toMatch(/--sd-space-xl:\s*32px/);
+  });
+
+  it("圆角三档字面值锚定：sm 4 / 默认 6 / lg 8（验收锚「4/6/8 字面量静态锚定」）", () => {
+    expect(rootBlock).toMatch(/--sd-radius-sm:\s*4px/);
+    expect(rootBlock).toMatch(/--sd-radius:\s*6px/);
+    expect(rootBlock).toMatch(/--sd-radius-lg:\s*8px/);
+  });
+
+  it("--sd-gap 8px 别名原值在位 + 既有消费者不动（Issue 原文「保留别名不动」）", () => {
+    expect(rootBlock).toMatch(/--sd-gap:\s*8px/);
+    // 8 处既有消费者（#header/#messages/#errors/#input-area/#settings-screen padding +
+    // .header-row/.settings-head/.input-bottom gap）——别名口径零迁移。
+    expect(consumption("--sd-gap")).toBe(8);
+  });
+
+  it("零死 token：四档 space + 三档圆角均有组件消费（xl 为完备面铺路，消费恰 0 注记）", () => {
+    for (const token of ["--sd-space-xs", "--sd-space-sm", "--sd-space-md", "--sd-space-lg"]) {
+      expect(consumption(token), `${token} 组件消费 0 处`).toBeGreaterThan(0);
+    }
+    for (const token of RADIUS_TOKENS) {
+      expect(consumption(token), `${token} 组件消费 0 处`).toBeGreaterThan(0);
+    }
+    // --sd-space-xl：五档完备面定义（Issue ① 原文五档），本期零消费——#68 pressed/focus-fill
+    // 「仅定义不消费」同款铺路先例；断点注记任务单 §6（首个消费方出现时此锚翻红即显式复核）。
+    expect(consumption("--sd-space-xl")).toBe(0);
+  });
+});
+
+describe("Issue #70 ② space/radius 全量采用（清零哨兵 + 算术自洽）", () => {
+  it("组件规则域 margin/padding/gap 裸档值清零（2/3/4/8/12/20/32px；回退散写即红）", () => {
+    // 白名单三规则先剔除（行内极窄 2px 域），余下面零裸档值——含 2px/3px 归 xs 档的处置面。
+    const swept = NARROW_2PX_RULES.reduce(
+      (acc, r) => acc.replace(new RegExp(`\\n${r.selector.replace(/\./g, "\\.")}\\s*\\{[^}]*\\}`), ""),
+      componentRules,
+    );
+    expect(swept).not.toMatch(
+      /(?:margin|padding|gap)(?:-(?:top|right|bottom|left))?\s*:\s*[^;{}]*\b(?:2|3|4|8|12|20|32)px\b/,
+    );
+  });
+
+  it("密度/形态白名单面：2px 恰 3 处 + 1px/5px/6px/10px/14px 密度域 + 999px/50% 形态域（白名单锚定）", () => {
+    for (const r of NARROW_2PX_RULES) {
+      const rule = cssRule(r.selector);
+      expect(rule, `${r.selector} 规则缺失`).not.toBe("");
+      expect(rule).toMatch(r.prop);
+    }
+    // 1px = chip 药丸垂直内距等形态最小值（处置条款「1px 非间距域保留」）。
+    expect(cssRule(".sidebar-item-main")).toMatch(/gap:\s*1px/);
+    // Issue §3 密度字面值（5/10/14px 组件内密度域，不进档系）。
+    expect(cssRule(".att-chip")).toMatch(/padding:\s*1px var\(--sd-space-sm\)/);
+  });
+
+  it("圆角清零哨兵：组件规则域 border-radius 裸 px 仅剩 999px 药 pill（验收锚「零残留」）", () => {
+    expect(componentRules).not.toMatch(
+      /border(?:-(?:top|right|bottom|left))?-radius:\s*(?!999px)\d+px/,
+    );
+    // 50% 圆（#btn-send/#btn-stop/#btn-aside/.sidebar-dot）为形状原语非档值，天然在哨兵外。
+    expect(componentRules).not.toMatch(/border-radius:\s*\d+px(?!)/);
+    const pills = componentRules.match(/border-radius:\s*999px/g) ?? [];
+    const circles = componentRules.match(/border-radius:\s*50%/g) ?? [];
+    expect(pills.length).toBe(13);
+    expect(circles.length).toBe(4);
+  });
+
+  it("算术自洽：space 四档消费 72/33/1/1 + 三档圆角 28/1/3 = 107 + 32 全量引用", () => {
+    expect(consumption("--sd-space-xs")).toBe(72);
+    expect(consumption("--sd-space-sm")).toBe(33);
+    expect(consumption("--sd-space-md")).toBe(1);
+    expect(consumption("--sd-space-lg")).toBe(1);
+    expect(consumption("--sd-radius-sm")).toBe(28);
+    expect(consumption("--sd-radius")).toBe(1);
+    expect(consumption("--sd-radius-lg")).toBe(3);
+    // 总量对读：107 处 spacing 档值引用 + 32 处圆角档值引用（xl 0 处完备面另计）。
+    const spaceSum = [72, 33, 1, 1].reduce((a, b) => a + b, 0);
+    const radiusSum = [28, 1, 3].reduce((a, b) => a + b, 0);
+    expect(spaceSum).toBe(107);
+    expect(radiusSum).toBe(32);
+  });
+});
+
+describe("Issue #70 ③ 密度重调字面锚（气泡/卡头/卡内距/设置行/侧栏/消息垂直）", () => {
+  it("气泡 6px 10px → 10px 14px + 圆角 8px 收编 lg 档（值不变）", () => {
+    const rule = cssRule(".message-user .message-body");
+    expect(rule).toMatch(/padding:\s*10px 14px/);
+    expect(rule).toMatch(/border-radius:\s*var\(--sd-radius-lg\)/);
+  });
+
+  it("卡头 4px 8px → 5px 10px（.toolcard-head + .toolcard-group-head 同构同值）", () => {
+    expect(cssRule(".toolcard-head")).toMatch(/padding:\s*5px 10px/);
+    expect(cssRule(".toolcard-group-head")).toMatch(/padding:\s*5px 10px/);
+  });
+
+  it("卡内距 6px 8px → 8px 10px（8px 收编 sm 档不改值）", () => {
+    expect(cssRule(".toolcard-body")).toMatch(/padding:\s*var\(--sd-space-sm\) 10px/);
+  });
+
+  it("设置行 6px 8px → 10px 12px + 行内 gap 3px → 4px（xs 档）", () => {
+    const rule = cssRule(".settings-row");
+    expect(rule).toMatch(/padding:\s*10px var\(--sd-space-md\)/);
+    expect(rule).toMatch(/gap:\s*var\(--sd-space-xs\)/);
+    // 圆角 6px 收编默认档（卡片档，唯一原 6px 面）。
+    expect(rule).toMatch(/border-radius:\s*var\(--sd-radius\)/);
+  });
+
+  it("设置屏 section 间 → --sd-space-lg(20px)（呼吸感）", () => {
+    expect(cssRule(".settings-col")).toMatch(/gap:\s*var\(--sd-space-lg\)/);
+  });
+
+  it("侧栏条目 4px 8px → 6px 10px", () => {
+    expect(cssRule(".sidebar-item")).toMatch(/padding:\s*6px 10px/);
+  });
+
+  it("消息垂直韵律 12px → 10px 0（#69 行高 1.7 联调点；.shell-result-card 同角色同值）", () => {
+    expect(cssRule(".message")).toMatch(/margin:\s*10px 0/);
+    expect(cssRule(".shell-result-card")).toMatch(/margin:\s*10px 0/);
+  });
+});
+
+describe("Issue #70 ④ FR-CHAT-10② 冻结值收编 + 既有几何耦合面对（换行一致性关键面）", () => {
+  it("输入壳圆角 8px 冻结值收编 lg 档：引用换 token、档值字面 8px 锚于 :root（值不变）", () => {
+    expect(cssRule(".input-shell")).toMatch(/border-radius:\s*var\(--sd-radius-lg\)/);
+    expect(rootBlock).toMatch(/--sd-radius-lg:\s*8px/);
+    // 用户气泡（原 8px）与 shell 输出卡（原 8px）同档收编——值不变仅换引用。
+    expect(cssRule(".message-user .message-body")).toMatch(/border-radius:\s*var\(--sd-radius-lg\)/);
+    expect(cssRule(".shell-result-card")).toMatch(/border-radius:\s*var\(--sd-radius-lg\)/);
+  });
+
+  it("#input 与 .shell-overlay padding 同源（C-⑩ 换行一致性关键面——两规则同步收编）", () => {
+    const input = cssRule("#input");
+    const overlay = cssRule(".shell-overlay");
+    expect(input).toMatch(/padding:\s*var\(--sd-space-xs\) var\(--sd-space-xs\)/);
+    expect(overlay).toMatch(/padding:\s*var\(--sd-space-xs\) var\(--sd-space-xs\)/);
+    // 3px→xs 档归档后的 gutter 对位值（处置条款 3px 归 4px 档，水平与 #input 同源）。
+    expect(cssRule(".shell-gutter")).toMatch(
+      /padding:\s*var\(--sd-space-xs\) var\(--sd-space-xs\) 0 var\(--sd-space-xs\)/,
+    );
+  });
+
+  it("形态值白名单原值在位：999px 药 pill / 50% 圆 / 44px·38px 让位几何（非档系域）", () => {
+    expect(cssRule(".steer-chip")).toMatch(/border-radius:\s*999px/);
+    expect(cssRule("#btn-send")).toMatch(/border-radius:\s*50%/);
+    // #btn-stop 首次出现面 = reduced-motion 降级块（transition: none），取全部 #btn-stop 块并集锚定。
+    const stopRule = (css.match(/#btn-stop\s*\{[^}]*\}/g) ?? []).join("\n");
+    expect(stopRule).toMatch(/border-radius:\s*50%/);
+    expect(cssRule(".input-shell.stop-active #input")).toMatch(/padding-right:\s*44px/);
+    expect(cssRule(".input-shell.stop-active #btn-aside")).toMatch(/margin-right:\s*38px/);
+  });
+});

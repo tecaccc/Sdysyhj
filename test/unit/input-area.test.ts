@@ -429,10 +429,12 @@ describe("Issue #48 ④ CSS 契约：主操作钮现代化", () => {
 describe("Issue #48 ④ CSS 契约：输入壳 / textarea / chip / 溢出守卫", () => {
   const css = read("webview/styles/styles.css");
 
-  it(".input-shell：圆角 8px 冻结（FR-CHAT-10②）+ padding 6→8", () => {
+  it(".input-shell：圆角 8px 冻结（FR-CHAT-10②；Issue #70 ③收编为 --sd-radius-lg 引用，lg 档字面 = 8px）+ padding 8px（--sd-space-sm 收编）", () => {
     const rule = cssRule(css, ".input-shell");
-    expect(rule).toMatch(/border-radius:\s*8px/);
-    expect(rule).toMatch(/padding:\s*8px/);
+    // Issue #70 ③间距与圆角韵律：冻结值收编为 token 引用（值不变仅换引用——#19(a) 口径），
+    // 断言改锚 var(--sd-radius-lg)（lg 档字面 8px 锚于 visual-spacing.test.ts ①）；只换值不换结构。
+    expect(rule).toMatch(/border-radius:\s*var\(--sd-radius-lg\)/);
+    expect(rule).toMatch(/padding:\s*var\(--sd-space-sm\)/);
   });
 
   it("#input：自动增高行数收口（min 2 行 ~44px / 上限 ~8 行 ~176px 内滚动）+ 去 resize 把手", () => {
