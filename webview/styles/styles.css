@@ -14,6 +14,22 @@
   --sd-font-size: var(--vscode-font-size);
   --sd-font-mono: var(--vscode-editor-font-family, monospace);
 
+  /* ---------- Issue #69 ②排版体系：五档字阶 token（字面值锚定 = 断言面 ① 唯一被测源） ----------
+     五档全量采用（71 处硬编码收敛，含 #68 批后口径 10×12/11×35/12×21/13×1/14×2）；每档
+     恰一处定义（重复定义 = 后值静默覆盖风险）；--sd-font-size 宿主基档保持原引用不动
+     （基础映射层零改动口径，body/#input/.shell-gutter/.shell-overlay 继续走宿主基档）。 */
+  --sd-font-xs: 10px;
+  --sd-font-sm: 11px;
+  --sd-font-md: 12px;
+  --sd-font-lg: 13px;
+  --sd-font-xl: 14px;
+
+  /* 字重两档语义（600 = 强调面：标题/当前项/mono 名牌；500 = 正文强调档）+ 字距微调 + 正文行高 */
+  --sd-font-semibold: 600;
+  --sd-font-medium: 500;
+  --sd-letter-spacing: 0.01em;
+  --sd-line-height-body: 1.7;
+
   /* 基础映射层：每 token 一处 fallback（Issue #53 阶段一 token 清单） */
   --sd-bg: var(--vscode-sideBar-background, var(--vscode-editor-background));
   --sd-surface: var(--vscode-editorWidget-background, transparent);
@@ -135,7 +151,7 @@ body {
 }
 
 .session-name {
-  font-weight: 600;
+  font-weight: var(--sd-font-semibold);
   cursor: pointer;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -151,7 +167,7 @@ body {
   border: none;
   color: var(--sd-fg);
   cursor: pointer;
-  font-size: 14px;
+  font-size: var(--sd-font-xl);
   padding: 2px 6px;
   border-radius: 3px;
 }
@@ -161,7 +177,7 @@ body {
 }
 
 .status-line {
-  font-size: 11px;
+  font-size: var(--sd-font-sm);
   opacity: 0.85;
   cursor: pointer;
   overflow: hidden;
@@ -200,7 +216,7 @@ body {
 /* FR-CHAT-10 ⑤：时间戳（HH:mm）替代 User/Assistant 角色前缀 */
 
 .message-time {
-  font-size: 11px;
+  font-size: var(--sd-font-sm);
   opacity: 0.6;
   margin-bottom: 2px;
 }
@@ -224,8 +240,10 @@ body {
   width: 100%;
 }
 
+/* Issue #69 ②排版体系：正文行高 1.7 + 字距微调 .01em（正文可读性双联，正文面统一口径）。 */
 .message-body {
-  line-height: 1.55;
+  line-height: var(--sd-line-height-body);
+  letter-spacing: var(--sd-letter-spacing);
 }
 
 .md > *:first-child {
@@ -245,7 +263,7 @@ body {
   padding: 6px 8px;
   overflow-x: auto;
   font-family: var(--sd-font-mono);
-  font-size: 12px;
+  font-size: var(--sd-font-md);
   white-space: pre-wrap;
   word-break: break-word;
   margin: 4px 0;
@@ -291,7 +309,7 @@ body {
   align-items: center;
   gap: 6px;
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--sd-font-md);
   user-select: none;
 }
 
@@ -342,13 +360,13 @@ body {
   gap: 6px;
   cursor: pointer;
   padding: 4px 8px;
-  font-size: 12px;
+  font-size: var(--sd-font-md);
   background: var(--sd-tool-surface);
   user-select: none;
 }
 
 .toolcard-name {
-  font-weight: 600;
+  font-weight: var(--sd-font-semibold);
   font-family: var(--sd-font-mono);
 }
 
@@ -371,7 +389,7 @@ body {
 
 .toolcard-status {
   flex-shrink: 0;
-  font-size: 11px;
+  font-size: var(--sd-font-sm);
 }
 
 .status-running {
@@ -395,7 +413,7 @@ body {
 }
 
 .toolcard-section-label {
-  font-size: 10px;
+  font-size: var(--sd-font-xs);
   opacity: 0.65;
   text-transform: uppercase;
   margin-top: 4px;
@@ -408,7 +426,7 @@ body {
   border-radius: 3px;
   padding: 3px 10px;
   cursor: pointer;
-  font-size: 11px;
+  font-size: var(--sd-font-sm);
   margin-top: 6px;
 }
 
@@ -459,7 +477,7 @@ body {
   gap: 3px;
   padding: 1px 8px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: var(--sd-font-sm);
   color: var(--sd-fg);
   background: var(--sd-hover-fill);
   border: 1px solid var(--sd-border-subtle);
@@ -482,7 +500,7 @@ body {
   gap: 4px;
   padding: 2px 10px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: var(--sd-font-sm);
   color: var(--sd-fg-muted);
   background: var(--sd-hover-fill);
   border: 1px solid var(--sd-border-subtle);
@@ -493,13 +511,13 @@ body {
 
 .aborted-marker {
   opacity: 0.75;
-  font-size: 12px;
+  font-size: var(--sd-font-md);
   margin-top: 4px;
 }
 
 .message-error {
   color: var(--sd-error);
-  font-size: 12px;
+  font-size: var(--sd-font-md);
   margin-top: 4px;
 }
 
@@ -518,7 +536,7 @@ body {
   border-radius: 4px;
   padding: 6px 26px 6px 8px;
   margin: 4px 0;
-  font-size: 12px;
+  font-size: var(--sd-font-md);
 }
 
 .error-hint {
@@ -534,7 +552,7 @@ body {
   border: none;
   cursor: pointer;
   color: var(--sd-fg);
-  font-size: 14px;
+  font-size: var(--sd-font-xl);
 }
 
 .toast {
@@ -542,7 +560,7 @@ body {
   border-radius: 4px;
   padding: 4px 10px;
   margin: 4px 0;
-  font-size: 12px;
+  font-size: var(--sd-font-md);
 }
 
 .banner {
@@ -555,7 +573,7 @@ body {
   border-radius: 4px;
   padding: 6px 8px;
   margin: 4px 0;
-  font-size: 12px;
+  font-size: var(--sd-font-md);
 }
 
 .banner button {
@@ -702,7 +720,7 @@ body {
   color: var(--sd-fg);
   cursor: pointer;
   padding: 4px 8px;
-  font-size: 12px;
+  font-size: var(--sd-font-md);
 }
 
 .cmd-item:hover,
@@ -713,7 +731,7 @@ body {
 
 .cmd-name {
   font-family: var(--sd-font-mono);
-  font-weight: 600;
+  font-weight: var(--sd-font-semibold);
   flex-shrink: 0;
 }
 
@@ -732,7 +750,7 @@ body {
   align-items: center;
   gap: var(--sd-gap);
   margin-top: 6px;
-  font-size: 11px;
+  font-size: var(--sd-font-sm);
   min-height: 24px;
 }
 
@@ -744,7 +762,7 @@ body {
   border: none;
   color: var(--sd-fg);
   cursor: pointer;
-  font-size: 11px;
+  font-size: var(--sd-font-sm);
   padding: 1px 8px;
   border-radius: 999px;
   max-width: 60%;
@@ -794,7 +812,7 @@ body {
   color: var(--sd-chip-fg);
   border: 1px solid var(--sd-chip-border);
   border-radius: 999px;
-  font-size: 11px;
+  font-size: var(--sd-font-sm);
   padding: 1px 8px;
   flex-shrink: 0;
 }
@@ -830,7 +848,7 @@ body {
   color: var(--sd-fg);
   cursor: pointer;
   padding: 4px 8px;
-  font-size: 12px;
+  font-size: var(--sd-font-md);
 }
 
 .model-item:hover {
@@ -840,7 +858,7 @@ body {
 
 .model-item-name {
   font-family: var(--sd-font-mono);
-  font-weight: 600;
+  font-weight: var(--sd-font-semibold);
   white-space: nowrap;
 }
 
@@ -858,7 +876,7 @@ body {
 .model-note {
   padding: 6px 8px;
   opacity: 0.7;
-  font-size: 11px;
+  font-size: var(--sd-font-sm);
 }
 
 /* ---------- Issue #58 批次 A：Composer 交互深化（纯 webview 层七项；token 引用零裸色） ---------- */
@@ -1006,7 +1024,7 @@ body {
 }
 
 .queue-row-label {
-  font-size: 11px;
+  font-size: var(--sd-font-sm);
   color: var(--sd-fg-muted);
 }
 
@@ -1016,7 +1034,7 @@ body {
   gap: 4px;
   padding: 1px 8px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: var(--sd-font-sm);
   background: var(--sd-hover-fill);
   border: 1px solid var(--sd-border-subtle);
   max-width: 100%;
@@ -1035,7 +1053,7 @@ body {
 }
 
 .queue-item-note {
-  font-size: 10px;
+  font-size: var(--sd-font-xs);
   color: var(--sd-fg-muted);
   flex-shrink: 0;
 }
@@ -1045,7 +1063,7 @@ body {
   border: none;
   color: var(--sd-fg-muted);
   cursor: pointer;
-  font-size: 10px;
+  font-size: var(--sd-font-xs);
   padding: 0 3px;
   border-radius: 3px;
 }
@@ -1065,7 +1083,7 @@ body {
 }
 
 .draft-row-label {
-  font-size: 11px;
+  font-size: var(--sd-font-sm);
   color: var(--sd-fg-muted);
 }
 
@@ -1080,7 +1098,7 @@ body {
 .draft-item-text {
   flex: 1;
   min-width: 0;
-  font-size: 11px;
+  font-size: var(--sd-font-sm);
   color: var(--sd-fg);
   background: var(--sd-hover-fill);
   border: 1px solid var(--sd-border-subtle);
@@ -1096,7 +1114,7 @@ body {
   border: none;
   color: var(--sd-fg-muted);
   cursor: pointer;
-  font-size: 10px;
+  font-size: var(--sd-font-xs);
   padding: 1px 6px;
   border-radius: 3px;
   flex-shrink: 0;
@@ -1121,7 +1139,7 @@ body {
   cursor: pointer;
   background: var(--sd-btn-secondary);
   color: var(--sd-btn-secondary-fg);
-  font-size: 11px;
+  font-size: var(--sd-font-sm);
   flex-shrink: 0;
 }
 
@@ -1294,7 +1312,7 @@ pre code.hljs {
 /* 头部右侧耗时段（running 500ms interval 计时 / 终态定格；无时源时空——:empty 零占位） */
 .toolcard-elapsed {
   flex-shrink: 0;
-  font-size: 11px;
+  font-size: var(--sd-font-sm);
   font-family: var(--sd-font-mono);
   opacity: 0.75;
 }
@@ -1330,7 +1348,7 @@ pre code.hljs {
 .toolcard-exit {
   display: inline-block;
   margin-top: 4px;
-  font-size: 11px;
+  font-size: var(--sd-font-sm);
   font-family: var(--sd-font-mono);
 }
 
@@ -1350,7 +1368,7 @@ pre code.hljs {
   border: 1px solid var(--sd-chip-border);
   border-radius: 999px;
   font-family: var(--sd-font-mono);
-  font-size: 11px;
+  font-size: var(--sd-font-sm);
   padding: 1px 8px;
   max-width: 60%;
   min-width: 0;
@@ -1364,7 +1382,7 @@ pre code.hljs {
   background: var(--sd-code-bg);
   color: var(--sd-fg-muted);
   border-radius: 999px;
-  font-size: 10px;
+  font-size: var(--sd-font-xs);
   padding: 1px 8px;
   white-space: nowrap;
 }
@@ -1378,7 +1396,7 @@ pre code.hljs {
   border: none;
   border-radius: 3px;
   cursor: pointer;
-  font-size: 11px;
+  font-size: var(--sd-font-sm);
   padding: 3px 10px;
   margin: 4px 0;
 }
@@ -1402,7 +1420,7 @@ pre code.hljs {
   border-radius: 4px;
   overflow-x: auto;
   font-family: var(--sd-font-mono);
-  font-size: 12px;
+  font-size: var(--sd-font-md);
   margin: 4px 0;
   padding: 4px 0;
 }
@@ -1460,7 +1478,7 @@ pre code.hljs {
   gap: 6px;
   cursor: pointer;
   padding: 4px 8px;
-  font-size: 12px;
+  font-size: var(--sd-font-md);
   background: var(--sd-tool-surface);
   user-select: none;
 }
@@ -1522,8 +1540,8 @@ pre code.hljs {
 }
 
 #session-sidebar-title {
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--sd-font-sm);
+  font-weight: var(--sd-font-semibold);
   color: var(--sd-fg-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -1539,7 +1557,7 @@ pre code.hljs {
   border: none;
   color: var(--sd-fg);
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--sd-font-md);
   padding: 2px 4px;
   border-radius: 3px;
   flex-shrink: 0;
@@ -1566,7 +1584,7 @@ pre code.hljs {
   color: var(--sd-fg);
   cursor: pointer;
   padding: 4px 8px;
-  font-size: 12px;
+  font-size: var(--sd-font-md);
 }
 
 .sidebar-item:hover {
@@ -1593,7 +1611,7 @@ pre code.hljs {
 }
 
 .sidebar-item-meta {
-  font-size: 10px;
+  font-size: var(--sd-font-xs);
   color: var(--sd-fg-muted);
   white-space: nowrap;
 }
@@ -1641,7 +1659,7 @@ pre code.hljs {
 }
 
 .sidebar-group-label {
-  font-size: 10px;
+  font-size: var(--sd-font-xs);
   color: var(--sd-fg-muted);
   padding: 4px 8px 2px;
   user-select: none;
@@ -1649,7 +1667,7 @@ pre code.hljs {
 
 .sidebar-empty {
   padding: 8px;
-  font-size: 11px;
+  font-size: var(--sd-font-sm);
   color: var(--sd-fg-muted);
 }
 
@@ -1698,7 +1716,7 @@ pre code.hljs {
   border: 1px solid var(--sd-border);
   border-radius: 3px;
   color: var(--sd-fg);
-  font-size: 12px;
+  font-size: var(--sd-font-md);
   padding: 3px 6px;
 }
 
@@ -1709,7 +1727,7 @@ pre code.hljs {
 
 /* B-⑨ 置顶/全部分组标签（.sidebar-group-label 同口径）。 */
 .model-group-label {
-  font-size: 10px;
+  font-size: var(--sd-font-xs);
   color: var(--sd-fg-faint);
   padding: 4px 8px 2px;
   user-select: none;
@@ -1781,7 +1799,7 @@ pre code.hljs {
   color: var(--sd-chip-fg);
   border: 1px solid var(--sd-chip-border);
   border-radius: 999px;
-  font-size: 11px;
+  font-size: var(--sd-font-sm);
   padding: 1px 10px;
   flex-shrink: 0;
   cursor: pointer;
@@ -1815,18 +1833,18 @@ pre code.hljs {
   align-items: baseline;
   gap: 8px;
   flex-wrap: wrap;
-  font-size: 12px;
+  font-size: var(--sd-font-md);
   width: 100%;
 }
 
 .shell-result-cmd {
   font-family: var(--sd-font-mono);
-  font-weight: 600;
+  font-weight: var(--sd-font-semibold);
   word-break: break-all;
 }
 
 .shell-result-status {
-  font-size: 11px;
+  font-size: var(--sd-font-sm);
   flex-shrink: 0;
 }
 
@@ -1840,7 +1858,7 @@ pre code.hljs {
 
 .shell-result-meta {
   color: var(--sd-fg-muted);
-  font-size: 11px;
+  font-size: var(--sd-font-sm);
   margin-left: auto;
   flex-shrink: 0;
 }
@@ -1851,14 +1869,14 @@ pre code.hljs {
   padding: 6px 8px;
   overflow-x: auto;
   font-family: var(--sd-font-mono);
-  font-size: 12px;
+  font-size: var(--sd-font-md);
   white-space: pre-wrap;
   word-break: break-word;
 }
 
 .shell-result-truncated,
 .shell-result-note {
-  font-size: 11px;
+  font-size: var(--sd-font-sm);
   color: var(--sd-fg-muted);
 }
 
@@ -1871,7 +1889,7 @@ pre code.hljs {
 }
 
 .shell-output-row-label {
-  font-size: 11px;
+  font-size: var(--sd-font-sm);
   color: var(--sd-warning);
 }
 
@@ -1880,7 +1898,7 @@ pre code.hljs {
   border: none;
   color: var(--sd-fg-muted);
   cursor: pointer;
-  font-size: 10px;
+  font-size: var(--sd-font-xs);
   padding: 0 3px;
   border-radius: 3px;
 }
@@ -1926,8 +1944,8 @@ pre code.hljs {
 }
 
 .settings-title {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--sd-font-lg);
+  font-weight: var(--sd-font-semibold);
   flex-shrink: 0;
 }
 
@@ -1942,7 +1960,7 @@ pre code.hljs {
   color: var(--sd-btn-secondary-fg);
   border: none;
   border-radius: 3px;
-  font-size: 11px;
+  font-size: var(--sd-font-sm);
   padding: 3px 8px;
   cursor: pointer;
 }
@@ -1959,7 +1977,7 @@ pre code.hljs {
 }
 
 .settings-scope-label {
-  font-size: 11px;
+  font-size: var(--sd-font-sm);
   color: var(--sd-fg-muted);
 }
 
@@ -1968,7 +1986,7 @@ pre code.hljs {
   color: var(--sd-chip-fg);
   border: 1px solid var(--sd-chip-border);
   border-radius: 999px;
-  font-size: 11px;
+  font-size: var(--sd-font-sm);
   padding: 1px 10px;
   cursor: pointer;
 }
@@ -1989,12 +2007,12 @@ pre code.hljs {
 }
 
 .settings-scope-note {
-  font-size: 10px;
+  font-size: var(--sd-font-xs);
   color: var(--sd-fg-muted);
 }
 
 .settings-status {
-  font-size: 11px;
+  font-size: var(--sd-font-sm);
   color: var(--sd-fg-muted);
 }
 
@@ -2003,7 +2021,7 @@ pre code.hljs {
 }
 
 .settings-group-label {
-  font-size: 10px;
+  font-size: var(--sd-font-xs);
   color: var(--sd-fg-faint);
   padding: 4px 0 2px;
   user-select: none;
@@ -2026,12 +2044,12 @@ pre code.hljs {
 }
 
 .settings-row-label {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--sd-font-md);
+  font-weight: var(--sd-font-medium);
 }
 
 .settings-scope-badge {
-  font-size: 10px;
+  font-size: var(--sd-font-xs);
   color: var(--sd-fg-muted);
   border: 1px solid var(--sd-border-subtle);
   border-radius: 999px;
@@ -2050,7 +2068,7 @@ pre code.hljs {
 }
 
 .settings-row-desc {
-  font-size: 11px;
+  font-size: var(--sd-font-sm);
   color: var(--sd-fg-muted);
 }
 
@@ -2069,7 +2087,7 @@ pre code.hljs {
   border: 1px solid var(--sd-input-border);
   border-radius: 3px;
   font-family: var(--sd-font);
-  font-size: 12px;
+  font-size: var(--sd-font-md);
   padding: 3px 6px;
 }
 
@@ -2088,7 +2106,7 @@ pre code.hljs {
   border: none;
   color: var(--sd-fg-muted);
   cursor: pointer;
-  font-size: 11px;
+  font-size: var(--sd-font-sm);
   padding: 3px 6px;
   border-radius: 3px;
   flex-shrink: 0;
@@ -2100,7 +2118,7 @@ pre code.hljs {
 }
 
 .settings-footnote {
-  font-size: 11px;
+  font-size: var(--sd-font-sm);
   color: var(--sd-fg-muted);
   padding-top: 4px;
 }
@@ -2121,7 +2139,7 @@ pre code.hljs {
   color: var(--sd-chip-fg);
   border: none;
   font-family: var(--sd-font);
-  font-size: 11px;
+  font-size: var(--sd-font-sm);
   padding: 3px 10px;
   cursor: pointer;
   white-space: nowrap;
@@ -2157,7 +2175,7 @@ pre code.hljs {
   color: var(--sd-btn-secondary-fg);
   border: none;
   font-family: var(--sd-font-mono);
-  font-size: 12px;
+  font-size: var(--sd-font-md);
   width: 26px;
   cursor: pointer;
   flex-shrink: 0;
@@ -2179,7 +2197,7 @@ pre code.hljs {
   border-left: 1px solid var(--sd-border-subtle);
   border-right: 1px solid var(--sd-border-subtle);
   font-family: var(--sd-font-mono);
-  font-size: 12px;
+  font-size: var(--sd-font-md);
   padding: 3px 6px;
   text-align: center;
 }
@@ -2218,7 +2236,7 @@ pre code.hljs {
   border-bottom-left-radius: 0;
   border-top-right-radius: 3px;
   border-bottom-right-radius: 3px;
-  font-size: 11px;
+  font-size: var(--sd-font-sm);
   padding: 3px 10px;
   cursor: pointer;
   flex-shrink: 0;
