@@ -37,6 +37,17 @@
   --sd-fg-faint: color-mix(in srgb, var(--sd-fg) 60%, transparent);
   --sd-shadow: 0 2px 8px color-mix(in srgb, #000 35%, transparent); /* 收敛 :544/:667 两处硬编码投影 */
 
+  /* ---------- Issue #68 ①色彩重量级：轻量派生层补全（color-mix 一处定义，同派生层口径） ----------
+     六 token：surface-subtle 轻底 / hover-fill·pressed-fill·focus-fill 单色交互 fill 系统
+     （fg 单色系分级，替 20 处 surface-hover 重色引用）/ user-tint 用户气泡 accent 轻染 /
+     tool-surface 工具卡头轻底（code-bg 同源引用，非独立色）。基础映射 token 零改动。 */
+  --sd-surface-subtle: color-mix(in srgb, var(--sd-fg) 6%, transparent);
+  --sd-hover-fill: color-mix(in srgb, var(--sd-fg) 7%, transparent);
+  --sd-pressed-fill: color-mix(in srgb, var(--sd-fg) 13%, transparent);
+  --sd-focus-fill: color-mix(in srgb, var(--sd-fg) 16%, transparent);
+  --sd-user-tint: color-mix(in srgb, var(--sd-accent) 6%, var(--sd-bg));
+  --sd-tool-surface: var(--sd-code-bg);
+
   /* 映射层补全：69 处散写全量收敛的其余宿主变量（同「一处 fallback」口径） */
   --sd-input-bg: var(--vscode-input-background, rgba(128, 128, 128, 0.15));
   --sd-input-fg: var(--vscode-input-foreground);
@@ -146,7 +157,7 @@ body {
 }
 
 .header-actions button:hover {
-  background: var(--sd-surface-hover);
+  background: var(--sd-hover-fill);
 }
 
 .status-line {
@@ -195,7 +206,9 @@ body {
 }
 
 .message-user .message-body {
-  background: var(--sd-input-bg);
+  /* Issue #68 ①色彩重量级：用户气泡重定向 --sd-input-bg → 派生层 --sd-user-tint
+     （accent 6% + bg 轻染，替重实色 input 底） */
+  background: var(--sd-user-tint);
   border-radius: 8px;
   padding: 6px 10px;
   max-width: 85%;
@@ -317,7 +330,8 @@ body {
 }
 
 .toolcard {
-  border: 1px solid var(--sd-border);
+  /* Issue #68 ①色彩重量级：边框重定向 --sd-border → --sd-border-subtle（既有派生层 64% 降重） */
+  border: 1px solid var(--sd-border-subtle);
   border-radius: 4px;
   overflow: hidden;
 }
@@ -329,7 +343,7 @@ body {
   cursor: pointer;
   padding: 4px 8px;
   font-size: 12px;
-  background: var(--sd-surface-hover);
+  background: var(--sd-tool-surface);
   user-select: none;
 }
 
@@ -447,7 +461,7 @@ body {
   border-radius: 999px;
   font-size: 11px;
   color: var(--sd-fg);
-  background: var(--sd-surface-hover);
+  background: var(--sd-hover-fill);
   border: 1px solid var(--sd-border-subtle);
 }
 
@@ -470,7 +484,7 @@ body {
   border-radius: 999px;
   font-size: 11px;
   color: var(--sd-fg-muted);
-  background: var(--sd-surface-hover);
+  background: var(--sd-hover-fill);
   border: 1px solid var(--sd-border-subtle);
   cursor: pointer;
   margin-bottom: 4px;
@@ -569,7 +583,8 @@ body {
   display: flex;
   align-items: flex-end;
   gap: 8px;
-  background: var(--sd-input-bg);
+  /* Issue #68 ①色彩重量级：输入壳重定向 --sd-input-bg → 派生层 --sd-surface-subtle（fg 6% 轻底） */
+  background: var(--sd-surface-subtle);
   border: 1px solid var(--sd-input-border);
   border-radius: 8px;
   padding: 8px;
@@ -737,7 +752,7 @@ body {
 }
 
 .model-selector:hover {
-  background: var(--sd-surface-hover);
+  background: var(--sd-hover-fill);
 }
 
 #model-selector-name {
@@ -785,7 +800,7 @@ body {
 }
 
 .steer-chip:hover {
-  background: var(--sd-surface-hover);
+  background: var(--sd-hover-fill);
 }
 
 .model-menu {
@@ -937,7 +952,7 @@ body {
 }
 
 #btn-aside:not(:disabled):hover {
-  background: var(--sd-surface-hover);
+  background: var(--sd-hover-fill);
   color: var(--sd-fg);
 }
 
@@ -1002,7 +1017,7 @@ body {
   padding: 1px 8px;
   border-radius: 999px;
   font-size: 11px;
-  background: var(--sd-surface-hover);
+  background: var(--sd-hover-fill);
   border: 1px solid var(--sd-border-subtle);
   max-width: 100%;
 }
@@ -1036,7 +1051,7 @@ body {
 }
 
 .queue-btn:hover {
-  background: var(--sd-surface-hover);
+  background: var(--sd-hover-fill);
   color: var(--sd-fg);
 }
 
@@ -1067,7 +1082,7 @@ body {
   min-width: 0;
   font-size: 11px;
   color: var(--sd-fg);
-  background: var(--sd-surface-hover);
+  background: var(--sd-hover-fill);
   border: 1px solid var(--sd-border-subtle);
   border-radius: 999px;
   padding: 1px 8px;
@@ -1088,7 +1103,7 @@ body {
 }
 
 .draft-btn:hover {
-  background: var(--sd-surface-hover);
+  background: var(--sd-hover-fill);
   color: var(--sd-fg);
 }
 
@@ -1446,7 +1461,7 @@ pre code.hljs {
   cursor: pointer;
   padding: 4px 8px;
   font-size: 12px;
-  background: var(--sd-surface-hover);
+  background: var(--sd-tool-surface);
   user-select: none;
 }
 
@@ -1531,7 +1546,7 @@ pre code.hljs {
 }
 
 #session-sidebar-toggle:hover {
-  background: var(--sd-surface-hover);
+  background: var(--sd-hover-fill);
 }
 
 #session-sidebar-list {
@@ -1555,7 +1570,7 @@ pre code.hljs {
 }
 
 .sidebar-item:hover {
-  background: var(--sd-surface-hover);
+  background: var(--sd-hover-fill);
 }
 
 .sidebar-item-active {
@@ -1661,7 +1676,7 @@ pre code.hljs {
 
 #btn-compact:hover:not(:disabled) {
   color: var(--sd-fg);
-  background: var(--sd-surface-hover);
+  background: var(--sd-hover-fill);
 }
 
 #btn-compact.compacting {
@@ -1773,7 +1788,7 @@ pre code.hljs {
 }
 
 .shell-include-toggle:hover {
-  background: var(--sd-surface-hover);
+  background: var(--sd-hover-fill);
 }
 
 .shell-include-toggle[aria-pressed="true"] {
@@ -1871,7 +1886,7 @@ pre code.hljs {
 }
 
 .shell-output-clear:hover {
-  background: var(--sd-surface-hover);
+  background: var(--sd-hover-fill);
   color: var(--sd-fg);
 }
 
@@ -1959,7 +1974,7 @@ pre code.hljs {
 }
 
 .settings-scope-btn:hover:not(:disabled) {
-  background: var(--sd-surface-hover);
+  background: var(--sd-hover-fill);
 }
 
 .settings-scope-btn[aria-pressed="true"] {
@@ -2080,7 +2095,7 @@ pre code.hljs {
 }
 
 .settings-reset:hover {
-  background: var(--sd-surface-hover);
+  background: var(--sd-hover-fill);
   color: var(--sd-fg);
 }
 
@@ -2117,7 +2132,7 @@ pre code.hljs {
 }
 
 .settings-segment:hover {
-  background: var(--sd-surface-hover);
+  background: var(--sd-hover-fill);
 }
 
 .settings-segment[aria-checked="true"] {

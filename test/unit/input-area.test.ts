@@ -448,8 +448,8 @@ describe("Issue #48 ④ CSS 契约：输入壳 / textarea / chip / 溢出守卫"
     expect(rule).toMatch(/border-radius:\s*999px/);
     expect(rule).not.toMatch(/display:/); // hidden 属性的 UA display:none 不被类规则覆盖
     const hover = cssRule(css, ".steer-chip:hover");
-    // Issue #53 阶段一 token 收敛：hover 底收敛进 --sd-surface-hover
-    expect(hover).toMatch(/background:\s*var\(--sd-surface-hover\)/);
+    // Issue #68 ①色彩重量级：hover 底重色引用 --sd-surface-hover → 派生层 --sd-hover-fill（只换值不换结构）
+    expect(hover).toMatch(/background:\s*var\(--sd-hover-fill\)/);
   });
 
   it("model-selector 药丸化 + 弹性上限（max-width 60% + min-width 0 收缩面，名称段 ellipsis）", () => {

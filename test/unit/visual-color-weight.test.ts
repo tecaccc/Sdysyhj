@@ -1,0 +1,184 @@
+// Issue #68 ①色彩重量级单测（TASK-041 视觉精修四连首项）：轻量派生层 token 新增 + 角色重定向 +
+// 20 处 --sd-surface-hover 重色引用分派。人类指令「全部解决」视觉四连批次首项，Issue #68 正文为权威规格。
+//   ① 派生 token 定义存在 + color-mix 百分比字面量锚定（6/7/13/16——R-40 判据解耦）：六 token
+//     逐名定义于 :root、恰一处定义（重复定义 = 后值静默覆盖风险）；百分比以 Issue #68 规格字面值
+//     锚定（fg 6% 轻底 / 7% hover / 13% pressed / 16% focus / accent 6%+bg 用户气泡），不 import
+//     实现导出常量——css 源文本为唯一被测输入（#D-10 同口径静态源断言，先例 =
+//     design-tokens.test.ts / messages-visual.test.ts ④）。
+//   ② 角色重定向：组件规则引用派生 token——用户气泡 user-tint / input-shell surface-subtle /
+//     工具卡头（.toolcard-head + .toolcard-group-head）tool-surface / .toolcard 边框 border-subtle。
+//   ③ 20 处重色分派：组件规则域 --sd-surface-hover 引用清零（18 按钮条目 → hover-fill + 2 工具卡头
+//     → tool-surface = 20 全量分派）；--sd-input-bg 消费收敛至设置控件族 2 处（气泡/输入壳已迁出）。
+//   ④ 大块列表选中保留白名单 + 基础映射 token 不动：cmd/model/sidebar/segment/scope 五处选中态
+//     --sd-selection-bg 原值在位（分派不劫持选中语义）；:root 基础映射层 surface-hover/input-bg/
+//     border 三 token 定义原值在位（重定向非删除，基础层零改动）。
+// P-10 变异自证红点锚定（/tmp 演练 + git checkout 回退，零仓库污染，结果留痕
+//   docs/tasks/TASK-041-visual1-color.md §5）：
+//   变异 1「去派生层回退原生重色」= styles.css 回退 #68 全部改动 → ①②③④全红（重色引用 ×20 复活
+//     即被 ③ 清零哨兵捕获；气泡/输入壳 input-bg / toolcard 边框 --sd-border 复活被 ② 捕获）；
+//   变异 2「百分比漂移」= :root --sd-hover-fill 7%→12% → ① 红（字面量锚定捕获，R-40 判据解耦实证：
+//     阈值漂移零依赖实现常量恒真面）。
+
+import * as fs from "fs";
+import * as path from "node:path";
+import { describe, expect, it } from "vitest";
+import { fileURLToPath } from "node:url";
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const css = fs.readFileSync(path.join(root, "webview", "styles", "styles.css"), "utf8");
+
+/** :root token 定义块（首个块级域；--sd-* 全量定义区，design-tokens.test.ts 同口径）。 */
+const rootBlock = (css.match(/:root\s*\{[\s\S]*?\n\}/) ?? [""])[0];
+
+/** token 定义区 = :root 块 + 两套 hljs 调色板块（--vscode-* 引用与裸色值唯一合法出现区）。 */
+const tokenZones: string[] = [rootBlock];
+for (const cls of ["vscode-dark", "vscode-high-contrast"]) {
+  const block = (css.match(new RegExp(`body\\.${cls}\\s*\\{[\\s\\S]*?\\n\\}`)) ?? [""])[0];
+  tokenZones.push(block);
+}
+
+/** 去注释（可执行引用口径：注释性提及不计——design-tokens.test.ts 同口径）。 */
+const stripComments = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, "");
+
+/** 组件规则域 = token 定义区之外、去注释后的规则文本（派生 token 引用区；重色引用禁区）。 */
+const componentRules = stripComments(tokenZones.reduce((acc, zone) => acc.replace(zone, ""), css));
+
+/** Issue #68 新增派生 token 清单（权威 = Issue #68 交付物 ① 字面名）。 */
+const DERIVED_TOKENS = [
+  "--sd-surface-subtle",
+  "--sd-hover-fill",
+  "--sd-pressed-fill",
+  "--sd-focus-fill",
+  "--sd-user-tint",
+  "--sd-tool-surface",
+] as const;
+
+/** 20 处 surface-hover 分派落点：18 按钮/条目 → hover-fill（选择器字面清单，Issue #68 交付物 ②）。 */
+const HOVER_FILL_SELECTORS = [
+  ".header-actions button:hover",
+  ".att-chip",
+  ".paste-badge",
+  ".model-selector:hover",
+  ".steer-chip:hover",
+  "#btn-aside:not(:disabled):hover",
+  ".queue-item",
+  ".queue-btn:hover",
+  ".draft-item-text",
+  ".draft-btn:hover",
+  "#session-sidebar-toggle:hover",
+  ".sidebar-item:hover",
+  "#btn-compact:hover:not(:disabled)",
+  ".shell-include-toggle:hover",
+  ".shell-output-clear:hover",
+  ".settings-scope-btn:hover:not(:disabled)",
+  ".settings-reset:hover",
+  ".settings-segment:hover",
+] as const;
+
+/** 提取单条 CSS 规则块（选择器声明域；本文件断言面的选择器首次出现即目标规则）。 */
+function cssRule(selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const m = css.match(new RegExp(`${escaped}\\s*(?:,\\s*\\n[^{]*)?\\{[^}]*\\}`));
+  return m ? m[0] : "";
+}
+
+describe("Issue #68 ① 派生 token 定义存在 + color-mix 百分比字面量锚定（R-40 判据解耦）", () => {
+  it("六 token 逐名定义于 :root（清单字面锚定）", () => {
+    for (const token of DERIVED_TOKENS) {
+      expect(rootBlock, `${token} 未定义`).toMatch(new RegExp(`${token}\\s*:`));
+    }
+  });
+
+  it("每 token 恰一处定义（重复定义 = 后值静默覆盖风险）", () => {
+    for (const token of DERIVED_TOKENS) {
+      const defs = css.match(new RegExp(`\\n\\s*${token}:`, "g")) ?? [];
+      expect(defs.length, `${token} 定义 ${defs.length} 处`).toBe(1);
+    }
+  });
+
+  it("百分比字面量锚定：surface-subtle 6% / hover 7% / pressed 13% / focus 16%（fg 单色分档）", () => {
+    expect(rootBlock).toMatch(
+      /--sd-surface-subtle:\s*color-mix\(in srgb, var\(--sd-fg\) 6%, transparent\)/,
+    );
+    expect(rootBlock).toMatch(/--sd-hover-fill:\s*color-mix\(in srgb, var\(--sd-fg\) 7%, transparent\)/);
+    expect(rootBlock).toMatch(
+      /--sd-pressed-fill:\s*color-mix\(in srgb, var\(--sd-fg\) 13%, transparent\)/,
+    );
+    expect(rootBlock).toMatch(
+      /--sd-focus-fill:\s*color-mix\(in srgb, var\(--sd-fg\) 16%, transparent\)/,
+    );
+  });
+
+  it("user-tint = accent 6% + bg（不透明承底）；tool-surface = code-bg 同源引用", () => {
+    expect(rootBlock).toMatch(
+      /--sd-user-tint:\s*color-mix\(in srgb, var\(--sd-accent\) 6%, var\(--sd-bg\)\)/,
+    );
+    expect(rootBlock).toMatch(/--sd-tool-surface:\s*var\(--sd-code-bg\)/);
+  });
+});
+
+describe("Issue #68 ② 角色重定向（组件规则引用派生 token）", () => {
+  it("用户气泡 user-tint / input-shell surface-subtle / 工具卡头 tool-surface（含组卡头）", () => {
+    expect(cssRule(".message-user .message-body")).toMatch(/background:\s*var\(--sd-user-tint\)/);
+    expect(cssRule(".input-shell")).toMatch(/background:\s*var\(--sd-surface-subtle\)/);
+    expect(cssRule(".toolcard-head")).toMatch(/background:\s*var\(--sd-tool-surface\)/);
+    expect(cssRule(".toolcard-group-head")).toMatch(/background:\s*var\(--sd-tool-surface\)/);
+  });
+
+  it("toolcard 边框 border→border-subtle（降为 64% 派生层轻边）", () => {
+    expect(cssRule(".toolcard")).toMatch(/border:\s*1px solid var\(--sd-border-subtle\)/);
+  });
+
+  it("18 按钮/条目分派落点逐选择器走 hover-fill（20 处分派的非卡头面）", () => {
+    expect(HOVER_FILL_SELECTORS.length).toBe(18);
+    for (const selector of HOVER_FILL_SELECTORS) {
+      const rule = cssRule(selector);
+      expect(rule, `${selector} 规则缺失`).not.toBe("");
+      expect(rule, `${selector} 未走派生层 hover-fill`).toMatch(/background:\s*var\(--sd-hover-fill\)/);
+    }
+  });
+});
+
+describe("Issue #68 ③ 20 处重色分派收口（组件规则域哨兵）", () => {
+  it("组件规则域 --sd-surface-hover 引用清零（20 处全量分派；重色复活即红）", () => {
+    expect(componentRules).not.toMatch(/var\(--sd-surface-hover\)/);
+  });
+
+  it("hover-fill 组件消费恰 18 处（18 按钮/条目 + 2 工具卡头 = 20 分派自洽）", () => {
+    const fills = componentRules.match(/background:\s*var\(--sd-hover-fill\)/g) ?? [];
+    const heads = componentRules.match(/background:\s*var\(--sd-tool-surface\)/g) ?? [];
+    expect(fills.length).toBe(18);
+    expect(heads.length).toBe(2);
+  });
+
+  it("input-bg 组件消费收敛至设置控件族 2 处（气泡/输入壳已迁出）", () => {
+    const inputBg = componentRules.match(/background:\s*var\(--sd-input-bg\)/g) ?? [];
+    expect(inputBg.length).toBe(2); // .settings-control / .settings-stepper-input
+  });
+});
+
+describe("Issue #68 ④ 大块列表选中保留白名单 + 基础映射 token 不动", () => {
+  it("大块列表选中态保留 --sd-selection-bg 白名单（分派不劫持选中语义）", () => {
+    expect(css).toMatch(
+      /\.cmd-item:hover,\s*\n\.cmd-item-active\s*\{[^}]*background:\s*var\(--sd-selection-bg\)/,
+    );
+    expect(cssRule(".model-item:hover")).toMatch(/background:\s*var\(--sd-selection-bg\)/);
+    expect(cssRule(".sidebar-item-active")).toMatch(/background:\s*var\(--sd-selection-bg\)/);
+    expect(cssRule('.settings-segment[aria-checked="true"]')).toMatch(
+      /background:\s*var\(--sd-selection-bg\)/,
+    );
+    expect(cssRule('.settings-scope-btn[aria-pressed="true"]')).toMatch(
+      /background:\s*var\(--sd-selection-bg\)/,
+    );
+  });
+
+  it("基础映射 token 不动：surface-hover/input-bg/border 三定义原值在位（重定向非删除）", () => {
+    expect(rootBlock).toMatch(
+      /--sd-surface-hover:\s*var\(--vscode-toolbar-hoverBackground, rgba\(128, 128, 128, 0\.12\)\)/,
+    );
+    expect(rootBlock).toMatch(
+      /--sd-input-bg:\s*var\(--vscode-input-background, rgba\(128, 128, 128, 0\.15\)\)/,
+    );
+    expect(rootBlock).toMatch(/--sd-border:\s*var\(--vscode-panel-border, rgba\(128, 128, 128, 0\.35\)\)/);
+  });
+});
