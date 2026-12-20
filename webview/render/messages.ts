@@ -761,6 +761,11 @@ export class MessageView {
   ) {
     this.root = el("div", `message message-${role}`);
     this.root.dataset.messageId = id;
+    // Issue #71 ④：实时到达消息挂 is-entering 入场类（user_message/stream_start 构造路径；
+    // 静态构造（fromUiMessage，历史批量/终稿补建）构造后移除——避免整屏动画风暴，#71 验收①）。
+    // JS 仅挂类（原文口径）：动画一次即收尾（CSS 终态即元素自然态，类留存零视觉残留）；
+    // 挂载仅构造瞬间一次，delta 重排仅重建 bodyEl 内块视图不触碰根节点不触发重播（R-37 零新增）。
+    this.root.classList.add("is-entering");
     // FR-CHAT-10 ⑤：无 User/Assistant 角色前缀，改为 HH:mm 时间戳；
     // 流式期间先以创建时刻占位，终稿（message.finalize）以权威 timestamp 覆盖。
     this.timeEl = el("div", "message-time", formatHHmm(Date.now()));
@@ -777,6 +782,8 @@ export class MessageView {
   /** 静态构造：从权威 UiMessage 渲染（历史/终稿）。 */
   static fromUiMessage(message: UiMessage, onCopy: (toolCallId: string) => void): MessageView {
     const view = new MessageView(message.id, message.role, onCopy);
+    // Issue #71 ④：静态构造零动画（历史批量加载零动画风暴，#71 验收①）——入场类不参与本路径。
+    view.root.classList.remove("is-entering");
     view.finalize(message);
     return view;
   }
