@@ -125,3 +125,4 @@
 | 71 | feature | 2026-12-20 0x:xx | 视觉精修④（同源拆分）：动效体系——sd-msg-enter 入场 + 过渡 token 化 + 悬停质感 + reduced-motion 降级；前置依赖 #68（hover-fill 消费方）正文声明；流式热路径零新增（R-37 门禁不触碰）；REST 201 type:feature+agent:todo | open(agent:todo) |
 | 68~71 | feature×4 | 2026-12-20 18:0x | 对方会话「视觉精修 pass」四连(①色彩重量/②排版/③间距圆角/④动效);分诊 todo;自主裁决排队:#66/#67 分钟级先行→治理批→视觉四连(依赖序) | open ×4 |
 | 62~71 | feature×10 | 2026-12-21 00:4x | 「全部解决」批次收官:v0.1.22 双通道确认(run 50647835566);治理六+视觉四连回写 agent:done+completed ×10 | closed |
+| 72 | feature(R-58) | 2026-12-21 01:1x | 第 48 轮双槽回流:收官 435712a 遗漏 P-23/P-18 三件套刷新(对账双警示,家族第三实例);双会话 concur 独立同证据链;REST 201 建号即分诊;P-26 随呈 | open(agent:todo) |
