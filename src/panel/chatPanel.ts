@@ -16,6 +16,17 @@ import type { Logger } from "../util/log";
 import { SessionFileWatcher, defaultSessionsRoot, encodeSessionDirName, listSessions, mostRecentSession } from "../session/sessionStore";
 import { firstLine, truncateToTail } from "../util/text";
 import { isHostToWebview, type HostToWebview, type SessionSidebarItem, type SettingsItemState, type SettingsScope, type SettingsValue, type WebviewToHost } from "./messages";
+import type { ModelInfo } from "../bridge/protocol";
+
+/**
+ * Issue #78：pi Model 富信息拓宽面（bridge ModelInfo 未声明的 cost/input —— RPC 数据面
+ * 亲证 = pi-ai types.d.ts BaseModel.cost/Model.input 模态；协议类型层 protocol.ts 不在本批
+ * 写域，本地结构性拓宽承载透传，字段名与 pi 源同名对齐）。null/缺省 → 翻译层静默不携带。
+ */
+type RichModelInfo = ModelInfo & {
+  cost?: { input?: number; output?: number } | null;
+  input?: string[];
+};
 
 export type { StartupError } from "./hostActions";
 
@@ -301,10 +312,23 @@ export class ChatPanel implements vscode.WebviewViewProvider {
       }
       case "request_models": {
         // FR-MOD-01③：底部内联选择器的列表数据（与状态栏/命令面板入口同一通道 listModels）
-        const models = await this.bridge.listModels();
+        // Issue #78：翻译层全量透传（pi Model → ModelSummary 一对一映射）——富信息四字段
+        // （contextWindow/cost.input/output/input 模态）在此前被丢弃（chatPanel 翻译层丢弃面）；
+        // cost/input 未入 bridge ModelInfo 类型面 → 本地结构性拓宽（protocol.ts 不在本批写域，
+        // pi-ai types.d.ts 亲证字段名对齐），缺省静默不携带（旧 pi 不发 → webview chip 不渲染）。
+        const models = (await this.bridge.listModels()) as RichModelInfo[];
         this.post({
           kind: "models_list",
-          models: models.map((m) => ({ id: m.id, provider: m.provider, name: m.name, reasoning: m.reasoning })),
+          models: models.map((m) => ({
+            id: m.id,
+            provider: m.provider,
+            name: m.name,
+            reasoning: m.reasoning,
+            ...(typeof m.contextWindow === "number" ? { contextWindow: m.contextWindow } : {}),
+            ...(typeof m.cost?.input === "number" ? { costInput: m.cost.input } : {}),
+            ...(typeof m.cost?.output === "number" ? { costOutput: m.cost.output } : {}),
+            ...(Array.isArray(m.input) ? { inputs: m.input } : {}),
+          })),
         });
         break;
       }
@@ -659,7 +683,7 @@ export class ChatPanel implements vscode.WebviewViewProvider {
       </div>
       <div class="input-bottom" id="input-bottom">
         <button id="model-selector" class="model-selector" title="切换模型（底部内联选择器）">
-          <span id="model-selector-name">—</span><span class="model-caret" aria-hidden="true">▾</span>
+          <span id="model-selector-name">—</span><span id="model-selector-thinking" class="model-selector-thinking" aria-hidden="true"></span><span class="model-caret" aria-hidden="true">▾</span>
         </button>
         <span id="usage-line" class="usage-line" title="上下文用量：最近一条助手消息 token / 上下文窗口">—</span>
         <span class="input-bottom-spacer"></span>

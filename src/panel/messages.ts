@@ -50,6 +50,31 @@ export interface ModelSummary {
   provider: string;
   name?: string;
   reasoning?: boolean;
+  /** Issue #78：上下文窗口（pi Model.contextWindow；缺省 = 未知 → 菜单行 chip 静默不渲染） */
+  contextWindow?: number;
+  /** Issue #78：输入单价（pi Model.cost.input，每百万 tokens USD；缺省不渲染） */
+  costInput?: number;
+  /** Issue #78：输出单价（pi Model.cost.output，每百万 tokens USD；缺省不渲染） */
+  costOutput?: number;
+  /** Issue #78：输入模态（pi Model.input；含 "image" 即多模态 → 图片 chip + 搜索域命中） */
+  inputs?: string[];
+}
+
+/**
+ * Issue #79：最近一条助手消息的全量 Usage 明细（captureUsage 全量捕获的可序列化面）。
+ * 四维 token 计数为捕获门槛（pi 全量上报方成卡）；费用三维可选（pi Usage.cost 缺省 = 无费用面）。
+ */
+export interface UsageBreakdown {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+  /** 输入费用（pi Usage.cost.input） */
+  costInput?: number;
+  /** 输出费用（pi Usage.cost.output） */
+  costOutput?: number;
+  /** 费用总额（pi Usage.cost.total；信息卡「费用」行取值面） */
+  costTotal?: number;
 }
 
 /**
@@ -129,7 +154,10 @@ export type HostToWebview =
   | { kind: "input_prefill"; text: string }
   | { kind: "commands"; commands: SlashCommandInfo[] }
   | { kind: "models_list"; models: ModelSummary[] }
-  | { kind: "usage_info"; totalTokens: number | null; contextWindow: number | null }
+  /** Issue #79（成员扩字段非新 union 成员，先例 = config.pinnedModels/file_ref.source）：
+   * 最近一条助手消息的全量 Usage 明细（captureUsage 全量捕获）；缺省 = 旧宿主/无四维快照 →
+   * 信息卡明细行静默不渲染（标题行/计量表面不受影响）。 */
+  | { kind: "usage_info"; totalTokens: number | null; contextWindow: number | null; usage?: UsageBreakdown }
   | { kind: "sessions_list"; sessions: SessionSidebarItem[]; activeSessionId: string | null }
   | {
       /** Issue #59：设置屏读取响应（open_settings/request_settings → 回推权威快照；

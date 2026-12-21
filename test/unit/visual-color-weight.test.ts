@@ -53,7 +53,8 @@ const DERIVED_TOKENS = [
   "--sd-tool-surface",
 ] as const;
 
-/** 20 处 surface-hover 分派落点：18 按钮/条目 → hover-fill（选择器字面清单，Issue #68 交付物 ②）。 */
+/** 21 处 surface-hover 分派落点：19 按钮/条目 → hover-fill（选择器字面清单，Issue #68 交付物 ②
+ *  + Issue #79/TASK-051 计量表 +1）。 */
 const HOVER_FILL_SELECTORS = [
   ".header-actions button:hover",
   ".att-chip",
@@ -73,6 +74,7 @@ const HOVER_FILL_SELECTORS = [
   ".settings-scope-btn:hover:not(:disabled)",
   ".settings-reset:hover",
   ".settings-segment:hover",
+  ".usage-line:hover", // Issue #79（TASK-051）：计量表升级可交互展开钮（点击开合信息卡）——悬停反馈同族第 19 面
 ] as const;
 
 /** 提取单条 CSS 规则块（选择器声明域；本文件断言面的选择器首次出现即目标规则）。 */
@@ -129,8 +131,8 @@ describe("Issue #68 ② 角色重定向（组件规则引用派生 token）", ()
     expect(cssRule(".toolcard")).toMatch(/border:\s*1px solid var\(--sd-border-subtle\)/);
   });
 
-  it("18 按钮/条目分派落点逐选择器走 hover-fill（20 处分派的非卡头面）", () => {
-    expect(HOVER_FILL_SELECTORS.length).toBe(18);
+  it("19 按钮/条目分派落点逐选择器走 hover-fill（21 处分派的非卡头面）", () => {
+    expect(HOVER_FILL_SELECTORS.length).toBe(19);
     for (const selector of HOVER_FILL_SELECTORS) {
       const rule = cssRule(selector);
       expect(rule, `${selector} 规则缺失`).not.toBe("");
@@ -139,15 +141,15 @@ describe("Issue #68 ② 角色重定向（组件规则引用派生 token）", ()
   });
 });
 
-describe("Issue #68 ③ 20 处重色分派收口（组件规则域哨兵）", () => {
-  it("组件规则域 --sd-surface-hover 引用清零（20 处全量分派；重色复活即红）", () => {
+describe("Issue #68 ③ 21 处重色分派收口（组件规则域哨兵）", () => {
+  it("组件规则域 --sd-surface-hover 引用清零（21 处全量分派；重色复活即红）", () => {
     expect(componentRules).not.toMatch(/var\(--sd-surface-hover\)/);
   });
 
-  it("hover-fill 组件消费恰 18 处（18 按钮/条目 + 2 工具卡头 = 20 分派自洽）", () => {
+  it("hover-fill 组件消费恰 19 处（19 按钮/条目 + 2 工具卡头 = 21 分派自洽；#79 计量表 +1）", () => {
     const fills = componentRules.match(/background:\s*var\(--sd-hover-fill\)/g) ?? [];
     const heads = componentRules.match(/background:\s*var\(--sd-tool-surface\)/g) ?? [];
-    expect(fills.length).toBe(18);
+    expect(fills.length).toBe(19);
     expect(heads.length).toBe(2);
   });
 

@@ -986,9 +986,11 @@ body {
 }
 
 .model-item {
+  /* Issue #78：三区重排——主行（名/勾选 + 元信息 chip 组）与 provider 次行（flex-wrap +
+     desc 整行占位）；space-between 语义由 .model-item-chips（主行尾部）承接 */
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  justify-content: space-between;
   gap: var(--sd-space-sm);
   width: 100%;
   text-align: left;
@@ -1005,21 +1007,76 @@ body {
   color: var(--sd-selection-fg);
 }
 
+/* Issue #78：模型行主行（名/勾选标记 + 元信息 chip 组；次行 desc 整行置底）。 */
+.model-item-main {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sd-space-sm);
+  flex-basis: 100%;
+  min-width: 0;
+}
+
 .model-item-name {
   font-family: var(--sd-font-mono);
   font-weight: var(--sd-font-semibold);
   white-space: nowrap;
 }
 
+/* Issue #78：当前模型实心勾选标记（替换原 ✓ 文字前缀——标记样式类，主题色）。 */
+.model-item-check {
+  color: var(--sd-accent);
+  flex-shrink: 0;
+  user-select: none;
+}
+
+/* Issue #78：元信息 chip 组（上下文窗口 / IO 单价对 / 图片标记；缺省零 chip 零占位）。 */
+.model-item-chips {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sd-space-xs);
+  flex-shrink: 0;
+}
+
+.model-item-chip {
+  background: var(--sd-chip-bg);
+  color: var(--sd-chip-fg);
+  border: 1px solid var(--sd-chip-border);
+  border-radius: var(--sd-radius-sm);
+  font-size: var(--sd-font-xs);
+  font-family: var(--sd-font-mono);
+  padding: 0 var(--sd-space-xs);
+  white-space: nowrap;
+}
+
+/* Issue #78：图片输入标记 chip（内联 SVG 图标——#73 emoji 四罪口径，currentColor 承色）。 */
+.model-item-chip-vision {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 1px; /* 行内极窄 1px（chip 内图标贴排，sidebar-item-main gap 同口径） */
+  cursor: help;
+}
+
+/* Issue #80：菜单内行可看不可选（运行态锁定——视觉 62% 与 A-②/B-⑨ wait 态同口径；
+   点击拦截在 JS click 守卫：set_model 零派发 + toast）。 */
+.model-item-locked,
+.model-item[aria-disabled="true"] {
+  opacity: 0.62;
+  cursor: default;
+}
+
 .model-item-current .model-item-name {
   opacity: 1;
 }
 
+/* Issue #78：次行 provider（muted 小字）——既有 desc 面收敛（name/reasoning 简注随行）。 */
 .model-item-desc {
   opacity: 0.7;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  flex-basis: 100%;
+  min-width: 0;
 }
 
 .model-note {
@@ -1079,19 +1136,24 @@ body {
   cursor: default;
 }
 
-/* A-③ 计量表：剩余量短文本 + 填充条三档变色（<75 accent / ≥75 warning / ≥90 error）。 */
+/* A-③ 计量表：剩余量短文本 + 填充条三档变色（<75 accent / ≥75 warning / ≥90 error）。
+   Issue #81：微文本对（已用/窗口）紧贴条——.usage-remaining 退役（余量/百分比迁
+   aria-valuetext + 信息卡承载）；计量表升级可交互（tabindex + cursor pointer + hover）。 */
 .usage-label {
   flex-shrink: 0;
 }
 
-.usage-remaining {
-  flex-shrink: 0;
-  color: var(--sd-fg-muted);
+.usage-line {
+  cursor: pointer; /* Issue #79：可展开控制件（aria-expanded 承载态，点击开合信息卡） */
+}
+
+.usage-line:hover {
+  background: var(--sd-hover-fill);
 }
 
 .usage-bar {
   flex: 1;
-  min-width: 40px;
+  min-width: 24px; /* Issue #81：300px 窄面板计量条 flex-shrink 最小 24px */
   max-width: 120px;
   height: 4px;
   border-radius: 999px;
@@ -1113,6 +1175,58 @@ body {
 
 .usage-bar-fill.usage-tier-error {
   background: var(--sd-error);
+}
+
+/* Issue #79：用量信息卡（计量表点击展开；#input-bottom 内绝对定位置于行上方——model-menu
+   同口径弹层锚；行式明细 label+value 两列，缺省静默不渲染——不闪 0 不占位）。
+   卡宽度自适应：max-width 100% 不溢出（300px 窄面板同口径）；token 全走 --sd-*（零裸色）；
+   字号继承 #input-bottom sm 档（零新增 font-size 档值消费）；密度面 6px/10px 字面域
+   （.sidebar-item 同口径）；投影面不发（B-⑧ 弹层投影计数 2 冻结——卡以 border-strong 分层）。 */
+.usage-card {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 0;
+  min-width: 220px;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--sd-surface);
+  border: 1px solid var(--sd-border-strong);
+  border-radius: var(--sd-radius-sm);
+  padding: 6px 10px;
+  z-index: 20;
+}
+
+.usage-card-title {
+  font-weight: var(--sd-font-semibold);
+}
+
+.usage-detail-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.usage-detail-label {
+  color: var(--sd-fg-muted);
+  flex-shrink: 0;
+}
+
+.usage-detail-value {
+  font-family: var(--sd-font-mono);
+  text-align: right;
+  min-width: 0;
+}
+
+/* Issue #81：模型钮 thinking 次文本（muted 小字；空 = 零宽不占位；窄面板 ellipsis 截断）。 */
+.model-selector-thinking {
+  color: var(--sd-fg-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
 }
 
 /* A-⑥ 队列条目行（输入区上方）：chip 形态文本摘要 + 上移/下移/移除/转 steer 单发。 */

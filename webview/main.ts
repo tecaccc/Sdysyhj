@@ -10,6 +10,7 @@ import type {
   SettingsValue,
   SlashCommandInfo,
   UiMessage,
+  UsageBreakdown,
   WebviewToHost,
 } from "../src/panel/messages";
 import hljs from "highlight.js/lib/common";
@@ -54,6 +55,8 @@ document.getElementById("input-shell")!.insertBefore(attChipRow, document.getEle
 const cmdMenuEl = document.getElementById("cmd-menu") as HTMLElement;
 const modelBtn = document.getElementById("model-selector") as HTMLButtonElement;
 const modelNameEl = document.getElementById("model-selector-name") as HTMLElement;
+/** Issue #81：模型钮 thinking 次文本（模板字面在位——chatPanel 写域授权面；空 = 不占位）。 */
+const modelThinkingEl = document.getElementById("model-selector-thinking") as HTMLElement;
 const modelMenuEl = document.getElementById("model-menu") as HTMLElement;
 
 // ---------- Issue #58 批次 A：Composer 交互深化（纯 webview 层） ----------
@@ -63,6 +66,9 @@ const inputShell = document.getElementById("input-shell") as HTMLElement;
 
 // A-③ 上下文计量表：usage-line（span）升级 <div role="meter">（aria-valuenow/valuetext +
 // 填充条三档变色 75/90 + 剩余量短文本）；数据源 = 既有 usage_info，零协议改动。
+// Issue #79：计量表升级可交互展开钮（tabindex + aria-expanded + click/Enter/Space 开合
+// 信息卡；组件零改动口径 = role=meter/aria/三档面保留，交互面为纯增量）；Issue #81：可见
+// 文本收敛为微文本对（已用/窗口，原长句退役），剩余量/百分比迁 aria-valuetext + 信息卡承载。
 const usageSpan = document.getElementById("usage-line") as HTMLElement;
 const usageEl = document.createElement("div");
 usageEl.id = "usage-line";
@@ -71,22 +77,40 @@ usageEl.setAttribute("role", "meter");
 usageEl.setAttribute("aria-valuemin", "0");
 usageEl.setAttribute("aria-valuemax", "100");
 usageEl.title = usageSpan.title;
+usageEl.setAttribute("tabindex", "0"); // Issue #79：键盘可达（Enter/Space 开合 + Esc 收起后焦点归位）
+usageEl.setAttribute("aria-expanded", "false"); // Issue #79：卡展开态于计量表（点击展开/收起）
 const usageLabelEl = document.createElement("span");
 usageLabelEl.id = "usage-label";
 usageLabelEl.className = "usage-label";
 usageLabelEl.textContent = usageSpan.textContent || "—";
-const usageRemainingEl = document.createElement("span");
-usageRemainingEl.id = "usage-remaining";
-usageRemainingEl.className = "usage-remaining";
-usageRemainingEl.hidden = true;
 const usageBarEl = document.createElement("div");
 usageBarEl.className = "usage-bar";
 usageBarEl.hidden = true;
 const usageFillEl = document.createElement("div");
 usageFillEl.className = "usage-bar-fill";
 usageBarEl.appendChild(usageFillEl);
-usageEl.append(usageLabelEl, usageRemainingEl, usageBarEl);
+usageEl.append(usageLabelEl, usageBarEl);
 usageSpan.replaceWith(usageEl);
+
+// Issue #79：用量信息卡（计量表点击展开；#input-bottom 内绝对定位置于行上方——model-menu
+// 同口径弹层锚；webview 层手术创建，chatPanel 模板零改动。行式明细（label+value 两列）按数据
+// 有无增减，缺省静默不渲染；卡容器 role=dialog，Esc/外点收起 + 焦点归位计量表）。
+const usageCardEl = document.createElement("div");
+usageCardEl.id = "usage-card";
+usageCardEl.className = "usage-card";
+usageCardEl.setAttribute("role", "dialog");
+usageCardEl.setAttribute("aria-label", "用量明细");
+usageCardEl.hidden = true;
+document.getElementById("input-bottom")!.appendChild(usageCardEl); // 弹层殿后（绝对定位不参与行内序——model-menu 同口径）
+
+// Issue #79：计量表开合接线（click + Enter/Space 键盘路径；焦点保持计量表——控制件即焦点面）
+usageEl.addEventListener("click", () => setUsageCardOpen(!usageCardOpen));
+usageEl.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" || event.key === " ") {
+    event.preventDefault();
+    setUsageCardOpen(!usageCardOpen);
+  }
+});
 
 // Issue #58 B-⑧ 一键压缩入口（计量表旁按钮形态；webview 层手术创建——批次 A 同口径，chatPanel 模板零改动）。
 // 核验结论 = pi RPC compact 支持 → 全功能路径：点击 post request_compact → 宿主桥层手动压缩；
@@ -196,6 +220,14 @@ let lastUsageSample: { tokens: number; at: number } | null = null;
 let liveSpeed: number | null = null;
 /** 完成定格「上轮 N tok/s」（settled 后保留至被下一轮新测量替换） */
 let frozenSpeed: number | null = null;
+
+/** Issue #79：最近一条助手消息全量 Usage 明细（usage_info.usage 携带；null = 无四维快照）。 */
+let lastUsageBreakdown: UsageBreakdown | null = null;
+/** Issue #79：信息卡展开态（计量表点击展开 / 外点/Esc 收起；默认收起）。 */
+let usageCardOpen = false;
+/** FR-MOD-04 既有两字段镜像（#79 卡标题/明细与 #81 title 聚合的本地消费面）。 */
+let lastUsageTokens: number | null = null;
+let lastUsageContextWindow: number | null = null;
 
 /** C-⑩ shell 变身态（输入以 ! 开头 = 在位；refreshShellMode 单源切换）。 */
 let shellMode = false;
@@ -630,7 +662,11 @@ function refreshHeader(model: string, thinkingLevel: string, sessionName: string
   currentModel = model;
   currentThinkingLevel = thinkingLevel;
   modelNameEl.textContent = model || "(未设置模型)";
+  // Issue #81：模型钮 thinking 次文本（model_info 既有数据零新增协议；空/off = 空次文本不占位）
+  modelThinkingEl.textContent = thinkingLevel && thinkingLevel !== "off" ? `· ${thinkingLevel}` : "";
   refreshStatusLine();
+  // Issue #81：计量表 title 会话名行随 model_info 联动重聚（三行聚合单源）
+  usageEl.title = usageTitleText(lastUsageTokens);
 }
 
 /** A-④ 生成速度文本：<10 一位小数（"8.3"），≥10 取整（"43"）。 */
@@ -674,6 +710,11 @@ function setRunState(state: RunState): void {
   modelBtn.classList.toggle("running", running);
   // Issue #58 B-⑨：运行中菜单整体 wait 态（仅样式，A-② 同口径——点击路由不动，切模型仍走既有 set_model）
   modelMenuEl.classList.toggle("running", running);
+  // Issue #80：运行态翻转联动在开菜单的行锁定态（就地更新 aria-disabled/视觉 62%——不重渲染防
+  // 搜索框焦点丢失；行构建时同源挂锁，此处覆盖开菜单后状态翻转的滞后面）
+  if (!modelMenuEl.hidden) applyModelMenuLockState(running);
+  // Issue #79：卡在开时运行态翻转重聚（「上轮速度」定格行即时收敛——卡内容快照重建）
+  if (usageCardOpen) renderUsageCard();
   // Issue #58 B-⑧：压缩钮随运行态联动（running 禁用；压缩在途优先）
   refreshCompactBtn();
   // Issue #48：插话模式降级为底部行右侧条件 chip（仅 running 显示，idle 零恒显行；
@@ -1017,7 +1058,7 @@ function renderDraftRow(): void {
   drafts.forEach((draft, i) => draftRow.appendChild(buildDraftItem(draft, i)));
 }
 
-// ---------- A-③ 上下文计量表（usage_info 数据源，零协议改动） ----------
+// ---------- A-③ 上下文计量表（usage_info 数据源；Issue #79 卡 + #81 微文本重排） ----------
 
 /** 填充条三档变色：<75 --sd-accent / ≥75 --sd-warning / ≥90 --sd-error。 */
 function usageTier(percent: number): string {
@@ -1026,40 +1067,124 @@ function usageTier(percent: number): string {
   return "usage-bar-fill";
 }
 
+/** Issue #81：计量表 hover 三行聚合 title（当前模型 / thinking / 会话名——model_info/session_name
+ *  既有状态数据聚合，零协议新增）。refreshHeader / session_name 到达即重聚（单一聚合函数单源）。 */
+function usageTitleText(totalTokens: number | null): string {
+  const tokensLine =
+    totalTokens === null
+      ? "上下文用量：当前会话尚无助手消息"
+      : `上下文用量：最近一条助手消息 ${totalTokens.toLocaleString()} tokens`;
+  return [tokensLine, `当前模型：${currentModel || "(未设置)"} · thinking ${currentThinkingLevel || "—"}`, `会话：${sessionNameEl.textContent || "未命名会话"}`].join("\n");
+}
+
+/** Issue #79：缓存命中率（cacheRead/(input+cacheRead+cacheWrite)；仅分母 >0 时渲染）。 */
+function cacheHitPercent(u: UsageBreakdown): number | null {
+  const denom = u.input + u.cacheRead + u.cacheWrite;
+  if (denom <= 0) return null;
+  return Math.round((u.cacheRead / denom) * 100);
+}
+
+/** Issue #79：信息卡明细行渲染（label + value 两列；缺省静默不渲染——不闪 0 不占位）。 */
+function buildUsageDetailRow(label: string, value: string): HTMLDivElement {
+  const row = document.createElement("div");
+  row.className = "usage-detail-row";
+  const l = document.createElement("span");
+  l.className = "usage-detail-label";
+  l.textContent = label;
+  const v = document.createElement("span");
+  v.className = "usage-detail-value";
+  v.textContent = value;
+  row.append(l, v);
+  return row;
+}
+
+/** Issue #79：信息卡重建（每次 usage_info 到达全量重建——明细行按数据有无增减，快照重建确定性高）。 */
+function renderUsageCard(): void {
+  usageCardEl.innerHTML = "";
+  const title = document.createElement("div");
+  title.className = "usage-card-title";
+  title.textContent =
+    lastUsageTokens === null
+      ? "上下文用量：当前会话尚无助手消息"
+      : `已用 ${compactTokenCount(lastUsageTokens)} / ${lastUsageContextWindow !== null ? compactTokenCount(lastUsageContextWindow) : "未知窗口"}`;
+  usageCardEl.appendChild(title);
+  const u = lastUsageBreakdown;
+  if (u === null) {
+    const note = document.createElement("div");
+    note.className = "usage-detail-row";
+    note.textContent = "本条消息无明细（旧 pi 未上报四维用量）";
+    usageCardEl.appendChild(note);
+    return;
+  }
+  usageCardEl.appendChild(buildUsageDetailRow("输入 / 输出", `${compactTokenCount(u.input)} / ${compactTokenCount(u.output)}`));
+  if (u.cacheRead > 0 || u.cacheWrite > 0) {
+    usageCardEl.appendChild(buildUsageDetailRow("缓存读取 / 写入", `${compactTokenCount(u.cacheRead)} / ${compactTokenCount(u.cacheWrite)}`));
+  }
+  const hit = cacheHitPercent(u);
+  if (hit !== null) usageCardEl.appendChild(buildUsageDetailRow("缓存命中率", `${hit}%`));
+  if (typeof u.costTotal === "number") {
+    usageCardEl.appendChild(buildUsageDetailRow("费用", `$${u.costTotal.toFixed(4)}`));
+  }
+  if (frozenSpeed !== null || liveSpeed !== null) {
+    const speed = isRunning() ? liveSpeed : frozenSpeed;
+    if (speed !== null) usageCardEl.appendChild(buildUsageDetailRow("上轮速度", `${formatSpeed(speed)} tok/s`));
+  }
+}
+
+/** Issue #79：卡展开收起单源（aria-expanded 于计量表 + 卡 hidden 切换）。
+ *  展开即重聚（renderUsageCard）——开卡时内容恒新（快照重建，置底快照语义与双 A-③/④ 同源）。 */
+function setUsageCardOpen(open: boolean): void {
+  usageCardOpen = open;
+  if (open) renderUsageCard();
+  usageCardEl.hidden = !open;
+  usageEl.setAttribute("aria-expanded", open ? "true" : "false");
+}
+
+/** Issue #79：卡外点击收起（全局 click 接线；卡内/计量表内点击不收）。 */
+function handleUsageCardDismiss(target: EventTarget | null): void {
+  if (!usageCardOpen) return;
+  if (target instanceof Node && (usageCardEl.contains(target) || usageEl.contains(target))) return;
+  setUsageCardOpen(false);
+}
+
 function refreshUsage(totalTokens: number | null, contextWindow: number | null): void {
-  usageLabelEl.textContent = formatContextUsage(totalTokens, contextWindow);
+  // Issue #81：微文本对（已用/窗口紧贴条——原「12.3k / 200k (6%)」长句退役；
+  // 余量百分比由填充条三档变色 + 信息卡（#79）承载，文本只保留缩写对）
+  usageLabelEl.textContent =
+    totalTokens === null ? "—" : `${compactTokenCount(totalTokens)}/${contextWindow !== null && contextWindow > 0 ? compactTokenCount(contextWindow) : "?"}`;
   const tokensKnown = totalTokens !== null && typeof totalTokens === "number";
   const windowKnown = contextWindow !== null && typeof contextWindow === "number" && contextWindow > 0;
   if (!tokensKnown || !windowKnown) {
     usageEl.removeAttribute("aria-valuenow");
     usageEl.removeAttribute("aria-valuetext");
-    usageRemainingEl.hidden = true;
     usageBarEl.hidden = true;
     usageFillEl.className = "usage-bar-fill";
     usageFillEl.style.width = "0%";
-    usageEl.title =
-      totalTokens === null
-        ? "上下文用量：当前会话尚无助手消息"
-        : `上下文用量：最近一条助手消息 ${totalTokens.toLocaleString()} tokens`;
+    usageEl.title = usageTitleText(totalTokens);
     return;
   }
   const percent = Math.round((totalTokens / contextWindow) * 100);
   const remaining = Math.max(0, contextWindow - totalTokens);
   const remainingText = `剩 ${compactTokenCount(remaining)}`;
   usageEl.setAttribute("aria-valuenow", String(percent));
-  usageEl.setAttribute("aria-valuetext", `${usageLabelEl.textContent} · ${remainingText}`);
-  usageRemainingEl.hidden = false;
-  usageRemainingEl.textContent = remainingText;
+  // Issue #81：可见文本只剩缩写对（微文本），余量/百分比收敛入 aria-valuetext（无障碍面保留全量描述）
+  usageEl.setAttribute("aria-valuetext", `${formatContextUsage(totalTokens, contextWindow)} · ${remainingText}`);
   usageBarEl.hidden = false;
   usageFillEl.className = usageTier(percent);
   usageFillEl.style.width = `${Math.min(100, Math.max(0, percent))}%`;
-  usageEl.title = `上下文用量：最近一条助手消息 ${totalTokens.toLocaleString()} tokens / 窗口 ${contextWindow.toLocaleString()}`;
+  // Issue #81：hover title 三行聚合（tokens / 模型+thinking / 会话名）
+  usageEl.title = usageTitleText(totalTokens);
 }
 
 // ---------- A-④ 生成速度（usage_info 相邻样本差值算 tok/s，webview 侧零协议改动） ----------
 
-function handleUsageInfo(totalTokens: number | null, contextWindow: number | null): void {
+function handleUsageInfo(totalTokens: number | null, contextWindow: number | null, usage: UsageBreakdown | undefined): void {
+  lastUsageTokens = totalTokens;
+  lastUsageContextWindow = contextWindow;
+  // Issue #79：全量明细镜像（信息卡渲染面；undefined → null 归一——旧宿主无明细零渲染）
+  lastUsageBreakdown = usage ?? null;
   refreshUsage(totalTokens, contextWindow);
+  renderUsageCard();
   if (!isRunning() || totalTokens === null) return;
   const now = Date.now();
   if (lastUsageSample !== null && totalTokens > lastUsageSample.tokens) {
@@ -1694,15 +1819,43 @@ function closeModelMenu(): void {
   modelSearchText = ""; // 关闭即复位（下次打开全新过滤面）
 }
 
-/** B-⑨ 即时过滤：按名称（provider/modelId/name）大小写不敏感子串匹配；空过滤词 = 全量。 */
+/** B-⑨ 即时过滤：按名称（provider/modelId/name）大小写不敏感子串匹配；空过滤词 = 全量。
+ *  Issue #78：匹配域扩 inputs 模态（搜「image/vision/图片」命中多模态模型——含 image 模态的
+ *  行追加同义检索词，B-⑨ 搜索框零结构改动，仅 filterModels 匹配域追加）。 */
 function filterModels(models: ModelSummary[]): ModelSummary[] {
   const q = modelSearchText.trim().toLowerCase();
   if (q.length === 0) return models;
   return models.filter(
     (m) =>
       `${m.provider}/${m.id}`.toLowerCase().includes(q) ||
-      (typeof m.name === "string" && m.name.toLowerCase().includes(q))
+      (typeof m.name === "string" && m.name.toLowerCase().includes(q)) ||
+      // Issue #78：模态域（原始 inputs 数组 + image 同义检索词 vision/图片；纯 text 模态零追加）
+      (Array.isArray(m.inputs) &&
+        (m.inputs.join(" ").toLowerCase().includes(q) ||
+          (m.inputs.includes("image") && ["vision", "图片"].some((w) => w.includes(q)))))
   );
+}
+
+/** Issue #78：单价 chip 文本（两位小数；「$0.80/$2.00」输入/输出对——两价齐备方成对，缺省不渲染）。 */
+function formatPricePair(costInput: number, costOutput: number): string {
+  return `$${costInput.toFixed(2)}/$${costOutput.toFixed(2)}`;
+}
+
+/**
+ * Issue #80：菜单内行可看不可选——运行态行锁定态就地同步（aria-disabled + 视觉 62% 类）。
+ * 行构建（buildItem）与 setRunState 翻转（在开菜单）两挂点同源；点击拦截在 click 守卫
+ * （运行时零 set_model 派发 + toast），本函数仅 a11y/视觉面。
+ */
+function applyModelMenuLockState(running: boolean): void {
+  for (const item of modelMenuEl.querySelectorAll<HTMLButtonElement>(".model-item")) {
+    if (running) {
+      item.setAttribute("aria-disabled", "true");
+      item.classList.add("model-item-locked");
+    } else {
+      item.removeAttribute("aria-disabled");
+      item.classList.remove("model-item-locked");
+    }
+  }
 }
 
 function renderModelMenu(models: ModelSummary[] | null): void {
@@ -1756,20 +1909,72 @@ function renderModelMenu(models: ModelSummary[] | null): void {
   }
   const buildItem = (model: ModelSummary): HTMLButtonElement => {
     const label = `${model.provider}/${model.id}`;
+    const isCurrent = label === currentModel;
     const option = document.createElement("button");
     option.type = "button";
-    option.className = `model-item${label === currentModel ? " model-item-current" : ""}`;
+    option.className = `model-item${isCurrent ? " model-item-current" : ""}${isRunning() ? " model-item-locked" : ""}`;
     option.setAttribute("role", "option");
-    if (label === currentModel) option.setAttribute("aria-selected", "true");
+    if (isCurrent) option.setAttribute("aria-selected", "true");
+    // Issue #80：运行中行可看不可选（aria-disabled + 点击拦截零派发 + toast；见下方 click 守卫）
+    if (isRunning()) option.setAttribute("aria-disabled", "true");
+    // Issue #78：模型行三区重排（名/勾选标记 + 元信息 chip 组 / provider 次行）
+    const main = document.createElement("span");
+    main.className = "model-item-main";
     const name = document.createElement("span");
     name.className = "model-item-name";
-    name.textContent = `${label === currentModel ? "✓ " : ""}${label}`;
-    option.appendChild(name);
+    name.textContent = label;
+    main.appendChild(name);
+    if (isCurrent) {
+      // 当前模型实心勾选标记（替换原 ✓ 文字前缀——标记样式类，主题色）
+      const check = document.createElement("span");
+      check.className = "model-item-check";
+      check.setAttribute("aria-hidden", "true");
+      check.textContent = "✓";
+      main.appendChild(check);
+    }
+    const chips = document.createElement("span");
+    chips.className = "model-item-chips";
+    // ① 上下文窗口 chip（k/M 缩写）——缺省静默不渲染（不杜撞不占位）
+    if (typeof model.contextWindow === "number" && model.contextWindow > 0) {
+      const cw = document.createElement("span");
+      cw.className = "model-item-chip";
+      cw.textContent = compactTokenCount(model.contextWindow);
+      cw.title = `上下文窗口 ${model.contextWindow.toLocaleString()}`;
+      chips.appendChild(cw);
+    }
+    // ② 输入/输出单价对 chip（两位小数）——两价齐备方渲染，缺任不渲染
+    if (typeof model.costInput === "number" && typeof model.costOutput === "number") {
+      const price = document.createElement("span");
+      price.className = "model-item-chip";
+      price.textContent = formatPricePair(model.costInput, model.costOutput);
+      price.title = `输入 $${model.costInput}/M tokens · 输出 $${model.costOutput}/M tokens`;
+      chips.appendChild(price);
+    }
+    // ③ 图片输入标记 chip（仅 inputs 含 image）——title 承载可达语义；内联 SVG 承载图标
+    // （#73 emoji 四罪口径：零 emoji 面，同模板头部/压缩钮内联 SVG 范式）
+    if (Array.isArray(model.inputs) && model.inputs.includes("image")) {
+      const img = document.createElement("span");
+      img.className = "model-item-chip model-item-chip-vision";
+      img.title = "接受图片输入";
+      img.setAttribute("aria-label", "接受图片输入");
+      img.innerHTML =
+        '<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true" focusable="false"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="5.5" cy="6.5" r="1.4" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M2.8 12.2l3.4-3.4 2.5 2.5 2.3-2.3 2.2 2.2" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+      chips.appendChild(img);
+    }
+    if (chips.childElementCount > 0) main.appendChild(chips);
+    option.appendChild(main);
+    // 次行：provider（muted 小字）+ name/reasoning 简注（既有 desc 面收敛）
     const desc = document.createElement("span");
     desc.className = "model-item-desc";
-    desc.textContent = [model.name, model.reasoning ? "reasoning" : ""].filter(Boolean).join(" · ");
+    desc.textContent = [model.provider, model.name, model.reasoning ? "reasoning" : ""].filter(Boolean).join(" · ");
     option.appendChild(desc);
     option.addEventListener("click", () => {
+      // Issue #80：运行中可看不可选守卫——webview 侧前置拦截，set_model 零派发 + toast 提示
+      // （菜单开合/搜索/浏览行为不受影响，仅切换通道拦截；idle 切换回归零改动）
+      if (isRunning()) {
+        showToast("运行中不可切换模型，请先停止");
+        return;
+      }
       post({ kind: "set_model", provider: model.provider, modelId: model.id }); // 切换经既有 setModel 通道，model_info 同步三入口（零新增语义）
       closeModelMenu();
     });
@@ -1825,8 +2030,15 @@ function handleModelMenuDismiss(target: EventTarget | null, key?: string): void 
 }
 
 document.addEventListener("click", (event) => handleModelMenuDismiss(event.target));
+// Issue #79：信息卡外点收起接线（与 model-menu dismiss 独立——卡与菜单非互斥开合）
+document.addEventListener("click", (event) => handleUsageCardDismiss(event.target));
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") handleModelMenuDismiss(null, "Escape");
+  // Issue #79：Esc 收起信息卡（焦点归位计量表——键盘可达链闭合；菜单在开时菜单优先收，不互斥）
+  if (event.key === "Escape" && usageCardOpen) {
+    setUsageCardOpen(false);
+    usageEl.focus();
+  }
 });
 
 // ---------- Issue #59：聊天面板内置设置屏（webview 路由页 + settings 读写通道） ----------
@@ -2645,6 +2857,8 @@ function handleHostMessage(raw: unknown): void {
     }
     case "session_name": {
       sessionNameEl.textContent = msg.name || "未命名会话";
+      // Issue #81：计量表 title 会话名行随 session_name 联动重聚（三行聚合单源）
+      usageEl.title = usageTitleText(lastUsageTokens);
       break;
     }
     case "error": {
@@ -2728,8 +2942,8 @@ function handleHostMessage(raw: unknown): void {
       break;
     }
     case "usage_info": {
-      // A-③ 计量表 + A-④ 生成速度（同一条既有消息双消费，零协议改动）
-      handleUsageInfo(msg.totalTokens, msg.contextWindow);
+      // A-③ 计量表 + A-④ 生成速度 + #79 信息卡（同一条既有消息三消费，成员扩字段非新成员）
+      handleUsageInfo(msg.totalTokens, msg.contextWindow, msg.usage);
       break;
     }
     case "shell_result": {

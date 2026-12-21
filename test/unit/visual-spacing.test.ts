@@ -169,15 +169,15 @@ describe("Issue #70 ② space/radius 全量采用（清零哨兵 + 算术自洽�
     expect(circles.length).toBe(1); // .sidebar-dot（#74 三钮出列后余唯一）
   });
 
-  it("算术自洽：space 四档消费 71/33/1/1 + 三档圆角 30/1/3 = 106 + 34 全量引用（#77 #btn-stop 退役 → radius-sm 31→30）", () => {
-    expect(consumption("--sd-space-xs")).toBe(71);
-    expect(consumption("--sd-space-sm")).toBe(33);
+  it("算术自洽：space 四档消费 73/34/1/1 + 三档圆角 32/1/3 = 109 + 36 全量引用（#78 chip 组 gap/padding xs +2 + 信息卡标题 gap sm +1；#78 chip/#79 信息卡 radius-sm +2）", () => {
+    expect(consumption("--sd-space-xs")).toBe(73);
+    expect(consumption("--sd-space-sm")).toBe(34);
     expect(consumption("--sd-space-md")).toBe(1);
     expect(consumption("--sd-space-lg")).toBe(1);
-    expect(consumption("--sd-radius-sm")).toBe(30);
+    expect(consumption("--sd-radius-sm")).toBe(32);
     expect(consumption("--sd-radius")).toBe(1);
     expect(consumption("--sd-radius-lg")).toBe(3);
-    // 总量对读：107 处 spacing 档值引用 + 32 处圆角档值引用（xl 0 处完备面另计）；
+    // 总量对读：107 处 spacing 档值引用 + 36 处圆角档值引用（xl 0 处完备面另计）；
     // Issue #73：.header-actions button 去文字性（padding 字面退役一处），xs 消费 72→71、
     // 总量 107→106——#70 收敛为历史口径，回退散写哨兵（同文件上一用例）不受影响。
     // Issue #74：#btn-send/#btn-stop/#btn-aside 30px 50% 圆 → 24px --sd-radius-sm 档（三处
@@ -185,10 +185,14 @@ describe("Issue #70 ② space/radius 全量采用（清零哨兵 + 算术自洽�
     // 32→35；space 档零增减（让位 44/38/46 非档系域退役）。
     // Issue #77：#btn-stop 整体退役（规则删除连带 radius-sm 消费 -1），radius-sm 31→30、
     // 圆角总量 35→34；#btn-send 双态域新增规则零 radius 字面（主规则几何归 #74 域不动）。
-    const spaceSum = [71, 33, 1, 1].reduce((a, b) => a + b, 0);
-    const radiusSum = [30, 1, 3].reduce((a, b) => a + b, 0);
-    expect(spaceSum).toBe(106);
-    expect(radiusSum).toBe(34);
+    // Issue #78/#79（TASK-051 富信息批）：.model-item-chips gap 与 .model-item-chip padding
+    // 新增 xs 消费 +2（71→73）+ .model-item-main gap sm 消费 +1（33→34）；
+    // .model-item-chip / .usage-card 新增 radius-sm 消费 +2（30→32）；信息卡密度面走
+    // 6px/10px 字面域（.sidebar-item 同口径）零新增 space 档值。
+    const spaceSum = [73, 34, 1, 1].reduce((a, b) => a + b, 0);
+    const radiusSum = [32, 1, 3].reduce((a, b) => a + b, 0);
+    expect(spaceSum).toBe(109);
+    expect(radiusSum).toBe(36);
   });
 });
 

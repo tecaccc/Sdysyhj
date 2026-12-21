@@ -7,7 +7,7 @@ import * as path from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PiBridge, type BridgeEvent, type SessionWatcherLike } from "../../src/bridge/piBridge";
 import type { ResolvedRuntime } from "../../src/bridge/rpcTransport";
-import type { AgentMessage, ModelInfo, RpcEvent } from "../../src/bridge/protocol";
+import type { AgentMessage, ModelInfo, RpcEvent, Usage } from "../../src/bridge/protocol";
 import { SessionFileWatcher } from "../../src/session/sessionStore";
 import { MemoryLogger, createRedactingLogger } from "../../src/util/log";
 import { FakeRpcClient } from "../helpers/fake-rpc-client";
@@ -1501,3 +1501,125 @@ async function waitFor(predicate: () => boolean, timeoutMs = 2000, label = "cond
     await new Promise((r) => setTimeout(r, 5));
   }
 }
+
+// ---------- Issue #79（TASK-051）：captureUsage 全量捕获 + usage_info 协议扩容 ----------
+
+describe("Issue #79 用量全量捕获与透出（usage_info.usage 扩容；成员扩字段非新成员）", () => {
+  interface UsageFrame {
+    totalTokens?: number | null;
+    usage?: { input: number; output: number; cacheRead: number; cacheWrite: number; costInput?: number; costOutput?: number; costTotal?: number };
+  }
+  const usageFrames = (events: BridgeEvent[]): UsageFrame[] =>
+    events
+      .filter((e) => e.kind === "usage_info")
+      .map((e) => {
+        const f = e as UsageFrame;
+        return { ...("totalTokens" in f ? { totalTokens: f.totalTokens } : {}), ...("usage" in f ? { usage: f.usage } : {}) };
+      });
+
+  it("① message_update 携带四维全量 Usage → usage_info.usage 全量透出（含费用三维）", async () => {
+    const { bridge, fakes, events } = makeBridge();
+    await bridge.start();
+    events.length = 0;
+    fakes[0].emit({
+      type: "message_update",
+      usage: { input: 12_300, output: 4_500, cacheRead: 8_100, cacheWrite: 0, totalTokens: 45_000, cost: { input: 0.01, output: 0.02, cacheRead: 0, cacheWrite: 0, total: 0.0123 } },
+      assistantMessageEvent: { type: "text_start", contentIndex: 0 },
+    });
+    const frames = usageFrames(events);
+    expect(frames).toHaveLength(1);
+    expect(frames[0].usage).toEqual({ input: 12_300, output: 4_500, cacheRead: 8_100, cacheWrite: 0, costInput: 0.01, costOutput: 0.02, costTotal: 0.0123 });
+    expect(bridge.getUsageInfo().usage).toEqual({ input: 12_300, output: 4_500, cacheRead: 8_100, cacheWrite: 0, costInput: 0.01, costOutput: 0.02, costTotal: 0.0123 });
+  });
+
+  it("① message_end 权威终稿覆盖流式值（usage 明细同步覆盖）", async () => {
+    const { bridge, fakes, events } = makeBridge();
+    await bridge.start();
+    const fake = fakes[0];
+    events.length = 0;
+    fake.emit({ type: "message_update", usage: { input: 100, output: 50, cacheRead: 0, cacheWrite: 0, totalTokens: 5_000 }, assistantMessageEvent: { type: "text_start", contentIndex: 0 } });
+    fake.emit({
+      type: "message_end",
+      message: {
+        role: "assistant",
+        content: [{ type: "text", text: "ok" }],
+        usage: { input: 200, output: 100, cacheRead: 80, cacheWrite: 20, totalTokens: 7_000 },
+        stopReason: "stop",
+        timestamp: 1,
+      },
+    });
+    const frames = usageFrames(events);
+    expect(frames.map((f) => f.usage?.input)).toEqual([100, 200]);
+    expect(frames.at(-1)?.usage).toEqual({ input: 200, output: 100, cacheRead: 80, cacheWrite: 20 });
+  });
+
+  it("② 旧 pi 无四维（仅 totalTokens）→ usage 字段缺省不携带（带宽面退化为既有两字段）", async () => {
+    const { bridge, fakes, events } = makeBridge();
+    await bridge.start();
+    events.length = 0;
+    fakes[0].emit({ type: "message_update", usage: { totalTokens: 5_000 } as Usage, assistantMessageEvent: { type: "text_start", contentIndex: 0 } });
+    const frames = usageFrames(events);
+    expect(frames).toEqual([{ totalTokens: 5_000 }]);
+    expect("usage" in frames[0]).toBe(false); // 可选字段缺省不携带（不杜撞 null 占位）
+    expect(bridge.getUsageInfo().usage).toBeUndefined();
+  });
+
+  it("③ 去重语义零改动：同快照重复不重发；费用面变化即重发（值未变化不重发仅对相同快照）", async () => {
+    const { bridge, fakes, events } = makeBridge();
+    await bridge.start();
+    const fake = fakes[0];
+    events.length = 0;
+    const same = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 5_000 };
+    fake.emit({ type: "message_update", usage: same, assistantMessageEvent: { type: "text_start", contentIndex: 0 } });
+    fake.emit({ type: "message_update", usage: same, assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "x" } });
+    expect(usageFrames(events)).toHaveLength(1); // 同值去重不重发（FR-MOD-04 既有语义）
+    fake.emit({
+      type: "message_update",
+      usage: { ...same, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0.01 } },
+      assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "y" },
+    });
+    const frames = usageFrames(events);
+    expect(frames).toHaveLength(2); // 费用面变化 → 重发
+    expect(frames.at(-1)?.usage?.costTotal).toBe(0.01);
+  });
+
+  it("④ 历史重建：最近一条含四维的助手 usage 重建明细；最近一条无四维 → 重置不残留旧条", async () => {
+    const { bridge, fakes } = makeBridge();
+    await bridge.start();
+    const fake = fakes[0];
+    fake.messages = [
+      { role: "user", content: "q", timestamp: 1 },
+      { role: "assistant", content: [{ type: "text", text: "a" }], usage: { input: 10, output: 5, cacheRead: 2, cacheWrite: 1, totalTokens: 111 }, stopReason: "stop", timestamp: 2 },
+      { role: "assistant", content: [{ type: "text", text: "b" }], usage: { totalTokens: 222 } as Usage, stopReason: "stop", timestamp: 3 },
+    ] as AgentMessage[];
+    await bridge.reloadHistory();
+    expect(bridge.getUsageInfo().totalTokens).toBe(222);
+    expect(bridge.getUsageInfo().usage).toBeUndefined(); // 最近一条无四维 → 重置（旧条明细不残留）
+
+    fake.messages = [
+      { role: "user", content: "q", timestamp: 1 },
+      { role: "assistant", content: [{ type: "text", text: "a" }], usage: { input: 10, output: 5, cacheRead: 2, cacheWrite: 1, totalTokens: 111 }, stopReason: "stop", timestamp: 2 },
+    ] as AgentMessage[];
+    await bridge.reloadHistory();
+    expect(bridge.getUsageInfo().usage).toEqual({ input: 10, output: 5, cacheRead: 2, cacheWrite: 1 });
+  });
+
+  it("④ 新建会话随 totalTokens 同步重置明细", async () => {
+    const { bridge, fakes } = makeBridge();
+    await bridge.start();
+    fakes[0].emit({ type: "message_update", usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0, totalTokens: 5_000 }, assistantMessageEvent: { type: "text_start", contentIndex: 0 } });
+    expect(bridge.getUsageInfo().usage).toBeDefined();
+    await bridge.newSession();
+    expect(bridge.getUsageInfo().totalTokens).toBeNull();
+    expect(bridge.getUsageInfo().usage).toBeUndefined();
+  });
+
+  it("⑤ compaction 事件不改变 usage（既有回归零回退）", async () => {
+    const { bridge, fakes, events } = makeBridge();
+    await bridge.start();
+    events.length = 0;
+    fakes[0].emit({ type: "compaction_start", reason: "manual" });
+    fakes[0].emit({ type: "compaction_end", reason: "manual", aborted: false, willRetry: false });
+    expect(usageFrames(events)).toHaveLength(0); // 零 usage_info 派发（捕获面未变）
+  });
+});

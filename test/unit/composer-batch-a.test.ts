@@ -220,13 +220,16 @@ describe("A-② 模型按钮运行中 wait 态（仅样式：cursor:wait + opaci
 
 // ---------- A-③ 上下文计量表 ----------
 
-describe("A-③ 上下文计量表（role=meter；aria + 三档变色 + 剩余量短文本）", () => {
+describe("A-③ 上下文计量表（role=meter；aria + 三档变色——#81 后可见文本收敛微文本对，余量/百分比迁 aria-valuetext + 信息卡）", () => {
   it("usage-line 升级 <div role=meter>（aria-valuemin/max 常驻；零协议改动数据源）", () => {
     const el = usageElm();
     expect(el.tagName).toBe("DIV");
     expect(el.getAttribute("role")).toBe("meter");
     expect(el.getAttribute("aria-valuemin")).toBe("0");
     expect(el.getAttribute("aria-valuemax")).toBe("100");
+    // Issue #79：可交互展开钮（aria-expanded 承载卡开合态；tabindex 键盘可达）
+    expect(el.getAttribute("aria-expanded")).toBe("false");
+    expect(el.getAttribute("tabindex")).toBe("0");
   });
 
   it("无数据/窗口未知：aria-valuenow 撤除 + 填充条隐藏（空计量不杜撰）", () => {
@@ -239,15 +242,15 @@ describe("A-③ 上下文计量表（role=meter；aria + 三档变色 + 剩余�
     expect((el.querySelector(".usage-bar") as HTMLElement).hidden).toBe(true);
   });
 
-  it("常规用量：aria-valuenow/valuetext + 剩余量短文本 + accent 档填充宽", () => {
+  it("常规用量：aria-valuenow/valuetext 全量描述 + #81 微文本对 10k/200k（剩余量短文本已迁 valuetext）", () => {
     sendUsage(10_000, 200_000);
     const el = usageElm();
     expect(el.getAttribute("aria-valuenow")).toBe("5");
     expect(el.getAttribute("aria-valuetext")).toContain("10k / 200k (5%)");
     expect(el.getAttribute("aria-valuetext")).toContain("剩 190k");
-    const remain = el.querySelector(".usage-remaining") as HTMLElement;
-    expect(remain.hidden).toBe(false);
-    expect(remain.textContent).toBe("剩 190k");
+    // Issue #81：可见文本只保留缩写对（原长句退役；余量百分比由填充条三档 + 信息卡承载）
+    expect(el.querySelector(".usage-label")?.textContent).toBe("10k/200k");
+    expect(el.querySelector(".usage-remaining")).toBeNull(); // 元素退役（余量入 aria-valuetext）
     const fill = el.querySelector(".usage-bar-fill") as HTMLElement;
     expect(fill.className).toBe("usage-bar-fill"); // <75：accent 基档
     expect(fill.style.width).toBe("5%");

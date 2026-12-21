@@ -4,7 +4,7 @@
 // - 完成判定：以 agent_settled 为“运行结束”信号（agent_end 后仍可能有重试/压缩/排队）
 // - 大输出截断保留尾部（tailLines），全量缓存供“复制全部”（FR-CHAT-04）
 
-import type { HostToWebview, RunState, ToolCallStatus, UiBlock, UiMessage } from "../panel/messages";
+import type { HostToWebview, RunState, ToolCallStatus, UiBlock, UiMessage, UsageBreakdown } from "../panel/messages";
 import { SessionFileWatcher } from "../session/sessionStore";
 import { TypedEmitter } from "../util/emitter";
 import type { Logger } from "../util/log";
@@ -137,6 +137,39 @@ function addedTexts(prev: string[], next: string[]): string[] {
   return added;
 }
 
+/** Issue #79：Usage 明细去重比较（null 与 null 同；费用三维 NaN 不入卡面，去重按值比较）。 */
+function usageSame(a: UsageBreakdown | null, b: UsageBreakdown | null): boolean {
+  if (a === b) return true;
+  if (a === null || b === null) return false;
+  return (
+    a.input === b.input &&
+    a.output === b.output &&
+    a.cacheRead === b.cacheRead &&
+    a.cacheWrite === b.cacheWrite &&
+    a.costInput === b.costInput &&
+    a.costOutput === b.costOutput &&
+    a.costTotal === b.costTotal
+  );
+}
+
+/**
+ * Issue #79：pi Usage → UsageBreakdown（四维 token 计数齐备方成卡；费用三维仅数字时携带）。
+ * 四维缺任 → null（带宽面退化为既有两字段协议——不杜撞不闪 0）。
+ */
+function captureBreakdown(usage: Usage): UsageBreakdown | null {
+  const four = [usage.input, usage.output, usage.cacheRead, usage.cacheWrite];
+  if (four.some((n) => typeof n !== "number")) return null;
+  return {
+    input: usage.input,
+    output: usage.output,
+    cacheRead: usage.cacheRead,
+    cacheWrite: usage.cacheWrite,
+    ...(typeof usage.cost?.input === "number" ? { costInput: usage.cost.input } : {}),
+    ...(typeof usage.cost?.output === "number" ? { costOutput: usage.cost.output } : {}),
+    ...(typeof usage.cost?.total === "number" ? { costTotal: usage.cost.total } : {}),
+  };
+}
+
 interface ToolLocation {
   messageId: string;
 }
@@ -228,10 +261,15 @@ export class PiBridge extends TypedEmitter<BridgeEventMap> {
   private lastUsageTokens: number | null = null;
   /** FR-MOD-04：get_state 返回的上下文窗口（state.model.contextWindow；null = 未知） */
   private contextWindow: number | null = null;
-  /** usage_info 去重快照（值未变化不重发，减少 postMessage 噪音；初值 = 空快照，避免启动时噪音事件） */
-  private lastEmittedUsage: { totalTokens: number | null; contextWindow: number | null } = {
+  /** Issue #79：最近一条助手消息的全量 Usage 明细（四维 token 计数；null = 尚无/本条缺四维）。
+   *  与 lastUsageTokens 同源同寿命（captureUsage 单点更新），切会话/新建随 totalTokens 同步重置。 */
+  private lastUsageBreakdown: UsageBreakdown | null = null;
+  /** usage_info 去重快照（值未变化不重发，减少 postMessage 噪音；初值 = 空快照，避免启动时噪音事件）。
+   *  Issue #79 扩容：usage 明细域一并入去重比较（usage 面变化即重发——值未变化不重发语义零改动）。 */
+  private lastEmittedUsage: { totalTokens: number | null; contextWindow: number | null; usage: UsageBreakdown | null } = {
     totalTokens: null,
     contextWindow: null,
+    usage: null,
   };
 
   private watcher: SessionWatcherLike;
@@ -611,9 +649,13 @@ export class PiBridge extends TypedEmitter<BridgeEventMap> {
     return { model: this.modelName, thinkingLevel: this.thinkingLevel, sessionName: this.sessionName };
   }
 
-  /** FR-MOD-04：上下文用量快照（webview ready 重放用）。 */
-  getUsageInfo(): { totalTokens: number | null; contextWindow: number | null } {
-    return { totalTokens: this.lastUsageTokens, contextWindow: this.contextWindow };
+  /** FR-MOD-04：上下文用量快照（webview ready 重放用）。Issue #79：usage 明细一并携带（无则缺省）。 */
+  getUsageInfo(): { totalTokens: number | null; contextWindow: number | null; usage?: UsageBreakdown } {
+    return {
+      totalTokens: this.lastUsageTokens,
+      contextWindow: this.contextWindow,
+      ...(this.lastUsageBreakdown !== null ? { usage: this.lastUsageBreakdown } : {}),
+    };
   }
 
   /** FR-CMD-03：命令全集。不可用（运行时未就绪 / RPC 失败）时返回空——菜单不显示，`/` 文本仍可直接发送透传（⑤）。 */
@@ -707,20 +749,34 @@ export class PiBridge extends TypedEmitter<BridgeEventMap> {
     });
   }
 
-  /** FR-MOD-04：值变化时透出 usage_info（去重：重复相同 usage 不重发）。 */
+  /** FR-MOD-04：值变化时透出 usage_info（去重：重复相同 usage 不重发）。
+   *  Issue #79：快照扩容 usage 明细域（usage 变化即重发；值未变化不重发语义零改动）。 */
   private emitUsageInfo(): void {
-    const snapshot = { totalTokens: this.lastUsageTokens, contextWindow: this.contextWindow };
-    if (this.lastEmittedUsage.totalTokens === snapshot.totalTokens && this.lastEmittedUsage.contextWindow === snapshot.contextWindow) {
+    const snapshot = { totalTokens: this.lastUsageTokens, contextWindow: this.contextWindow, usage: this.lastUsageBreakdown };
+    const same =
+      this.lastEmittedUsage.totalTokens === snapshot.totalTokens &&
+      this.lastEmittedUsage.contextWindow === snapshot.contextWindow &&
+      usageSame(this.lastEmittedUsage.usage, snapshot.usage);
+    if (same) {
       return;
     }
     this.lastEmittedUsage = snapshot;
-    this.emit("usage_info", snapshot);
+    // 去重比较用本地可空面（usage: null），发射面收敏为协议可选形态（无 = 字段缺省不携带）
+    const { usage, ...rest } = snapshot;
+    this.emit("usage_info", usage !== null ? { ...rest, usage } : rest);
   }
 
-  /** FR-MOD-04 ①：捕获最近一条助手消息的 usage.totalTokens（message_update 携带的 Usage / message_end 权威终稿）。 */
+  /**
+   * FR-MOD-04 ① + Issue #79：捕获最近一条助手消息的全量 Usage（message_update 流式即时 +
+   * message_end 权威终稿双源既有口径）。totalTokens 面门槛不变（无/非数 → 零捕获）；
+   * Issue #79 扩容：四维 token 计数齐备（pi 全量上报方成卡）时全量捕获 UsageBreakdown
+   * （费用三维可选，仅数字时携带），否则重置明细为 null（旧条目不残留）。无四维快照
+   * （totalTokens 有而四维缺）= 带宽面退化为既有两字段（不杜撞不闪 0）。
+   */
   private captureUsage(usage: Usage | undefined): void {
     if (!usage || typeof usage.totalTokens !== "number") return;
     this.lastUsageTokens = usage.totalTokens;
+    this.lastUsageBreakdown = captureBreakdown(usage);
     this.emitUsageInfo();
   }
 
@@ -762,11 +818,14 @@ export class PiBridge extends TypedEmitter<BridgeEventMap> {
       }
       this.pendingUserEchoes = this.pendingUserEchoes.filter((e) => this.entryStillQueued(e));
       // FR-MOD-04 ④：会话载入/切换后按新会话最近一条助手消息的 usage.totalTokens 取值刷新
+      // Issue #79：全量明细同源同步重建（最近一条含四维的助手 usage；无则重置 null —— 旧会话明细不残留）
       this.lastUsageTokens = null;
+      this.lastUsageBreakdown = null;
       for (let i = messages.length - 1; i >= 0; i -= 1) {
         const m = messages[i];
         if (m.role === "assistant" && m.usage && typeof m.usage.totalTokens === "number") {
           this.lastUsageTokens = m.usage.totalTokens;
+          this.lastUsageBreakdown = captureBreakdown(m.usage);
           break;
         }
       }

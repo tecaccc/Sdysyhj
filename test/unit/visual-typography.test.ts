@@ -108,16 +108,18 @@ describe("Issue #69 ② 五档全量采用（71 处硬编码收敛）", () => {
     expect(componentRules).not.toMatch(/font-size:\s*\d+px/);
   });
 
-  it("五档消费算术自洽：xs 12 / sm 35 / md 21 / lg 1 / xl 1 = 70（#73 头部钮 SVG 化：字符钮 font-size 面退役，xl 消费 2→1）", () => {
+  it("五档消费算术自洽：xs 13 / sm 35 / md 21 / lg 1 / xl 1 = 71（#73 头部钮 SVG 化：字符钮 font-size 面退役，xl 消费 2→1；#78 模型行元信息 chip 新增 xs 一处）", () => {
     const count = (token: string): number =>
       (componentRules.match(new RegExp(`font-size:\\s*var\\(${token}\\)`, "g")) ?? []).length;
-    expect(count("--sd-font-xs")).toBe(12);
+    expect(count("--sd-font-xs")).toBe(13);
     expect(count("--sd-font-sm")).toBe(35);
     expect(count("--sd-font-md")).toBe(21);
     expect(count("--sd-font-lg")).toBe(1);
     // Issue #73：.header-actions button 由字符钮改图标钮（去文字性），font-size 消费面退役
     // 一处——xl 现余唯一消费 .error-dismiss（保留不变）。#69 的 71 处收敛为历史口径。
     expect(count("--sd-font-xl")).toBe(1);
+    // Issue #78（TASK-051 富信息批）：.model-item-chip 新增 xs 消费 1 处（12→13）；
+    // 思考次文本/信息卡字号继承父档（.model-selector sm / #input-bottom sm）零新增。
   });
 
   it("宿主基档 --sd-font-size 保留四处（body/#input/.shell-gutter/.shell-overlay；基础层不动）", () => {
@@ -131,11 +133,12 @@ describe("Issue #69 ② 五档全量采用（71 处硬编码收敛）", () => {
 });
 
 describe("Issue #69 ③ 字重两档语义 + 正文行高字面锚", () => {
-  it("semibold 600 恒等锚 + 七强调面走 token（组件规则域 font-weight 裸数字清零）", () => {
+  it("semibold 600 恒等锚 + 八强调面走 token（组件规则域 font-weight 裸数字清零；#79 信息卡标题 +1）", () => {
     expect(rootBlock).toMatch(/--sd-font-semibold:\s*600/);
     expect(componentRules).not.toMatch(/font-weight:\s*\d+/);
     const semibold = componentRules.match(/font-weight:\s*var\(--sd-font-semibold\)/g) ?? [];
-    expect(semibold.length).toBe(7);
+    expect(semibold.length).toBe(8);
+    // Issue #79（TASK-051）：.usage-card-title 新增 semibold 消费 1 处（7→8）。
   });
 
   it("medium 500 落点 = .settings-row-label（正文强调档唯一定点）", () => {
