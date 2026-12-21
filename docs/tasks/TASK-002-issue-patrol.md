@@ -135,3 +135,4 @@
 | 73/74 | feature×2 | 2026-12-21 14:1x | v0.1.23 双通道确认(run 50737160887);视觉入口双连回写 agent:done+completed | closed |
 | 75 | feature(R-59) | 2026-12-21 15:0x | 第 49 轮 c 槽回流:UI 审计 durable 注册硬窗失约(置顶项四轮预警零响应,结构性盲区);分诊 todo;自主裁决即刻处置 | 处置中 |
 | 75 | feature(R-59) | 2026-12-21 15:1x | 自主裁决闭环:durable 注册落地(1f55c78b 每三 09:40,首轮 12-23)+ P-27 升格通道首样本;REST 回写 closed | closed |
+| 76 | feature | 2026-12-21 0x:xx | 人类指令直建（三题同源③）：文件选择照搬——@ 行内补全弹层（渐进过滤+打开/工作区首帧分组+目录语义，cmd-menu 基建复用 FR-CMD-03 同构）+ 拖拽投放 + 协议 file_list 追加；QuickPick 跳出退役（hostActions.ts:145 锚）；行号提及/MRU/wasm fuzzy 边界不做；REST 201 type:feature+agent:todo | open(agent:todo) |
