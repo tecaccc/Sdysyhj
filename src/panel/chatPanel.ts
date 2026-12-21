@@ -604,14 +604,6 @@ export class ChatPanel implements vscode.WebviewViewProvider {
       <div class="input-shell" id="input-shell">
         <div id="cmd-menu" class="cmd-menu" role="listbox" aria-label="命令补全" hidden></div>
         <textarea id="input" rows="2" placeholder="输入消息…（Enter 发送 / Shift+Enter 换行；输入 @ 引用文件、/ 呼出命令、! shell 直通）"></textarea>
-        <button id="btn-send" aria-label="发送" title="发送" disabled>
-          <svg class="btn-send-icon-up" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false">
-            <path d="M6.8 12.9V7.1H3.9L8 3.1l4.1 4H9.2v5.8Z" fill="currentColor" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" />
-          </svg>
-          <svg class="btn-send-icon-stop" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false">
-            <rect x="4.5" y="4.5" width="7" height="7" rx="2" fill="currentColor" />
-          </svg>
-        </button>
       </div>
       <div class="input-bottom" id="input-bottom">
         <button id="model-selector" class="model-selector" title="切换模型（底部内联选择器）">
@@ -623,6 +615,14 @@ export class ChatPanel implements vscode.WebviewViewProvider {
           <option value="steer">插话 · steer</option>
           <option value="followUp">插话 · follow-up</option>
         </select>
+        <button id="btn-send" aria-label="发送" title="发送" disabled>
+          <svg class="btn-send-icon-up" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false">
+            <path d="M6.8 12.9V7.1H3.9L8 3.1l4.1 4H9.2v5.8Z" fill="currentColor" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" />
+          </svg>
+          <svg class="btn-send-icon-stop" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false">
+            <rect x="4.5" y="4.5" width="7" height="7" rx="2" fill="currentColor" />
+          </svg>
+        </button>
         <div id="model-menu" class="model-menu" role="listbox" aria-label="可用模型" hidden></div>
       </div>
     </div>

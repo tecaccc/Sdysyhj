@@ -19,6 +19,10 @@
 // （idle 常显 / running 空输入隐藏 / 打字重现变「插话/排队」aria 联动 sendMode chip），
 // 独立 #btn-stop 行内化（textarea 右端绝对定位、红色系 --sd-error、点击幂等、呼吸口径迁移）。
 // 本文件 ①~④ 中 #48 同槽面断言随批次 A 规格改写；批次 A 新域断言在 composer-batch-a.test.ts。
+// 【TASK-047（Issue #74）演进注记】三钮照搬重排：#btn-send/#btn-aside 迁 #input-bottom 右端
+// （壳内只余 textarea + #btn-stop），#btn-send 单色反转盘 24×24（--sd-disc-bg/fg，弃 accent），
+// #btn-stop ghost 红系（透明底 + error 图标 + hover 浮盘 18%）；本文件位置/CSS 契约断言随
+// 位置迁移重锚（语义行为例零改写），#74 新域断言在 send-rearrange.test.ts。
 
 // @vitest-environment jsdom
 
@@ -146,7 +150,7 @@ describe("Issue #48 ① 布局重排：toolbar 恒显行删除 + 插话模式条
     expect(read("webview/main.ts")).not.toContain(`getElementById("btn-stop")`); // 引用自创建时持有，无重查
   });
 
-  it("插话 chip 在底部行右侧（#input-bottom 内、spacer 之后），输入壳内无第二行；#btn-send 常驻输入壳右下", () => {
+  it("插话 chip 在底部行右侧（#input-bottom 内、spacer 之后），输入壳内无第二行；Issue #74 后 #btn-send 同迁底部行右端", () => {
     const bottom = document.getElementById("input-bottom")!;
     const chip = document.getElementById("send-mode")!;
     expect(bottom.contains(chip)).toBe(true);
@@ -155,9 +159,11 @@ describe("Issue #48 ① 布局重排：toolbar 恒显行删除 + 插话模式条
     expect(children.indexOf(children.find((c) => c.classList.contains("input-bottom-spacer"))!)).toBeLessThan(
       children.indexOf(chip)
     );
-    // chip 不在输入壳内（壳内只有 textarea/主钮/命令菜单——chip 出现不推挤输入框的结构前提）
+    // chip 不在输入壳内（壳内只有 textarea/停止钮/命令菜单——chip 出现不推挤输入框的结构前提）
     expect(document.querySelector("#input-shell #send-mode")).toBeNull();
-    expect(document.querySelector("#input-shell #btn-send")).not.toBeNull();
+    // Issue #74：#btn-send 迁 #input-bottom 右端（壳内退役）——位置断言重锚
+    expect(document.querySelector("#input-shell #btn-send")).toBeNull();
+    expect(document.querySelector("#input-bottom #btn-send")).not.toBeNull();
   });
 
   it("chip 载体仍为 <select>：选项值 steer/followUp 不变 + title 完整语义 + 药丸文案「插话 ·」", () => {
@@ -372,20 +378,39 @@ describe("Issue #48 ③ textarea 自动增高接线（JS 测内容高；行数�
 describe("Issue #48 ④ CSS 契约：主操作钮现代化", () => {
   const css = read("webview/styles/styles.css");
 
-  it("#btn-send 同槽圆钮：30×30 + border-radius 50%；disabled 40% 透明 + 非 disabled 才 hover", () => {
+  it("A-⑤/#74 发送钮单色反转盘：24×24 + --sd-radius-sm + 盘层 inset 2px（--sd-disc-bg=fg、图标=--sd-disc-fg）", () => {
     const rule = cssRule(css, "#btn-send");
     expect(rule).not.toBe("");
-    expect(rule).toMatch(/width:\s*30px/);
-    expect(rule).toMatch(/height:\s*30px/);
-    expect(rule).toMatch(/border-radius:\s*50%/);
-    expect(rule).toMatch(/display:\s*grid/); // 双 SVG 同格叠放机制
-    const disabled = cssRule(css, "#btn-send:disabled");
-    expect(disabled).toMatch(/opacity:\s*0\.4/);
-    const hover = cssRule(css, "#btn-send:not(:disabled):hover");
-    // Issue #53 阶段一 token 收敛：裸 --vscode-* 引用收敛进 :root --sd-accent-hover，此处改锚 token
-    expect(hover).toMatch(/background:\s*var\(--sd-accent-hover\)/);
+    expect(rule).toMatch(/width:\s*24px/);
+    expect(rule).toMatch(/height:\s*24px/);
+    expect(rule).toMatch(/border-radius:\s*var\(--sd-radius-sm\)/);
+    expect(rule).toMatch(/display:\s*grid/); // 盘层/图标同格叠放机制
+    // 反转色对：盘底 = fg、盘上图标 = bg（新 token；弃 accent 蓝圆）
+    expect(rule).toMatch(/background:\s*transparent/);
+    expect(rule).toMatch(/color:\s*var\(--sd-disc-fg\)/);
+    const disc = cssRule(css, "#btn-send::before");
+    expect(disc).toMatch(/content:\s*""/);
+    expect(disc).toMatch(/inset:\s*2px/);
+    expect(disc).toMatch(/background:\s*var\(--sd-disc-bg\)/);
     // token 收敛回归锚：组件规则零裸 --vscode-*（去 token 定义变异的独立红点，同锚 message ⑤ 口径）
     expect(cssRule(css, "#btn-send")).not.toMatch(/--vscode-/);
+  });
+
+  it("#74 反转盘三态：hover 盘底 color-mix(fg 88%,bg) + pressed 78% + disabled 盘消隐图标 muted", () => {
+    expect(cssRule(css, "#btn-send:not(:disabled):hover::before")).toMatch(
+      /background:\s*color-mix\(in srgb, var\(--sd-fg\) 88%, var\(--sd-bg\)\)/,
+    );
+    expect(cssRule(css, "#btn-send:not(:disabled):active::before")).toMatch(
+      /background:\s*color-mix\(in srgb, var\(--sd-fg\) 78%, var\(--sd-bg\)\)/,
+    );
+    const disabled = cssRule(css, "#btn-send:disabled");
+    expect(disabled).not.toMatch(/opacity/); // 40% 透明退役 → 盘消隐（无整钮淡化面）
+    expect(disabled).toMatch(/color:\s*var\(--sd-fg-muted\)/); // 图标 muted
+    expect(cssRule(css, "#btn-send:disabled::before")).toMatch(/background:\s*transparent/);
+    // 弃 accent 面：accent/accent-hover 引用清零（#48 实底圆形退役）
+    for (const sel of ["#btn-send", "#btn-send::before", "#btn-send:disabled"]) {
+      expect(cssRule(css, sel)).not.toMatch(/--sd-accent/);
+    }
   });
 
   it("A-⑤ 同槽 crossfade 退役：#btn-send 单 SVG 静态同格；死 stop 图标规则（.btn-send-icon-stop / btn-send-pulse）清零", () => {
@@ -397,17 +422,21 @@ describe("Issue #48 ④ CSS 契约：主操作钮现代化", () => {
     expect(css).not.toContain("#btn-send.running");
   });
 
-  it("A-⑤ 停止钮红色系契约：--sd-error 底 + hover 18% 提亮 + disabled 45% + 30×30 圆钮", () => {
+  it("A-⑤/#74 停止钮 ghost 红系契约：透明底 + --sd-error 图标 + hover 浮盘 error 18% + disabled 45% + 24×24 圆角档", () => {
     // 多条 #btn-stop 规则块（主规则 + reduced-motion 降级）合并断言（cssRule 取首个块的局限）
     const rule = (css.match(/#btn-stop\s*\{[^}]*\}/g) ?? []).join("\n");
     expect(rule).not.toMatch(/--vscode-/); // token 纪律（design-tokens ② 口径）
-    expect(rule).toMatch(/width:\s*30px/);
-    expect(rule).toMatch(/height:\s*30px/);
-    expect(rule).toMatch(/border-radius:\s*50%/);
-    expect(rule).toMatch(/background:\s*var\(--sd-error\)/);
+    expect(rule).toMatch(/width:\s*24px/);
+    expect(rule).toMatch(/height:\s*24px/);
+    expect(rule).toMatch(/border-radius:\s*var\(--sd-radius-sm\)/);
+    expect(rule).toMatch(/background:\s*transparent/); // ghost：透明底
+    expect(rule).toMatch(/color:\s*var\(--sd-error\)/); // error 图标承载红系语义
     expect(rule).toMatch(/position:\s*absolute/);
     expect(rule).toMatch(/z-index:\s*4/);
-    expect(cssRule(css, "#btn-stop:not(:disabled):hover")).toMatch(/brightness\(1\.18\)/);
+    // hover 浮盘：error 18%（实底退役 → 透明底 + 浮盘照搬口径）
+    expect(cssRule(css, "#btn-stop:not(:disabled):hover")).toMatch(
+      /background:\s*color-mix\(in srgb, var\(--sd-error\) 18%, transparent\)/,
+    );
     expect(cssRule(css, "#btn-stop:disabled")).toMatch(/opacity:\s*0\.45/);
   });
 
@@ -419,10 +448,21 @@ describe("Issue #48 ④ CSS 契约：主操作钮现代化", () => {
     expect(reduced).toMatch(/#btn-stop\s*\{[\s\S]*?transition:\s*none/);
   });
 
-  it("A-⑤ 对齐与让位：data-stop-alignment 贴顶 6px + 停止在位正文右缘让位 + #btn-send 可见时右移让位", () => {
-    expect(cssRule(css, '.input-shell[data-stop-alignment="top"] #btn-stop')).toMatch(/top:\s*6px/);
-    expect(cssRule(css, ".input-shell.stop-active #input")).toMatch(/padding-right:\s*44px/);
-    expect(cssRule(css, "#btn-send:not([hidden]) + #btn-stop")).toMatch(/right:\s*46px/);
+  it("A-⑤/#74 对齐与让位：data-stop-alignment 贴顶 6px（transform 复位）+ 壳内 right:6/top:50% + 停止在位正文右缘让位 34px + 让位右移规则退役", () => {
+    const top = cssRule(css, '.input-shell[data-stop-alignment="top"] #btn-stop');
+    expect(top).toMatch(/top:\s*6px/);
+    expect(top).toMatch(/transform:\s*none/); // 贴顶态解除垂直居中偏移
+    const rule = (css.match(/#btn-stop\s*\{[^}]*\}/g) ?? []).join("\n");
+    expect(rule).toMatch(/right:\s*6px/);
+    expect(rule).toMatch(/top:\s*50%/);
+    expect(rule).toMatch(/transform:\s*translateY\(-50%\)/); // 壳内垂直居中（内容任意高不挂角）
+    expect(cssRule(css, ".input-shell.stop-active #input")).toMatch(/padding-right:\s*34px/);
+    // 三处让位魔法数全灭（#74 验收判据）：right 46 / margin 38 / padding 44 字面退役
+    expect(css).not.toMatch(/right:\s*46px/);
+    expect(css).not.toMatch(/margin-right:\s*38px/);
+    expect(css).not.toMatch(/padding-right:\s*44px/);
+    // #btn-send 可见时右移让位规则随迁出退役（壳内无 send 邻接面）
+    expect(css).not.toContain("#btn-send:not([hidden]) + #btn-stop");
   });
 });
 

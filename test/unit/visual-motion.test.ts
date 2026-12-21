@@ -141,11 +141,13 @@ describe("Issue #71 ① 动效 token 定义存在 + 字面量锚定（R-40 判�
 });
 
 describe("Issue #71 ② 过渡 token 化收敛（三处散写归位 + 组件域零裸 ms 残留）", () => {
-  it("#btn-stop → fast（120→60 悬停反馈档）：opacity/filter 双属性 token 引用形", () => {
+  it("#btn-stop → fast（120→60 悬停反馈档）：opacity/background-color 双属性 token 引用形", () => {
     // 多条 #btn-stop 规则块（主规则 + reduce 降级）合并断言（cssRule 取首个块的局限同先例）。
+    // Issue #74 ghost 红系化：hover 提亮（filter brightness）退役换浮盘入渐（background-color），
+    // disabled 压暗 opacity 档维持——双属性计数不变（下用例算术自洽 5 处不动）。
     const stopRule = (css.match(/#btn-stop\s*\{[^}]*\}/g) ?? []).join("\n");
     expect(stopRule).toMatch(
-      /transition:\s*opacity var\(--sd-transition-fast\), filter var\(--sd-transition-fast\)/,
+      /transition:\s*opacity var\(--sd-transition-fast\), background-color var\(--sd-transition-fast\)/,
     );
   });
 

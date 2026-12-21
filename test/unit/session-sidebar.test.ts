@@ -206,11 +206,11 @@ describe("① chatView 内左侧可折叠列表（getHtml 结构）", () => {
     expect(document.getElementById("session-sidebar-list")).not.toBeNull();
   });
 
-  it("#48 输入区结构兼容：footer 内输入壳/主钮/底部行原样（未动 footer）", () => {
+  it("#48/#74 输入区结构兼容：footer 内输入壳/底部行/主钮原样（主钮位置随 #74 迁底部行）", () => {
     const chatMain = document.getElementById("chat-main")!;
-    expect(chatMain.querySelector("#input-shell #btn-send")).not.toBeNull();
-    expect(chatMain.querySelector("#input-bottom #send-mode")).not.toBeNull();
     expect(chatMain.querySelector("#input-shell #input")).not.toBeNull();
+    expect(chatMain.querySelector("#input-bottom #send-mode")).not.toBeNull();
+    expect(chatMain.querySelector("#input-bottom #btn-send")).not.toBeNull();
     // 侧栏不在 footer 侧（chatView 左侧，不与输入区互嵌）
     expect(document.querySelector("#input-area #session-sidebar")).toBeNull();
   });

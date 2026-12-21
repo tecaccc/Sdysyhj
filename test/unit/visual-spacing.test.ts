@@ -159,29 +159,33 @@ describe("Issue #70 ② space/radius 全量采用（清零哨兵 + 算术自洽�
     expect(componentRules).not.toMatch(
       /border(?:-(?:top|right|bottom|left))?-radius:\s*(?!999px)\d+px/,
     );
-    // 50% 圆（#btn-send/#btn-stop/#btn-aside/.sidebar-dot）为形状原语非档值，天然在哨兵外。
+    // 50% 圆（.sidebar-dot 状态点）为形状原语非档值，天然在哨兵外。
+    // Issue #74 三钮 24×24 化：#btn-send/#btn-stop/#btn-aside 由 50% 圆改 --sd-radius-sm 档。
     expect(componentRules).not.toMatch(/border-radius:\s*\d+px(?!)/);
     const pills = componentRules.match(/border-radius:\s*999px/g) ?? [];
     const circles = componentRules.match(/border-radius:\s*50%/g) ?? [];
     expect(pills.length).toBe(13);
-    expect(circles.length).toBe(4);
+    expect(circles.length).toBe(1); // .sidebar-dot（#74 三钮出列后余唯一）
   });
 
-  it("算术自洽：space 四档消费 71/33/1/1 + 三档圆角 28/1/3 = 106 + 32 全量引用（#73 头部钮 SVG 化：xs 消费 72→71）", () => {
+  it("算术自洽：space 四档消费 71/33/1/1 + 三档圆角 31/1/3 = 106 + 35 全量引用（#74 三钮 24×24 化：radius-sm 消费 28→31）", () => {
     expect(consumption("--sd-space-xs")).toBe(71);
     expect(consumption("--sd-space-sm")).toBe(33);
     expect(consumption("--sd-space-md")).toBe(1);
     expect(consumption("--sd-space-lg")).toBe(1);
-    expect(consumption("--sd-radius-sm")).toBe(28);
+    expect(consumption("--sd-radius-sm")).toBe(31);
     expect(consumption("--sd-radius")).toBe(1);
     expect(consumption("--sd-radius-lg")).toBe(3);
     // 总量对读：107 处 spacing 档值引用 + 32 处圆角档值引用（xl 0 处完备面另计）；
     // Issue #73：.header-actions button 去文字性（padding 字面退役一处），xs 消费 72→71、
     // 总量 107→106——#70 收敛为历史口径，回退散写哨兵（同文件上一用例）不受影响。
+    // Issue #74：#btn-send/#btn-stop/#btn-aside 30px 50% 圆 → 24px --sd-radius-sm 档（三处
+    // 档值新增 +3，盘层 ::before 走 border-radius:inherit 不计），radius-sm 28→31、圆角总量
+    // 32→35；space 档零增减（让位 44/38/46 非档系域退役，34 档外字面同域）。
     const spaceSum = [71, 33, 1, 1].reduce((a, b) => a + b, 0);
-    const radiusSum = [28, 1, 3].reduce((a, b) => a + b, 0);
+    const radiusSum = [31, 1, 3].reduce((a, b) => a + b, 0);
     expect(spaceSum).toBe(106);
-    expect(radiusSum).toBe(32);
+    expect(radiusSum).toBe(35);
   });
 });
 
@@ -243,13 +247,15 @@ describe("Issue #70 ④ FR-CHAT-10② 冻结值收编 + 既有几何耦合面对
     );
   });
 
-  it("形态值白名单原值在位：999px 药 pill / 50% 圆 / 44px·38px 让位几何（非档系域）", () => {
+  it("形态值白名单原值在位：999px 药 pill / 50% 圆（.sidebar-dot） / 34px stop-gutter 让位几何（非档系域）", () => {
     expect(cssRule(".steer-chip")).toMatch(/border-radius:\s*999px/);
-    expect(cssRule("#btn-send")).toMatch(/border-radius:\s*50%/);
-    // #btn-stop 首次出现面 = reduced-motion 降级块（transition: none），取全部 #btn-stop 块并集锚定。
-    const stopRule = (css.match(/#btn-stop\s*\{[^}]*\}/g) ?? []).join("\n");
-    expect(stopRule).toMatch(/border-radius:\s*50%/);
-    expect(cssRule(".input-shell.stop-active #input")).toMatch(/padding-right:\s*44px/);
-    expect(cssRule(".input-shell.stop-active #btn-aside")).toMatch(/margin-right:\s*38px/);
+    // Issue #74 三钮 24×24 --sd-radius-sm 化：50% 圆余唯一 = .sidebar-dot 状态点。
+    expect(cssRule(".sidebar-dot")).toMatch(/border-radius:\s*50%/);
+    // Issue #74 让位几何收敛：stop-gutter 44→34（钮 24×24 + right 6）；
+    // right 46 / margin-right 38 随 send/aside 迁 #input-bottom 全灭（send-rearrange ① 哨兵）。
+    expect(cssRule(".input-shell.stop-active #input")).toMatch(/padding-right:\s*34px/);
+    expect(css).not.toMatch(/right:\s*46px/);
+    expect(css).not.toMatch(/margin-right:\s*38px/);
+    expect(cssRule("#btn-send")).toMatch(/border-radius:\s*var\(--sd-radius-sm\)/);
   });
 });

@@ -115,6 +115,8 @@ stopBtn.innerHTML =
 inputShell.appendChild(stopBtn);
 
 // A-⑦ 草稿搁置按钮（清空输入框 → 「N 份草稿」行恢复/删除；两两交换零丢失；上限 20；删除 5s undo）。
+// Issue #74 三钮重排：#btn-send 已在宿主模板迁 #input-bottom 右端（spacer→steer-chip→aside→send），
+// 搁置钮同迁归队（壳内 margin 38 让位随迁出退役）；空输入 disabled 语义不变（A-⑦ 零语义变更）。
 const asideBtn = document.createElement("button");
 asideBtn.id = "btn-aside";
 asideBtn.type = "button";
@@ -123,7 +125,7 @@ asideBtn.title = "搁置为草稿";
 asideBtn.setAttribute("aria-label", "搁置为草稿");
 asideBtn.innerHTML =
   '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M8 2.6v6.2M5.5 6.7 8 9.2l2.5-2.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 10.4v2c0 .7.5 1.2 1.2 1.2h7.6c.7 0 1.2-.5 1.2-1.2v-2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
-inputShell.insertBefore(asideBtn, sendBtn);
+document.getElementById("input-bottom")!.insertBefore(asideBtn, sendBtn);
 
 // A-⑥ 队列条目行 / A-⑦ 草稿行（输入区上方：#input-col 内、输入壳之前）。
 const inputCol = document.getElementById("input-col") as HTMLElement;

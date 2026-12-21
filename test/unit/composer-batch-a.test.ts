@@ -378,7 +378,7 @@ describe("A-⑤ 停止钮对齐：内容高超最小高度自动贴顶（jsdom s
     setRunState("idle");
   });
 
-  it("停止在位可见面：running 显示 + stop-active 壳类 + 正文右缘让位 CSS 契约", () => {
+  it("停止在位可见面：running 显示 + stop-active 壳类（正文右缘让位驱动面；#74 34px 值锚在 send-rearrange.test.ts ①）", () => {
     const shell = document.getElementById("input-shell") as HTMLElement;
     setRunState("idle");
     expect(stopBtn().hidden).toBe(true);

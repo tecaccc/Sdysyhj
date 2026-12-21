@@ -81,9 +81,16 @@
   --sd-user-tint: color-mix(in srgb, var(--sd-accent) 6%, var(--sd-bg));
   --sd-tool-surface: var(--sd-code-bg);
 
+  /* ---------- Issue #74 发送钮单色反转盘：反转色对 token（新增） ----------
+     盘底 = 前景、盘上图标 = 背景（单色反转，主题自适应；弃 accent 蓝圆——抢视觉权重诊断项）；
+     hover/pressed 分档为组件域内联 color-mix（fg 88%/78% + bg，不入 token 层——同 hover-fill 
+     单色分级语义但反转盘专有分档，后续复用方出现再升格 token）。 */
+  --sd-disc-bg: var(--sd-fg);
+  --sd-disc-fg: var(--sd-bg);
+
   /* ---------- Issue #71 ④动效体系：缓动与过渡时长 token（字面值锚定 = 断言面 ① 唯一被测源） ----------
      三 token：--sd-ease-out 单一缓动（swift-out，控制点 .22/1/.36/1 字面锚定，后调须走新 Issue）；
-     两档过渡时长语义分派——fast 60ms = 悬停/焦点反馈档（#btn-stop 压暗提亮 / .usage-bar-fill
+     两档过渡时长语义分派——fast 60ms = 悬停/焦点反馈档（#btn-stop 压暗与 hover 浮盘 / .usage-bar-fill
      宽度 / 交互族 fill 渐变），move 160ms = 面板/浮层展开档（#session-sidebar 折叠宽，原 120ms
      散写按面板展开语义归位）。归位口径：既有零散过渡时长全量归位 token（组件规则域
      grep 1[0-9]{2}ms 零残留，本 :root 为唯一合法出现区）；pulse 工作指示器（1.4s/1.6s/1s）
@@ -658,7 +665,9 @@ body {
 }
 
 /* FR-CHAT-10 ②：输入框容器圆角 8px（冻结值；Issue #70 ③收编为 --sd-radius-lg 引用，lg 档 = 8px 字面锚，值不变）；③：发送为图标按钮（无文字标签）。 */
-/* Issue #48：壳层 padding 6→8（呼吸感，Issue #70 ③收编 --sd-space-sm 同值）；#btn-send 常驻壳内右下（同槽，位置不再随状态跳行）。 */
+/* Issue #48：壳层 padding 6→8（呼吸感，Issue #70 ③收编 --sd-space-sm 同值）。
+   Issue #74 三钮重排：send/aside 迁 #input-bottom 右端——壳内只余 textarea + #btn-stop
+   （停止钮壳内 right:6/top:50% ghost 红系），#btn-send 常驻壳内右下口径随迁移退役。 */
 
 .input-shell {
   position: relative;
@@ -697,36 +706,56 @@ body {
   outline: none;
 }
 
-/* Issue #48：主操作同槽圆钮（ChatGPT/Claude/Copilot Chat 共同形态）——30×30 实底圆形；
-   双 SVG 叠放（grid 同格）crossfade 120ms 互切；停止态呼吸动效 pulse 1.6s
-   （prefers-reduced-motion 关闭）；空输入 disabled 40% 透明（对齐 Enter 不发语义）；
-   停止态保持强调色同槽同色（安全操作，不用红）。全走主题变量，图标 currentColor。 */
-
+/* Issue #74 发送钮单色反转盘（人类确认照搬口径）：24×24 圆角 --sd-radius-sm；
+   :before 盘层 inset 2px、盘底 --sd-disc-bg(=fg)、盘上图标 --sd-disc-fg(=bg)——
+   弃 accent 蓝圆（#58 双钮拆分后主钮抢视觉权重诊断项）；hover 盘底 color-mix(fg 88%,bg)、
+   pressed 78%；disabled 盘消隐 + 图标 muted（空输入无物可发不抢焦点）。
+   FR-CHAT-10③ 图标钮无文字（aria-label 承载语义）零变更；#46/#48/#58-A⑤ 发送/隐藏/禁用
+   语义零触碰（仅位置迁 #input-bottom 右端）。 */
 #btn-send {
+  position: relative;
   border: none;
-  border-radius: 50%;
-  width: 30px;
-  height: 30px;
+  border-radius: var(--sd-radius-sm);
+  width: 24px;
+  height: 24px;
   flex-shrink: 0;
   display: grid;
   place-items: center;
   padding: 0;
   cursor: pointer;
-  background: var(--sd-accent);
-  color: var(--sd-accent-fg);
+  background: transparent;
+  color: var(--sd-disc-fg);
 }
 
-#btn-send:not(:disabled):hover {
-  background: var(--sd-accent-hover);
-}
-
-#btn-send:disabled {
-  opacity: 0.4;
-  cursor: default;
+#btn-send::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border-radius: inherit;
+  background: var(--sd-disc-bg);
 }
 
 #btn-send svg {
   grid-area: 1 / 1;
+  /* 图标层压盘层：::before 为定位元素（树序在前）抬升同层；svg 同为定位元素（树序在后）居上 */
+  position: relative;
+}
+
+#btn-send:not(:disabled):hover::before {
+  background: color-mix(in srgb, var(--sd-fg) 88%, var(--sd-bg));
+}
+
+#btn-send:not(:disabled):active::before {
+  background: color-mix(in srgb, var(--sd-fg) 78%, var(--sd-bg));
+}
+
+#btn-send:disabled {
+  cursor: default;
+  color: var(--sd-fg-muted);
+}
+
+#btn-send:disabled::before {
+  background: transparent;
 }
 
 /* Issue #58 批次 A-⑤：同槽 crossfade/呼吸随双钮拆分退役（呼吸口径迁移至 #btn-stop，见批次 A 节）。 */
@@ -956,32 +985,35 @@ body {
   opacity: 0.62;
 }
 
-/* A-⑤ 停止钮行内化（#48 演进）：textarea 行内右端绝对定位 z-4；内容高超最小高度
-   （data-stop-alignment）自动贴顶 6px；红色系 --sd-error / hover 18% / disabled 45%；
-   #btn-send 可见（打字插话态）时右移让位（right 8 → 46 = 壳 padding 8 + 钮 30 + gap 8）；
+/* A-⑤ 停止钮行内化（#48 演进）→ Issue #74 ghost 红系照搬（人类确认口径）：壳内右侧
+   right:6/top:50%（图标钮命中区 24×24 内缩盘，不再与正文行底堆叠让位——44px 正文右让
+   与 46px/38px 双钮让位三魔法数全灭）；透明底 + error 图标（ghost），hover 浮盘
+   error 18%；data-stop-alignment 保留（内容高超最小高度自动贴顶 6px）；
    FR-CHAT-10② 壳层 8px 圆角不动 / ③ 图标钮无文字（aria-label 承载语义）。 */
 #btn-stop {
   position: absolute;
-  right: 8px;
-  bottom: 8px;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
   z-index: 4;
   border: none;
-  border-radius: 50%;
-  width: 30px;
-  height: 30px;
+  border-radius: var(--sd-radius-sm);
+  width: 24px;
+  height: 24px;
   flex-shrink: 0;
   display: grid;
   place-items: center;
   padding: 0;
   cursor: pointer;
-  background: var(--sd-error);
-  color: var(--sd-accent-fg);
-  /* Issue #71 ④过渡 token 化：120ms 散写归位 fast 档（disabled 压暗与 hover 提亮渐变；hidden 属性切换不参与动画——display:none 无过渡面） */
-  transition: opacity var(--sd-transition-fast), filter var(--sd-transition-fast);
+  background: transparent;
+  color: var(--sd-error);
+  /* Issue #71 ④过渡 token 化：fast 档（disabled 压暗渐变 + #74 hover 浮盘入渐——
+     filter 提亮随 ghost 化退役换 background-color；hidden 属性切换不参与动画——display:none 无过渡面） */
+  transition: opacity var(--sd-transition-fast), background-color var(--sd-transition-fast);
 }
 
 #btn-stop:not(:disabled):hover {
-  filter: brightness(1.18);
+  background: color-mix(in srgb, var(--sd-error) 18%, transparent);
 }
 
 #btn-stop:disabled {
@@ -989,26 +1021,19 @@ body {
   cursor: default;
 }
 
-#btn-send:not([hidden]) + #btn-stop {
-  right: 46px;
-}
-
 .input-shell[data-stop-alignment="top"] #btn-stop {
   top: 6px;
-  bottom: auto;
+  transform: none;
 }
 
-/* 停止钮在位时正文右缘让位（覆盖即位钮底，防文字与钮交叠）。 */
+/* 停止钮在位时正文右缘让位（覆盖即位钮底，防文字与钮交叠）；Issue #74 让位值随钮 24×24
+   + right 6 重缩收敛：44 → 34（#input 内测：钮身占用 2–26px + 文字余量 8px）。 */
 .input-shell.stop-active #input {
-  padding-right: 44px;
+  padding-right: 34px;
 }
 
-/* 搁置钮（A-⑦）与停止钮并排时让位（stop-active 期间右移 38px，两态均无交叠）。 */
-.input-shell.stop-active #btn-aside {
-  margin-right: 38px;
-}
-
-/* 呼吸动效（#48 口径迁移：1.6s pulse；disabled 停止呼吸 = 「正在停止…」静止反馈）。 */
+/* 呼吸动效（#48 口径迁移：1.6s pulse；disabled 停止呼吸 = 「正在停止…」静止反馈）。
+   Issue #74：呼吸口径维持（人类裁决显式保留项）；reduced-motion 降级口径不动。 */
 #btn-stop:not(:disabled) svg {
   animation: btn-stop-pulse 1.6s ease-in-out infinite;
 }
@@ -1023,12 +1048,14 @@ body {
   }
 }
 
-/* A-⑦ 搁置钮：图标钮（无文字，FR-CHAT-10③ 同口径）；空输入 disabled 40% 透明。 */
+/* A-⑦ 搁置钮（图标钮，FR-CHAT-10③ 同口径）→ Issue #74 迁 #input-bottom 归队
+   （DOM 序：spacer → steer-chip → aside → send）；壳内并排让位（38px）随迁出退役；
+   空输入 disabled 40% 透明语义保留（A-⑦ 零语义变更）。 */
 #btn-aside {
   border: none;
-  border-radius: 50%;
-  width: 30px;
-  height: 30px;
+  border-radius: var(--sd-radius-sm);
+  width: 24px;
+  height: 24px;
   flex-shrink: 0;
   display: grid;
   place-items: center;
