@@ -190,13 +190,22 @@ body {
   text-decoration: underline;
 }
 
+/* Issue #73 头部入口收敛：字符钮（＋/⚙/🕘 字面）退役 → 图标钮规格（内联 SVG 13×13 渲染、
+   currentColor 单色；#btn-history 随退役删除——侧栏为唯一会话导航界面，QuickPick 走命令通道）。
+   28×28 命中区 + grid 居中 + --sd-radius-sm；hover --sd-hover-fill、按压/焦点/fill 过渡走
+   #68/#71 既有单色交互族梯度（下方 hover 块与合并过渡块零新增语义）；字符钮的
+   font-size/padding 字面随按钮去文字性退役（组件规则域 --sd-font-xl 消费面同步收缩）。 */
 .header-actions button {
   background: transparent;
   border: none;
   color: var(--sd-fg);
   cursor: pointer;
-  font-size: var(--sd-font-xl);
-  padding: var(--sd-space-xs) 6px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  padding: 0;
   border-radius: var(--sd-radius-sm);
 }
 

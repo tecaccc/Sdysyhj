@@ -108,14 +108,16 @@ describe("Issue #69 ② 五档全量采用（71 处硬编码收敛）", () => {
     expect(componentRules).not.toMatch(/font-size:\s*\d+px/);
   });
 
-  it("五档消费算术自洽：xs 12 / sm 35 / md 21 / lg 1 / xl 2 = 71 全量", () => {
+  it("五档消费算术自洽：xs 12 / sm 35 / md 21 / lg 1 / xl 1 = 70（#73 头部钮 SVG 化：字符钮 font-size 面退役，xl 消费 2→1）", () => {
     const count = (token: string): number =>
       (componentRules.match(new RegExp(`font-size:\\s*var\\(${token}\\)`, "g")) ?? []).length;
     expect(count("--sd-font-xs")).toBe(12);
     expect(count("--sd-font-sm")).toBe(35);
     expect(count("--sd-font-md")).toBe(21);
     expect(count("--sd-font-lg")).toBe(1);
-    expect(count("--sd-font-xl")).toBe(2);
+    // Issue #73：.header-actions button 由字符钮改图标钮（去文字性），font-size 消费面退役
+    // 一处——xl 现余唯一消费 .error-dismiss（保留不变）。#69 的 71 处收敛为历史口径。
+    expect(count("--sd-font-xl")).toBe(1);
   });
 
   it("宿主基档 --sd-font-size 保留四处（body/#input/.shell-gutter/.shell-overlay；基础层不动）", () => {

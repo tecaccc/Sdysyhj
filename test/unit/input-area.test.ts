@@ -472,3 +472,83 @@ describe("Issue #48 ④ CSS 契约：输入壳 / textarea / chip / 溢出守卫"
     expect(rule).toMatch(/min-width:\s*0/);
   });
 });
+
+// ---------- ⑤ 头部钮收敛（Issue #73 / TASK-046：#btn-history 退役 + ＋/⚙ SVG 化 + 图标钮规格） ----------
+// 同挂载口径（getHtml 真实模板 + 冻结入口直载）：头部钮在宿主模板写域（chatPanel getHtml，
+// 与 #btn-stop 的 webview 手术创建写域互补）——结构/aria/零 emoji 字面在挂载面断言，
+// 图标几何与 CSS 图标钮规格在静态源面断言（jsdom 无布局引擎，#D-10 同口径）。
+
+describe("Issue #73 头部钮收敛：结构 + 通道 + 图标钮规格", () => {
+  it("头部钮结构：恰两钮（新建/设置）+ #btn-history 退役（DOM 零存在）+ 去文字性（单 SVG 无字面）", () => {
+    const actions = document.querySelector(".header-actions")!;
+    const buttons = [...actions.querySelectorAll("button")];
+    expect(buttons.map((b) => b.id)).toEqual(["btn-new", "btn-settings"]);
+    expect(document.getElementById("btn-history")).toBeNull();
+    // 图标钮口径（FR-CHAT-10③ 同源）：每钮恰一 SVG + 零文字字面（去字符钮 emoji/字符残留）
+    for (const btn of buttons) {
+      expect(btn.querySelectorAll("svg").length).toBe(1);
+      expect(btn.textContent?.trim()).toBe("");
+    }
+    // aria 承载语义（图标无文字 → 读屏语义走 aria-label）
+    expect(buttons[0].getAttribute("aria-label")).toBe("新建会话");
+    expect(buttons[1].getAttribute("aria-label")).toBe("设置");
+  });
+
+  it("两钮 SVG 规格：16 视框 + 13×13 渲染 + currentColor 描边 + 零 emoji 字面（＋/⚙/🕘 全清）", () => {
+    const svgOf = (id: string): SVGSVGElement =>
+      document.getElementById(id)!.querySelector("svg") as SVGSVGElement;
+    for (const id of ["btn-new", "btn-settings"]) {
+      const svg = svgOf(id);
+      expect(svg.getAttribute("viewBox")).toBe("0 0 16 16");
+      expect(svg.getAttribute("width")).toBe("13");
+      expect(svg.getAttribute("height")).toBe("13");
+      expect(svg.getAttribute("aria-hidden")).toBe("true");
+      expect(svg.getAttribute("focusable")).toBe("false");
+      for (const shape of [...svg.querySelectorAll("path, circle")]) {
+        expect(shape.getAttribute("stroke")).toBe("currentColor");
+      }
+    }
+    // ＋ 加号线条：十字双段 + 圆端点（stroke-linecap=round；无 fill 面）
+    const plus = svgOf("btn-new").querySelector("path")!;
+    expect(plus.getAttribute("stroke-linecap")).toBe("round");
+    expect(plus.getAttribute("fill")).toBe("none");
+    // ⚙ 齿轮：Lucide 齿形（外齿 path + 内孔 circle）
+    const gearSvg = svgOf("btn-settings");
+    expect(gearSvg.querySelectorAll("path").length).toBe(1);
+    expect(gearSvg.querySelector("circle")).not.toBeNull();
+    // emoji 字面清零（Issue #47 视觉契约向头部覆盖：主题自适应单色，字符钮退役）
+    const actions = document.querySelector(".header-actions")!;
+    expect(actions.textContent).not.toContain("＋");
+    expect(actions.textContent).not.toContain("⚙");
+    expect(actions.textContent).not.toContain("🕘");
+    expect(read("src/panel/chatPanel.ts")).not.toContain("🕘");
+  });
+
+  it("点击行为不变：新建发 new_session、设置切内置设置屏路由（既有语义零触碰）", () => {
+    sent.length = 0;
+    (document.getElementById("btn-new") as HTMLButtonElement).click();
+    expect(sent).toContainEqual({ kind: "new_session" });
+    (document.getElementById("btn-settings") as HTMLButtonElement).click();
+    expect(document.getElementById("settings-screen")!.hidden).toBe(false);
+    (document.getElementById("btn-settings") as HTMLButtonElement).click(); // 再点切回聊天（#59 切换语义）
+    expect(document.getElementById("settings-screen")!.hidden).toBe(true);
+  });
+
+  it("CSS 图标钮规格：28×28 命中区 + grid 居中 + --sd-radius-sm + hover --sd-hover-fill + 交互族过渡（#68/#71 同源）", () => {
+    const headerCss = read("webview/styles/styles.css");
+    const rule = cssRule(headerCss, ".header-actions button");
+    expect(rule).toMatch(/width:\s*28px/);
+    expect(rule).toMatch(/height:\s*28px/);
+    expect(rule).toMatch(/display:\s*grid/);
+    expect(rule).toMatch(/place-items:\s*center/);
+    expect(rule).toMatch(/border-radius:\s*var\(--sd-radius-sm\)/);
+    expect(rule).toMatch(/padding:\s*0/);
+    // 字符钮字面退役：font-size/padding 面收敛为图标钮几何（去 font-size 即去字符渲染基座）
+    expect(rule).not.toMatch(/font-size/);
+    expect(cssRule(headerCss, ".header-actions button:hover")).toMatch(/background:\s*var\(--sd-hover-fill\)/);
+    // 交互族过渡统一（#71 合并块成员零变动）：fast 档 fill/color 双属性
+    expect(headerCss).toMatch(
+      /\.header-actions button,\s*\n\.att-chip,[\s\S]*?transition:\s*background-color var\(--sd-transition-fast\), color var\(--sd-transition-fast\)/,
+    );
+  });
+});

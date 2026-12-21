@@ -12,7 +12,9 @@
 //   ⑤ 点击发既有 switch_session 消息：宿主路由真实 bridge.switchSession（与 QuickPick 同一 RPC/#46
 //     防重入通道）——在途重复点击由桥 sessionOpInFlight 吞并（真实 PiBridge + FakeRpcClient
 //     switchSessionGate 在途窗注入，piBridge.test.ts #46 同款机制）；
-//   ⑥ QuickPick 通道保留不动（open_history 路由 + hostActions QuickPick 源码锚）。
+//   ⑥ QuickPick 通道保留不动（open_history 路由 + hostActions QuickPick 源码锚；Issue #73
+//     后头部 #btn-history 退役，通道锚改「DOM 零存在 + webview 零引用 + 命令通道在位」
+//     三面；头部钮结构/SVG 断言在 header-convergence.test.ts——TASK-046 #73 单测新档口）。
 // 挂载口径：ChatPanel.getHtml 真实模板 + 真实 PiBridge（createClient → FakeRpcClient）→ jsdom
 // body → 动态 import webview/main.ts；宿主↔webview 双向经 fakeWebview.postMessage / 
 // acquireVsCodeApi stub 同构路由（ui-golden-dom mountClassicPanel 轻量版）。
@@ -402,17 +404,18 @@ describe("④ 数据源复用：外部创建/删除/重命名随目录 watcher �
 
 // ---------- ⑥ QuickPick 通道保留不动 ----------
 
-describe("⑥ QuickPick 通道保留（FR-SESS 行为不变）", () => {
-  it("open_history 路由 + hostActions QuickPick 原样（源码锚）；btn-history 点击发 open_history", async () => {
+describe("⑥ QuickPick 通道保留（FR-SESS 行为不变；Issue #73 头部 #btn-history 退役后通道锚）", () => {
+  it("open_history 路由 + hostActions QuickPick 原样（源码锚）；#btn-history 退役（DOM 零存在 + webview 零引用 + 命令通道在位）", () => {
     const chatPanelSrc = read("src/panel/chatPanel.ts");
     expect(chatPanelSrc).toContain('case "open_history":');
     const hostActionsSrc = read("src/panel/hostActions.ts");
     expect(hostActionsSrc).toContain("showQuickPick");
     expect(hostActionsSrc).toContain("await ctx.bridge.switchSession(picked.sessionPath);");
-    sent.length = 0;
-    (document.getElementById("btn-history") as HTMLButtonElement).click();
-    expect(sent).toContainEqual({ kind: "open_history" });
-    await flushAsync(); // showHistory → listSessions + vscode stub QuickPick（undefined → 早退）
+    // Issue #73：头部历史钮退役——侧栏为唯一会话导航界面；QuickPick 通道保留为命令面板
+    // sdysyhj.showHistory 入口（package.json 锚），头部零点击入口、webview 零引用。
+    expect(document.getElementById("btn-history")).toBeNull();
+    expect(read("webview/main.ts")).not.toContain("btn-history");
+    expect(read("package.json")).toContain("sdysyhj.showHistory");
   });
 });
 

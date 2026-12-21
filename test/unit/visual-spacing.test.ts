@@ -167,18 +167,20 @@ describe("Issue #70 ② space/radius 全量采用（清零哨兵 + 算术自洽�
     expect(circles.length).toBe(4);
   });
 
-  it("算术自洽：space 四档消费 72/33/1/1 + 三档圆角 28/1/3 = 107 + 32 全量引用", () => {
-    expect(consumption("--sd-space-xs")).toBe(72);
+  it("算术自洽：space 四档消费 71/33/1/1 + 三档圆角 28/1/3 = 106 + 32 全量引用（#73 头部钮 SVG 化：xs 消费 72→71）", () => {
+    expect(consumption("--sd-space-xs")).toBe(71);
     expect(consumption("--sd-space-sm")).toBe(33);
     expect(consumption("--sd-space-md")).toBe(1);
     expect(consumption("--sd-space-lg")).toBe(1);
     expect(consumption("--sd-radius-sm")).toBe(28);
     expect(consumption("--sd-radius")).toBe(1);
     expect(consumption("--sd-radius-lg")).toBe(3);
-    // 总量对读：107 处 spacing 档值引用 + 32 处圆角档值引用（xl 0 处完备面另计）。
-    const spaceSum = [72, 33, 1, 1].reduce((a, b) => a + b, 0);
+    // 总量对读：107 处 spacing 档值引用 + 32 处圆角档值引用（xl 0 处完备面另计）；
+    // Issue #73：.header-actions button 去文字性（padding 字面退役一处），xs 消费 72→71、
+    // 总量 107→106——#70 收敛为历史口径，回退散写哨兵（同文件上一用例）不受影响。
+    const spaceSum = [71, 33, 1, 1].reduce((a, b) => a + b, 0);
     const radiusSum = [28, 1, 3].reduce((a, b) => a + b, 0);
-    expect(spaceSum).toBe(107);
+    expect(spaceSum).toBe(106);
     expect(radiusSum).toBe(32);
   });
 });

@@ -37,7 +37,6 @@ const errorsEl = document.getElementById("errors-col") as HTMLElement;
 const inputEl = document.getElementById("input") as HTMLTextAreaElement;
 const sendBtn = document.getElementById("btn-send") as HTMLButtonElement;
 const newBtn = document.getElementById("btn-new") as HTMLButtonElement;
-const historyBtn = document.getElementById("btn-history") as HTMLButtonElement;
 const settingsBtn = document.getElementById("btn-settings") as HTMLButtonElement;
 const statusLine = document.getElementById("status-line") as HTMLElement;
 const sessionNameEl = document.getElementById("session-name") as HTMLElement;
@@ -1147,7 +1146,6 @@ newBtn.addEventListener("click", () => {
   beginNewSessionFeedback(); // Issue #46：点击即时反馈（<100ms 同步可见）
   post({ kind: "new_session" });
 });
-historyBtn.addEventListener("click", () => post({ kind: "open_history" }));
 settingsBtn.addEventListener("click", () => {
   // Issue #59：⚙ 语义升级——本地路由设置屏（再点返回聊天）；open_settings 仅在进入时
   // 请求权威快照（不再跳转 VS Code 系统设置；原生 UI 保留为存储层双轨）
