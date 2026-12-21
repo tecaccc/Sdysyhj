@@ -132,3 +132,4 @@
 | 74 | feature | 2026-12-21 0x:xx | 人类报障直建（双题拆分②，完全照搬三钮分置设计经确认）：send/aside 迁底部工具行 + 发送钮 24×24 单色反转盘（--sd-disc token 弃 accent）+ stop 壳内右缘 ghost 红系 + 呼吸保留（人类裁决）；三处让位魔法数全灭为验收判据；FR-CHAT-10②③ 语义保持 #19(a) 注记在案；REST 201 type:feature+agent:todo | open(agent:todo) |
 | 73/74 | feature×2 | 2026-12-21 13:0x | 对方会话视觉入口收敛双连(#73 头部入口收敛+SVG 化/#74 发送框三钮照搬重排+单色反转盘);分诊 todo,自主裁决排队立项 | open ×2 |
 | 75 | feature(R-59) | 2026-12-21 14:0x | 第 49 轮 c 槽回流:UI 审计 durable 硬窗 09:00 失约终态立案(五点证据链,置顶项四轮预警零响应结构性盲区);REST 201 建号即分诊;P-27 提案随呈;R-58 家族第四实例随批 | open(agent:todo) |
+| 73/74 | feature×2 | 2026-12-21 14:1x | v0.1.23 双通道确认(run 50737160887);视觉入口双连回写 agent:done+completed | closed |
