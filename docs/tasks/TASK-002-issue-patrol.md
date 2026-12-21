@@ -136,3 +136,4 @@
 | 75 | feature(R-59) | 2026-12-21 15:0x | 第 49 轮 c 槽回流:UI 审计 durable 注册硬窗失约(置顶项四轮预警零响应,结构性盲区);分诊 todo;自主裁决即刻处置 | 处置中 |
 | 75 | feature(R-59) | 2026-12-21 15:1x | 自主裁决闭环:durable 注册落地(1f55c78b 每三 09:40,首轮 12-23)+ P-27 升格通道首样本;REST 回写 closed | closed |
 | 76 | feature | 2026-12-21 0x:xx | 人类指令直建（三题同源③）：文件选择照搬——@ 行内补全弹层（渐进过滤+打开/工作区首帧分组+目录语义，cmd-menu 基建复用 FR-CMD-03 同构）+ 拖拽投放 + 协议 file_list 追加；QuickPick 跳出退役（hostActions.ts:145 锚）；行号提及/MRU/wasm fuzzy 边界不做；REST 201 type:feature+agent:todo | open(agent:todo) |
+| 77 | feature | 2026-12-21 1x:xx | 人类决策变更落地增量（#74 勘误链，决策依据 = #74 评论区勘误留痕）：发送/停止合并单钮双态（running=停止恒态）+ #btn-stop 退役出壳 + data-stop-alignment/stop-gutter 机制全套退役；#74 首版分置已随 v0.1.23 闭环（9fabca6）——勘误晚于闭环 46 分钟，增量走新号不重开 #74；REST 201 type:feature+agent:todo | open(agent:todo) |
