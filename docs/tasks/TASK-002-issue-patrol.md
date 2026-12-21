@@ -130,3 +130,4 @@
 | — | — | 2026-12-21 01:3x | 巡检例行:OPEN=0/CLOSED=72;audit=0 稳态;⚠️ 检出旧版审查 cron(28439df2,12:20 fire)与新实例并存风险 + 双巡检重复——已建新版巡检(9f837790,同窗 02:00),旧任务删除防双发 | cron 治理 |
 | 73 | feature | 2026-12-21 0x:xx | 人类报障直建（双题拆分①，方案 A 经确认）：头部入口收敛——#btn-history 退役（侧栏唯一会话导航，QuickPick 通道保留零语义改动）+ ＋/⚙ emoji 换内联 SVG（#47 currentColor 口径覆盖头部）；emoji 四罪+双范式冗余为根因锚；REST 201 type:feature+agent:todo | open(agent:todo) |
 | 74 | feature | 2026-12-21 0x:xx | 人类报障直建（双题拆分②，完全照搬三钮分置设计经确认）：send/aside 迁底部工具行 + 发送钮 24×24 单色反转盘（--sd-disc token 弃 accent）+ stop 壳内右缘 ghost 红系 + 呼吸保留（人类裁决）；三处让位魔法数全灭为验收判据；FR-CHAT-10②③ 语义保持 #19(a) 注记在案；REST 201 type:feature+agent:todo | open(agent:todo) |
+| 73/74 | feature×2 | 2026-12-21 13:0x | 对方会话视觉入口收敛双连(#73 头部入口收敛+SVG 化/#74 发送框三钮照搬重排+单色反转盘);分诊 todo,自主裁决排队立项 | open ×2 |
