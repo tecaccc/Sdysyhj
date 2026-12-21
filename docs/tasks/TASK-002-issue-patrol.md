@@ -142,3 +142,4 @@
 | 79 | feature | 2026-12-21 1x:xx | 模型/用量照搬②：用量信息卡——计量表可展开明细（输入/输出/缓存读写/命中率/费用/上轮速度）；captureUsage 全量捕获（piBridge.ts:720 只取 totalTokens 丢弃面亲证）+ usage_info 协议扩容；订阅限额/OpenRouter 余额边界不做（数据面不可得）；REST 201 type:feature+agent:todo | open(agent:todo) |
 | 80 | feature | 2026-12-21 1x:xx | 模型/用量照搬③：模型钮运行态补全——B-⑨ CSS 孤儿规则 #model-selector.running 激活挂类 + 菜单内行可看不可选守卫（set_model 零派发 + toast）；REST 201 type:feature+agent:todo | open(agent:todo) |
 | 81 | feature | 2026-12-21 1x:xx | 模型/用量照搬④：用量行富文本重排——模型钮 thinking 次文本 + 计量表旁 45k/200k 微文本 + hover 三行聚合 title；与 #80 同触 #input-bottom（③→④ 序或同批单人 P-11 声明）；REST 201 type:feature+agent:todo | open(agent:todo) |
+| 78~81 | feature×4 | 2026-12-21 17:0x | 对方会话模型/用量富信息四连(#78 协议扩容 ModelSummary/#79 usage_info 扩容/#80 wait 态挂类/#81 用量行重排);分诊 todo,自主裁决排队(0.1.24 双连后) | open ×4 |
