@@ -181,3 +181,18 @@
 - P-10 变异 /tmp 备份用后即清（rm 亲证）；八组变异全红捕获后还原，终态裸跑 757 全绿。
 - 无 git commit；无平台写操作（Issue 正文获取 = 无 token 公共只读 GET，§0 留痕）；
   typecheck exit 0 亲证。
+
+## 8. 总调度平台批执行留痕（2026-12-21 20:2x~20:5x；断点接续批，人类指令「将任务接上」）
+
+> 前会话中断点：f032257（19:13）+ abb67e5（19:5x REST 通道切换）后，发版批未启动。本批接续执行闭环。
+
+1. **交付验收**（第一部分 §7.4）：四门禁亲复跑绿（typecheck 0 / build OK / unit 54 文件 709 / integration 8 文件 48 含 pi-real-smoke 实测 1.8.0）+ audit 双口径 0 + `git status` 干净（写权限核验）+ CI run 278 独立佐证。
+2. **核验锚点恢复**（§8.2 正轨）：`ready-for-verify-r10`（annotated，注明交付验收结论）→ f032257，已推远端（r9 以来单批时代停用状态结束）。
+3. **独立核验**：`docs/verification/report-t78-81.md` **PASS**（独立核验 Agent fresh context，/tmp 干净检出 r10；9 组变异红 + P-18 三探针红；对抗回归 6 文件 131 例零回退；协议 union 28/25 零新成员亲数；pi-real-smoke 1/1；0 阻塞缺陷、3 非阻塞观察）。
+4. **发版 v0.1.25**（versioning §5 剧本）：commit `2a8d41f`（五面一致：pkg/lock/CHANGELOG/tag/CI；密钥扫描零命中；CHANGELOG 唯一条目断言 PASS）；6.5 对端核对：lock 1.8.0 三面 / registry 1.10.0 在册已知零新跳变 / audit 0 / 冒烟 1/1。CI Release run **50803286636 success**，双通道：[GitHub Release v0.1.25](https://github.com/tecaccc/Sdysyhj/releases/tag/v0.1.25)（附 sdysyhj-0.1.25.vsix）+ Marketplace（tecacc.sdysyhj）。
+5. **平台回写**（REST 直连，幂等前置 GET 亲证）：#78~#81 逐张闭环评论（验收摘要 + 勘误注记）→ 改标 `agent:done` → 关闭 `completed`。
+6. **§6 移交事项处置状态**：
+   - ① 平台回写 → **本批执行完毕**；② #80 正文勘误 → **随回写评论落地**（核验亲证：挂类/CSS 规则/A-② 断言基线已在位，正文现象陈述失实，实际增量 = 菜单内行守卫，不构成缺口）；
+   - ③ 真机走查 a~d → **留总调度真机批**（NFR 代理不可见面，核验报告 §8 已列 MANUAL 遗留）；
+   - ④ requirements/technical-design 溯源行 → **留总调度文档批**（FR-MOD-01③/FR-MOD-04 行协议面描述更新，随下一文档批）；
+   - ⑤ protocol.ts ModelInfo 镜像补全、⑥ 单价两位小数边界（$0.075→$0.08）→ **登记为独立微批裁决面**（核验观察 §8-3 同源）。
