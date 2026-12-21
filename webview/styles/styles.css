@@ -145,6 +145,17 @@
   box-sizing: border-box;
 }
 
+/* Issue #82（BUG 修复）：全局 hidden 守卫——重申 UA 样式表的 [hidden] { display: none }
+   语义并压过一切组件级显式 display（!important）。根因：.usage-card/.att-chip-row/.queue-row/
+   .draft-row/.shell-output-row 等容器声明 display:flex 后，组件规则优先级高于 UA 的
+   [hidden] 规则——JS 照设 hidden 属性但视觉面不隐藏（#59 .steer-chip 反面教训同类复发，
+   当时仅给 #settings-screen 加了特例覆盖未全局传播；本次全局守卫终结该 bug 族，
+   既有 #settings-screen[hidden] 特例规则保留冗余无害）。判据锚定：守卫规则删除即
+   hidden-guard 断言红（R-40 判据解耦口径）。 */
+[hidden] {
+  display: none !important;
+}
+
 body {
   font-family: var(--sd-font);
   font-size: var(--sd-font-size);
