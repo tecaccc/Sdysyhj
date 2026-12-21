@@ -138,3 +138,7 @@
 | 76 | feature | 2026-12-21 0x:xx | 人类指令直建（三题同源③）：文件选择照搬——@ 行内补全弹层（渐进过滤+打开/工作区首帧分组+目录语义，cmd-menu 基建复用 FR-CMD-03 同构）+ 拖拽投放 + 协议 file_list 追加；QuickPick 跳出退役（hostActions.ts:145 锚）；行号提及/MRU/wasm fuzzy 边界不做；REST 201 type:feature+agent:todo | open(agent:todo) |
 | 77 | feature | 2026-12-21 1x:xx | 人类决策变更落地增量（#74 勘误链，决策依据 = #74 评论区勘误留痕）：发送/停止合并单钮双态（running=停止恒态）+ #btn-stop 退役出壳 + data-stop-alignment/stop-gutter 机制全套退役；#74 首版分置已随 v0.1.23 闭环（9fabca6）——勘误晚于闭环 46 分钟，增量走新号不重开 #74；REST 201 type:feature+agent:todo | open(agent:todo) |
 | 76/77 | feature×2 | 2026-12-21 16:0x | 人类指令三连余二:#77 合并单钮(#74 勘误增量,决策链锚在案)/#76 @ 文件选择照搬(行内补全+渐进过滤+分组+拖拽);分诊 todo,自主裁决排队(#77 先,#76 大件) | open ×2 |
+| 78 | feature | 2026-12-21 1x:xx | 人类指令直建（模型/用量照搬四连①）：模型富信息行——上下文窗口/IO 单价/图片标记 chip + 勾选标记 + vision 搜索域；ModelSummary 协议扩容（chatPanel 翻译层丢弃面亲证：pi Model 四字段在翻译层被丢）；REST 201 type:feature+agent:todo | open(agent:todo) |
+| 79 | feature | 2026-12-21 1x:xx | 模型/用量照搬②：用量信息卡——计量表可展开明细（输入/输出/缓存读写/命中率/费用/上轮速度）；captureUsage 全量捕获（piBridge.ts:720 只取 totalTokens 丢弃面亲证）+ usage_info 协议扩容；订阅限额/OpenRouter 余额边界不做（数据面不可得）；REST 201 type:feature+agent:todo | open(agent:todo) |
+| 80 | feature | 2026-12-21 1x:xx | 模型/用量照搬③：模型钮运行态补全——B-⑨ CSS 孤儿规则 #model-selector.running 激活挂类 + 菜单内行可看不可选守卫（set_model 零派发 + toast）；REST 201 type:feature+agent:todo | open(agent:todo) |
+| 81 | feature | 2026-12-21 1x:xx | 模型/用量照搬④：用量行富文本重排——模型钮 thinking 次文本 + 计量表旁 45k/200k 微文本 + hover 三行聚合 title；与 #80 同触 #input-bottom（③→④ 序或同批单人 P-11 声明）；REST 201 type:feature+agent:todo | open(agent:todo) |
