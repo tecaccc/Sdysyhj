@@ -145,3 +145,4 @@
 | 78~81 | feature×4 | 2026-12-21 17:0x | 对方会话模型/用量富信息四连(#78 协议扩容 ModelSummary/#79 usage_info 扩容/#80 wait 态挂类/#81 用量行重排);分诊 todo,自主裁决排队(0.1.24 双连后) | open ×4 |
 | 76/77 | feature×2 | 2026-12-21 18:1x | v0.1.24 双通道确认(run 50772798235);三连余二回写 agent:done+completed;#78~#81 富信息四连接续立项 in-progress | 76/77 closed;78~81 立项 |
 | — | — | 2026-12-21 19:5x | **通道切换留痕**：人类指令——GitHub 操作全量 REST 直连(MCP `github` 工具读写停用);github-operations.md 修订为 REST 直连主通道版+token 迁仓库根 `.env`(GITHUB_TOKEN,已入 `.gitignore` 永不入库);巡检 cron 重建 `d68b42ad`→`07ba32c4`(prompt 同步 REST 口径);本任务单触发行/巡检口径/§4 现行方案同步 | cron 治理 |
+| 78~81 | feature×4 | 2026-12-21 20:4x | v0.1.25 发版收官:交付验收四门禁亲复跑绿 → ready-for-verify-r10 → 独立核验 report-t78-81 PASS(fresh context,九组变异红+三探针红,131 例零回退) → 发版双通道(run 50803286636,Release v0.1.25 附 vsix) → 四张回写 agent:done+completed(#80 勘误注记随行——正文「CSS 孤儿规则」失实亲证不构成缺口);断点接续批次(前会话 19:13 提交后中断,20:2x 总调度接上) | 78~81 closed ×4;v0.1.25 |
