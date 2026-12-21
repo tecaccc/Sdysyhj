@@ -1143,6 +1143,37 @@ statusLine.addEventListener("dblclick", () => post({ kind: "switch_thinking" }))
 sendModeEl.addEventListener("change", () => setRunState(runState));
 
 inputEl.addEventListener("keydown", (event) => {
+  // Issue #76：#file-menu 键盘导航（cmd-menu 同构：↑/↓ 环绕、Enter 选中、Esc 关闭；
+  // 均不触发发送。菜单互斥面：/ 与 @ 前缀不可能同时在位，两块先后判定零冲突）。
+  if (fileMenu.isOpen) {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      fileMenu.moveDown();
+      renderFileMenu();
+      return;
+    }
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      fileMenu.moveUp();
+      renderFileMenu();
+      return;
+    }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      fileMenu.close();
+      renderFileMenu();
+      return;
+    }
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+      const picked = fileMenu.highlightedItem;
+      const node = picked ? fileMenuNodes.find((n) => fileMenuEntryName(n) === picked.name) : undefined;
+      if (node) {
+        event.preventDefault();
+        selectFileMenuItem(node);
+      }
+      return; // 菜单在开：Enter 恒不发送（高亮空面不可达——状态机 open ⇔ 条目非空）
+    }
+  }
   // FR-CMD-03 ③：菜单打开时 ↑/↓ 导航、Enter 选中插入、Esc 关闭，均不触发发送
   if (cmdMenu.isOpen) {
     if (event.key === "ArrowDown") {
@@ -1183,18 +1214,344 @@ inputEl.addEventListener("input", () => {
   refreshSendEnabled();
   // `/` 命令补全菜单（FR-CMD-03 ②）：随输入实时过滤
   updateCommandMenu(inputEl.value);
-  // @file 触发（FR-FILE-02，唯一文件引用入口）：输入 @ 且前一字符为行首/空白时弹出文件选择器；
-  // C-⑩ shell 模式抑制（@ 属命令语法，不弹文件选择器——自主裁决，任务单留痕）
-  const pos = inputEl.selectionStart;
+  // Issue #76：@ 行内补全弹层（#file-menu；原「@ 触发 → insert_file_ref → 宿主
+  // QuickPick 跳出」整链退役）。触发既有判别不变（@ 前字符行首/空白 + 1000ms 防抖 +
+  // C-⑩ shell 模式抑制）；载体 = 渐进过滤（mentionWord 实时本地重算，首帧全量一次拉取）。
+  updateFileMenu();
+});
+
+// ---------- Issue #76：`@` 文件补全菜单（#file-menu；FR-FILE-02 载体升级） ----------
+// cmd-menu 载体模式照搬（FR-CMD-03 基建复用：.cmd-menu 弹层壳/条目/高亮渲染链 +
+// CommandMenuState 键盘状态机复用——pinned-query 契约见 syncFileMenuEntries）。差异面：
+// 数据源 = file_list 双组（打开 = visibleTextEditors，工作区 = findFiles 既有口径）、
+// 渐进过滤（mentionWord 实时本地）、首帧分组（打开/工作区）、目录语义（尾 / 列子项 +
+// ./ 根语义）。光标锚定降级壳锚（弹层贴壳顶部整行宽，同 cmd-menu；真机光标锚定留
+// 总调度真机走查批）。行号提及 / MRU / wasm fuzzy 边界不做（任务单 §4 注记）。
+
+/** 文件菜单条目（file_list 消息成员；path = 工作区内相对路径，"/" 分隔）。 */
+interface FileEntry {
+  path: string;
+}
+
+/** 菜单渲染节点：分组文件项（label = 打开/工作区）或目录子项（尾 / 浏览态）。 */
+type FileMenuNode = { type: "group"; label: string; entry: FileEntry } | { type: "dir"; path: string };
+
+/** file_list 双组快照（宿主首帧一次拉取 + visibleTextEditors 变更增量重推共源缓存）。 */
+let fileOpenList: FileEntry[] = [];
+let fileWorkspaceList: FileEntry[] = [];
+/** 文件列表是否已请求（首帧全量一次拉取——file_list_request 恰发一次，渐进过滤本地承担）。 */
+let fileListRequested = false;
+/** 当前 mentionWord（光标前最近有效 @ token；null = 无 token，菜单隐藏）。 */
+let mentionWord: string | null = null;
+/** 当前菜单节点序列（与 CommandMenuState 条目同序对齐；高亮回查键 = 条目 name）。 */
+let fileMenuNodes: FileMenuNode[] = [];
+
+/** #file-menu 弹层节点（webview 层手术创建——设置屏/队列行同口径，模板零改动；壳内
+ *  cmd-menu 前插位；class = cmd-menu 载体复用：弹层壳 CSS 整域既有规则零新增）。 */
+const fileMenuEl = document.createElement("div");
+fileMenuEl.id = "file-menu";
+fileMenuEl.className = "cmd-menu";
+fileMenuEl.setAttribute("role", "listbox");
+fileMenuEl.setAttribute("aria-label", "文件补全");
+fileMenuEl.hidden = true;
+inputShell.insertBefore(fileMenuEl, document.getElementById("cmd-menu")!);
+
+/** CommandMenuState 键盘状态机复用（cmd-menu 第二实例；开合/高亮/环绕导航走其内聚面）。 */
+const fileMenu = new CommandMenuState();
+
+/**
+ * 渐进过滤词提取：光标前最近 `@` token（@ 到光标的文本）。无有效 @ → null（菜单隐藏）；
+ * token 含空白 = token 已终止（普通文本/邮箱语境不弹）。@ 前字符须为行首/空白
+ * （触发既有判别口径——非空白前缀的 @ 不弹，判别面与原触发块同源）。
+ */
+function extractMentionWord(text: string, cursor: number): string | null {
+  if (cursor < 0 || cursor > text.length) return null;
+  const before = text.slice(0, cursor);
+  const at = before.lastIndexOf("@");
+  if (at < 0) return null;
+  const beforeAt = at > 0 ? before[at - 1] : "";
+  if (beforeAt !== "" && !/\s/.test(beforeAt)) return null;
+  const token = before.slice(at + 1);
+  if (/\s/.test(token)) return null;
+  return token;
+}
+
+/**
+ * 本地 subsequence 评分（渐进过滤判据；wasm fuzzy 不引——任务单边界纪律）。
+ * query 逐字符按序为 candidate 子序列（大小写不敏感）→ 命中；否则 0（出列）。
+ * 文件名优先：basename 含 query +100、起始 +10（文件名命中恒列路径段命中前）；
+ * 连续命中 +2/字符（防碎片命中虚高）。空查询 = 1（全量；首帧分组序承担排序）。
+ */
+function fuzzyScoreFile(candidate: string, query: string): number {
+  if (query.length === 0) return 1;
+  const lower = candidate.toLowerCase();
+  const q = query.toLowerCase();
+  let score = 0;
+  let searchFrom = 0;
+  let runLength = 0;
+  for (const ch of q) {
+    const found = lower.indexOf(ch, searchFrom);
+    if (found < 0) return 0;
+    runLength = found === searchFrom ? runLength + 1 : 1;
+    score += 1 + (runLength > 1 ? 2 : 0);
+    searchFrom = found + 1;
+  }
+  const slash = candidate.lastIndexOf("/");
+  const basename = slash >= 0 ? candidate.slice(slash + 1) : candidate;
+  const lowerBase = basename.toLowerCase();
+  if (lowerBase.includes(q)) score += 100;
+  if (lowerBase.startsWith(q)) score += 10;
+  return score;
+}
+
+/** 菜单条目 name（选中插入文本；目录项 = 尾 / 路径，文件项 = 相对路径——高亮回查键）。 */
+function fileMenuEntryName(node: FileMenuNode): string {
+  return node.type === "dir" ? node.path : node.entry.path;
+}
+
+/**
+ * 目录子项列取（尾 `/` 浏览态）：dirPath 形如 `src/` 或 `./`（根语义归一 = 空前缀）。
+ * 子项 = 第一层子目录（尾 "/"，选中续浏览）与文件；本地路径段过滤（query 只滤子项
+ * 名段不整路径——`src/ma` 只列 src/ 下名含 ma 的子项）；目录优先文件、各自评分降序。
+ */
+function listDirChildren(dirPath: string, query: string): FileMenuNode[] {
+  // `./` 根语义归一：`./` 与 `./x/` 前缀均映射为根相对形态（`./` → 空前缀）
+  const prefix = dirPath === "./" ? "" : dirPath.startsWith("./") ? dirPath.slice(2) : dirPath;
+  const nodes: Array<{ node: FileMenuNode; score: number; isDir: boolean }> = [];
+  const seenDirs = new Set<string>();
+  const seenFiles = new Set<string>();
+  for (const entry of [...fileOpenList, ...fileWorkspaceList]) {
+    const rel = entry.path.startsWith(prefix) ? entry.path.slice(prefix.length) : null;
+    if (rel === null || rel.length === 0) continue;
+    const slash = rel.indexOf("/");
+    if (slash < 0) {
+      if (seenFiles.has(rel)) continue;
+      seenFiles.add(rel);
+      const score = fuzzyScoreFile(rel, query);
+      if (score > 0) nodes.push({ node: { type: "group", label: "工作区", entry }, score, isDir: false });
+    } else {
+      const dir = rel.slice(0, slash + 1);
+      if (seenDirs.has(dir)) continue;
+      seenDirs.add(dir);
+      const score = fuzzyScoreFile(dir.slice(0, -1), query);
+      if (score > 0) nodes.push({ node: { type: "dir", path: `${prefix}${dir}` }, score, isDir: true });
+    }
+  }
+  nodes.sort((a, b) => (a.isDir === b.isDir ? b.score - a.score : a.isDir ? -1 : 1));
+  return nodes.map((n) => n.node);
+}
+
+/**
+ * 分组帧节点（渐进过滤态）：「打开」组置顶 +「工作区」组随后（首帧分组序）；重复 path
+ * 只留首组（open ⊆ workspace 重叠去重）；组内评分降序、同分路径短者优先（稳定展示序）。
+ */
+function buildGroupNodes(query: string): FileMenuNode[] {
+  const seen = new Set<string>();
+  const nodes: FileMenuNode[] = [];
+  const pushGroup = (label: string, entries: FileEntry[]): void => {
+    const scored = entries
+      .map((entry) => ({ entry, score: fuzzyScoreFile(entry.path, query) }))
+      .filter((s) => s.score > 0 && !seen.has(s.entry.path))
+      .sort((a, b) => b.score - a.score || a.entry.path.length - b.entry.path.length);
+    for (const s of scored) {
+      seen.add(s.entry.path);
+      nodes.push({ type: "group", label, entry: s.entry });
+    }
+  };
+  pushGroup("打开", fileOpenList);
+  pushGroup("工作区", fileWorkspaceList);
+  return nodes;
+}
+
+/** 当前菜单节点序列（mentionWord 驱动：含 / = 目录浏览态；纯词 = 分组渐进过滤态）。 */
+function fileMenuItems(): FileMenuNode[] {
+  if (mentionWord === null) return [];
+  const slash = mentionWord.lastIndexOf("/");
+  if (slash < 0) return buildGroupNodes(mentionWord);
+  // 目录浏览态（词含 /——尾 / 全量子项；`src/ma` = src/ 下段过滤 ma；`./` 根语义归一）
+  return listDirChildren(mentionWord.slice(0, slash + 1), mentionWord.slice(slash + 1));
+}
+
+/**
+ * 菜单条目重算单源：节点 → CommandMenuState 输入面（pinned-query 契约——query 恒 "/"
+ * 令空过滤词全量直通，过滤/排序由本层前置收敛；状态机只承担开合/高亮/环绕导航）。
+ * 渐进过滤/数据刷新后高亮重置首项（cmd-menu ③ 同构口径：filterCommands 变化重置）——
+ * 状态机 reevaluate 仅收敛越界不重置位，本层以「close → 重开」归零位（开合面重新判定）。
+ */
+function syncFileMenuEntries(): void {
+  fileMenu.onInput("/");
+  // 高亮归零（渐进过滤变化后重置首项——cmd-menu ③ 同构口径）：状态机 reevaluate 空面
+  // 必归 0（highlighted >= 0 恒真），先空集复位再实集重估。
+  fileMenu.setCommands([]);
+  fileMenuNodes = fileMenuItems();
+  fileMenu.setCommands(fileMenuNodes.map((node) => ({ name: fileMenuEntryName(node) })));
+}
+
+/**
+ * 输入变化 → mentionWord 实时更新（渐进过滤本地重算）；首帧全量一次拉取请求
+ * （触发判别 = 既有口径逐字保留：光标前字符 @ + 更前行首/空白 + 1000ms 防抖）。
+ */
+function updateFileMenu(): void {
+  // C-⑩ shell 模式抑制（@ 属命令语法不弹——既有自主裁决口径维持）
+  if (shellMode) {
+    mentionWord = null;
+    fileMenu.close();
+    renderFileMenu();
+    return;
+  }
+  const pos = inputEl.selectionStart ?? 0;
   const value = inputEl.value;
-  if (!shellMode && pos > 0 && value[pos - 1] === "@") {
+  const word = extractMentionWord(value, pos);
+  if (word === null) {
+    mentionWord = null;
+    fileMenu.close();
+    renderFileMenu();
+    return;
+  }
+  if (!fileListRequested && pos > 0 && value[pos - 1] === "@") {
     const before = pos >= 2 ? value[pos - 2] : "";
     const now = Date.now();
     if ((before === "" || /\s/.test(before)) && now - lastAtTrigger > 1000) {
       lastAtTrigger = now;
-      post({ kind: "insert_file_ref" });
+      fileListRequested = true;
+      post({ kind: "file_list_request" });
     }
   }
+  mentionWord = word;
+  syncFileMenuEntries();
+  renderFileMenu();
+}
+
+/** 菜单 DOM 重渲染（cmd-menu 全量重建同构；分组标签 = .model-group-label 既有类复用）。 */
+function renderFileMenu(): void {
+  fileMenuEl.innerHTML = "";
+  if (!fileMenu.isOpen) {
+    fileMenuEl.hidden = true;
+    return;
+  }
+  const highlightedName = fileMenu.highlightedItem?.name ?? null;
+  let lastLabel = "";
+  for (const node of fileMenuNodes) {
+    if (node.type === "group" && node.label !== lastLabel) {
+      lastLabel = node.label;
+      const group = document.createElement("div");
+      group.className = "model-group-label";
+      group.textContent = node.label;
+      fileMenuEl.appendChild(group);
+    }
+    const path = fileMenuEntryName(node);
+    const option = document.createElement("button");
+    option.type = "button";
+    const active = path === highlightedName;
+    option.className = active ? "cmd-item cmd-item-active" : "cmd-item";
+    option.setAttribute("role", "option");
+    if (active) option.setAttribute("aria-selected", "true");
+    const name = document.createElement("span");
+    name.className = "cmd-name";
+    name.textContent =
+      node.type === "dir" ? `${path.slice(0, -1).split("/").pop() ?? path}/` : (path.split("/").pop() ?? path);
+    option.appendChild(name);
+    const desc = document.createElement("span");
+    desc.className = "cmd-desc";
+    desc.textContent = path;
+    option.appendChild(desc);
+    option.title = path;
+    // mousedown（先于 blur）+ preventDefault：保持焦点在输入框，等效键盘选中（cmd-menu 同构）
+    option.addEventListener("mousedown", (event) => {
+      event.preventDefault();
+      selectFileMenuItem(node);
+    });
+    fileMenuEl.appendChild(option);
+  }
+  fileMenuEl.hidden = false;
+}
+
+/**
+ * 选中插入（@token 整段替换 + att-chip 联动零改动）：文件项 → token 替换为
+ * `@` + 相对路径 + 空格（光标归位尾后，与既有 file_ref 插入终态同形）+ addAttachChip
+ * 去重复用；目录项 → token 替换为 `@` + 目录路径（尾 /，不闭合——续浏览态）。
+ * 选中后经 updateFileMenu 自源重算（文件项 token 闭合 → 菜单关；目录项 → 子项列取）。
+ */
+function selectFileMenuItem(node: FileMenuNode): void {
+  const value = inputEl.value;
+  const cursor = inputEl.selectionStart ?? value.length;
+  const at = value.slice(0, cursor).lastIndexOf("@");
+  if (at < 0 || mentionWord === null) {
+    renderFileMenu();
+    return;
+  }
+  const insertText = fileMenuEntryName(node);
+  const closing = node.type === "group" ? " " : ""; // 文件项闭合空格；目录项续浏览不闭合
+  // 替换面 = 追踪 token 整段 [at, at+1+word)（光标漂移兑底：点击重定位不改 token 追踪面）
+  const tokenEnd = Math.min(at + 1 + mentionWord.length, value.length);
+  inputEl.value = value.slice(0, at) + "@" + insertText + closing + value.slice(tokenEnd);
+  inputEl.selectionStart = inputEl.selectionEnd = at + 1 + insertText.length + closing.length;
+  if (node.type === "group") addAttachChip(`@${node.entry.path}`); // att-chip 联动（去重内建零改动）
+  refreshShellMode(); // 程序化改值同源刷新变身态（insertAtCursor 同口径）
+  updateFileMenu();
+  inputEl.focus();
+}
+
+// ---------- Issue #76 ⑥：拖拽投放（input-shell drop 目标） ----------
+// webview 侧 = 薄层：dragover 高亮（.drag-over 壳类）+ drop 提取路径形态文本 →
+// insert_file_ref(path) 上报宿主解析（工作区内相对化 → file_ref(source:"drop")
+// 回发 → att-chip 去重复用；工作区外 → 宿主 toast）。无路径可读 → 本地 toast 止损
+// （Pendant 式 name+size+mtime 定位 = 边界不做，任务单注记）。
+
+/** jsdom 无 DataTransfer 构造器（单测 stub 口径，paste-badge 同判）；getData 缺席防御。 */
+function dropGetData(dt: DataTransfer, mime: string): string | null {
+  try {
+    return typeof dt.getData === "function" ? dt.getData(mime) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** file:// URI → 宿主可解析路径形态（win 盘符 /posix；非 file 协议或解析失败原样回传，
+ *  宿主 path.relative 兑底判定）。 */
+function fileUriToPath(uri: string): string {
+  try {
+    const parsed = new URL(uri);
+    if (parsed.protocol !== "file:") return uri;
+    return decodeURIComponent(parsed.pathname.replace(/^\/(?:([A-Za-z]):)/, "$1:"));
+  } catch {
+    return uri;
+  }
+}
+
+/**
+ * drop 载荷路径提取（优先级）：① Electron File.path（桌面 OS 拖入；非标准但 VS Code
+ * 桌面域可用）→ ② text/uri-list（资源管理器/浏览器拖入）→ ③ text/plain（仅绝对路径样
+ * 文本——相对/纯名称不可靠宿主判外）。均无 → null（本地 toast）。
+ */
+function extractDroppedPath(dt: DataTransfer | null): string | null {
+  if (!dt) return null;
+  const file = dt.files?.[0] as { path?: unknown } | undefined;
+  if (file && typeof file.path === "string" && file.path.length > 0) return file.path;
+  const uriList = dropGetData(dt, "text/uri-list");
+  if (uriList) {
+    const first = uriList.split("\n").map((line) => line.trim()).find((line) => line.length > 0 && !line.startsWith("#"));
+    if (first) return fileUriToPath(first);
+  }
+  const text = dropGetData(dt, "text/plain");
+  if (text && /^[A-Za-z]:[\\/]|^\//.test(text.trim())) return text.trim();
+  return null;
+}
+
+inputShell.addEventListener("dragover", (event) => {
+  event.preventDefault(); // drop 目标激活（不阻默认则 drop 不派发）
+  inputShell.classList.add("drag-over");
+});
+inputShell.addEventListener("dragleave", () => inputShell.classList.remove("drag-over"));
+inputShell.addEventListener("drop", (event) => {
+  event.preventDefault();
+  inputShell.classList.remove("drag-over");
+  const raw = extractDroppedPath(event.dataTransfer);
+  if (raw === null) {
+    showToast("拖入项无可引用的文件路径（仅支持工作区内文件拖入）");
+    return;
+  }
+  post({ kind: "insert_file_ref", path: raw });
 });
 
 // C-⑩：textarea 内滚（多行超限）时覆盖层随动对位
@@ -2325,8 +2682,30 @@ function handleHostMessage(raw: unknown): void {
       showExternalChangeBanner(msg.detail);
       break;
     }
+    case "file_list": {
+      // Issue #76：@ 文件补全数据源接入（首帧响应 + visibleTextEditors 增量重推共源；
+      // 非法项防御剔除 + 相对路径归一——去前导 ./ 与尾 /）
+      const norm = (list: unknown): string[] =>
+        (Array.isArray(list) ? (list as unknown[]) : []).filter(
+          (p): p is string => typeof p === "string" && p.length > 0 && !p.endsWith("/")
+        ).map((p) => (p.startsWith("./") ? p.slice(2) : p));
+      fileOpenList = norm(msg.open).map((path) => ({ path }));
+      fileWorkspaceList = norm(msg.workspace).map((path) => ({ path }));
+      if (mentionWord !== null) {
+        syncFileMenuEntries(); // 菜单在开（或晚到首帧）→ 本地重算（渐进过滤本地承担）
+        renderFileMenu();
+      }
+      break;
+    }
     case "file_ref": {
-      // Issue #53 阶段三:附件 chip 可视化(既有回填正文保留,chip 同步生成)
+      const isDrop = msg.source === "drop";
+      if (isDrop) {
+        // Issue #76：拖拽投放回发面——仅入 att-chip（去重复用；免行内光标插入——拖放无光标
+        // 选择语义）；addAttachChip 内建 renderAttChips + refreshSendEnabled 联动零改动。
+        addAttachChip(`@${msg.path}`);
+        break;
+      }
+      // Issue #53 阶段三:附件 chip 可视化(既有回填正文保留,chip 同步生成)——@ 选择面零改动
       addAttachChip(`@${msg.path}`);
       insertAtCursor(`@${msg.path} `, true); // insertAtCursor 内刷新 C-⑩ 变身态
       break;

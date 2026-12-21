@@ -1,0 +1,521 @@
+// Issue #76 @ 文件选择照搬单测（TASK-050）：#file-menu 行内补全弹层五组断言面：
+//   ① 状态机/触发（extractMentionWord 判别 + shell 抑制 + 1000ms 防抖 + 首帧拉取恰一次）；
+//   ② 渐进过滤（mentionWord 实时本地重算 + subsequence 评分文件名优先）；
+//   ③ 分组（打开/工作区首帧分组置顶 + 去重）；
+//   ④ 目录语义（尾 / 列子项 + ./ 根语义 + 选中续浏览不闭合）；
+//   ⑤ 拖拽投放（input-shell drop 目标：dragover 高亮 + drop 路径提取 → insert_file_ref 上报 →
+//     宿主解析 file_ref(source:"drop") → att-chip 去重复用；jsdom DataTransfer stub）。
+//   ⑥ 协议改造（WebviewToHost file_list_request + HostToWebview file_list 恰两条新成员源码锚 +
+//     insert_file_ref 兼容收编 + QuickPick showFilePicker 退役负锚）。
+// 挂载口径：merge-send-stop / input-area 同链路（ChatPanel.getHtml 真实模板 → jsdom →
+//   冻结入口直载，不经 esbuild 子进程；测试文件隔离 = 每文件全新模块图）；P-18 判据解耦全
+//   字面锚；#D-10 jsdom 无布局引擎 → 壳锚几何为静态源断言。
+// P-10 变异自证红点锚定（/tmp 备份→变异→跑→还原，零仓库污染，留痕 docs/tasks/TASK-050 §7）：
+//   变异 1「回 QuickPick」= main.ts 恢复 post({kind:"insert_file_ref"})（去 path）→ ① 触发例红；
+//   变异 2「渐进过滤回宿主」= main.ts 每帧发 file_list_request → ② 拉取恰一次例红；
+//   变异 3「分组倒置」= buildGroupNodes pushGroup 顺序对调 → ③ 分组序例红。
+
+// @vitest-environment jsdom
+
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import * as vscodeStub from "../helpers/vscode-stub";
+import { ChatPanel } from "../../src/panel/chatPanel";
+import type { PiBridge } from "../../src/bridge/piBridge";
+import { DEFAULT_CONFIG, type SdysyhjConfig } from "../../src/util/config";
+import { MemoryLogger } from "../../src/util/log";
+
+// jsdom 环境内 URL 构造器按 document base 解析、Node fileURLToPath 品牌检查不兼容——对
+// import.meta.url（file://）做字符串归一（先例 = input-area / merge-send-stop 同口径）。
+function fileUrlToDir(u: string): string {
+  let p = decodeURIComponent(u.replace(/^file:\/\//, ""));
+  if (/^\/[A-Za-z]:\//.test(p)) p = p.slice(1);
+  return p.replace(/\/[^/]*$/, "");
+}
+const root = path.join(fileUrlToDir(import.meta.url), "..", "..");
+const read = (rel: string): string => fs.readFileSync(path.join(root, rel), "utf8");
+/** 去注释可执行源（注释性提及不计——input-area 同口径；#76 退役注记含旧字面）。 */
+const execSource = (rel: string): string =>
+  read(rel).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+
+const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "sdysyhj-file-menu-"));
+/** webview → 宿主协议消息（acquireVsCodeApi stub 捕获）。 */
+const sent: unknown[] = [];
+let panel: ChatPanel | null = null;
+
+/** 宿主 → webview 消息（生产 postMessage 通道同构）。 */
+function hostMessage(data: unknown): void {
+  window.dispatchEvent(new MessageEvent("message", { data: structuredClone(data) }));
+}
+
+/** file_list 消息注入（双组载荷；渐进过滤/分组/目录语义的本地数据源）。 */
+function pushFileList(open: string[], workspace: string[]): void {
+  hostMessage({ kind: "file_list", open, workspace });
+}
+
+beforeAll(async () => {
+  const fakeWebview = {
+    cspSource: "https://test.vscode-cdn.net",
+    asWebviewUri: (u: { path: string }) => ({ toString: () => `vscode-webview-resource://test${u.path}` }),
+    options: {},
+    html: "",
+    postMessage: (): Promise<boolean> => Promise.resolve(true),
+    onDidReceiveMessage: (): { dispose(): void } => ({ dispose(): void {} }),
+  };
+  // 工作区根注入（file_list 供给/拖拽解析宿主面的基）——prod-repro-child 同口径
+  (vscodeStub.workspace as { workspaceFolders?: Array<{ uri: { fsPath: string } }> }).workspaceFolders = [
+    { uri: { fsPath: workDir } },
+  ];
+  const bridge = { onAny: (): (() => void) => () => {} } as unknown as PiBridge;
+  panel = new ChatPanel(
+    { extensionUri: { fsPath: workDir, path: workDir } } as never,
+    bridge,
+    new MemoryLogger(),
+    (): SdysyhjConfig => ({ ...DEFAULT_CONFIG }),
+    workDir,
+    false,
+    undefined,
+    () => null
+  );
+  panel.resolveWebviewView({ webview: fakeWebview } as never);
+  const bodyHtml = fakeWebview.html
+    .slice(fakeWebview.html.indexOf("<body"), fakeWebview.html.indexOf("</body>"))
+    .replace(/<script[\s\S]*?<\/script>/g, "")
+    .replace(/^<body[^>]*>/, "");
+  document.body.innerHTML = bodyHtml;
+  (window as unknown as Record<string, unknown>).requestAnimationFrame = (cb: (t: number) => void) =>
+    setTimeout(() => cb(Date.now()), 0);
+  (window as unknown as Record<string, unknown>).acquireVsCodeApi = () => ({
+    postMessage: (m: unknown): void => {
+      sent.push(structuredClone(m));
+    },
+    getState: (): undefined => undefined,
+    setState: (): void => {},
+  });
+  await import("../../webview/main");
+});
+
+afterAll(() => {
+  panel?.dispose();
+  fs.rmSync(workDir, { recursive: true, force: true });
+});
+
+// ---------- DOM 引用与驱动 ----------
+
+const inputEl = (): HTMLTextAreaElement => document.getElementById("input") as HTMLTextAreaElement;
+const fileMenuEl = (): HTMLElement => document.getElementById("file-menu") as HTMLElement;
+const inputShellEl = (): HTMLElement => document.getElementById("input-shell") as HTMLElement;
+
+/** 类型至光标尾（jsdom setSelectionRange 驱动 mentionWord 提取——input 事件同链路）。 */
+function typeTo(text: string, cursor = text.length): void {
+  inputEl().value = text;
+  inputEl().setSelectionRange(cursor, cursor);
+  inputEl().dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+/** 菜单项路径序列（按钮 cmd-item 逐项 title = 路径；分组标签不计）。 */
+function menuItemPaths(): string[] {
+  return [...fileMenuEl().querySelectorAll("button.cmd-item")].map((b) => b.getAttribute("title") ?? "");
+}
+
+/** 分组标签序列（.model-group-label 既有类复用面）。 */
+function menuGroupLabels(): string[] {
+  return [...fileMenuEl().querySelectorAll(".model-group-label")].map((g) => g.textContent ?? "");
+}
+
+/** 键盘事件派发。 */
+function pressKey(key: string): void {
+  inputEl().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+}
+
+/** webview → 宿主 file_list_request 计数（首帧全量一次拉取判据）。 */
+const fileListRequests = (): number =>
+  sent.filter((m) => (m as { kind?: string }).kind === "file_list_request").length;
+
+/** 标准工作区集（渐进过滤/分组/目录语义共用数据面）。 */
+const OPEN = ["src/main.ts", "docs/guide.md"];
+const WORKSPACE = [
+  "README.md",
+  "package.json",
+  "src/main.ts",
+  "src/panel/chatPanel.ts",
+  "src/web/fileMenu.ts",
+  "test/unit/fileMenu.test.ts",
+  "webview/main.ts",
+];
+
+// ---------- ① 状态机/触发（extractMentionWord + shell 抑制 + 首帧拉取恰一次） ----------
+
+describe("Issue #76 ① 触发与状态机（@ 前字符行首/空白判别保留 + 首帧拉取恰一次）", () => {
+  it("①-1 触发既有判别：@ 前为行首/空白触发弹层；非空白前缀（邮箱中段）不弹", () => {
+    sent.length = 0;
+    typeTo("@");
+    pushFileList(OPEN, WORKSPACE);
+    expect(fileMenuEl().hidden).toBe(false);
+    expect(fileListRequests()).toBe(1); // 首帧全量一次拉取（@ 字符首次出现）
+    // 非空白前缀：邮箱中段 @ 不弹
+    typeTo("user@");
+    expect(fileMenuEl().hidden).toBe(true);
+    // 空白前缀恢复触发
+    typeTo("看 @");
+    expect(fileMenuEl().hidden).toBe(false);
+  });
+
+  it("①-2 首帧拉取恰一次（渐进过滤本地承担）：token 续打/重开零重发（会话内单次）", () => {
+    // ①-1 已完成首帧拉取（fileListRequested 会话内单次）；本例断续打/闭合重开零重发
+    sent.length = 0;
+    typeTo("@ma");
+    pushFileList(OPEN, WORKSPACE);
+    typeTo("@main");
+    expect(fileListRequests()).toBe(0); // 渐进过滤零宿主往返
+    // token 闭合后重开：不重发（会话内恰一次）
+    typeTo("@main.ts 已选中 再来 ");
+    typeTo("@re");
+    expect(fileListRequests()).toBe(0);
+  });
+
+  it("①-3 C-⑩ shell 模式抑制：! 前缀在位 @ 不弹（@ 属命令语法——既有自主裁决口径维持）", () => {
+    sent.length = 0;
+    typeTo("!ls @");
+    expect(fileMenuEl().hidden).toBe(true);
+    expect(fileListRequests()).toBe(0);
+    // 退出 shell 模式（删 !）→ 触发恢复
+    typeTo("ls @");
+    expect(fileMenuEl().hidden).toBe(false);
+  });
+
+  it("①-4 键盘导航（CommandMenuState 复用）：↑/↓ 环绕移动高亮 + Esc 关闭不发送", () => {
+    sent.length = 0;
+    typeTo("@");
+    pushFileList(OPEN, WORKSPACE);
+    const before = fileMenuEl().querySelector(".cmd-item-active")?.getAttribute("title");
+    pressKey("ArrowDown");
+    const after = fileMenuEl().querySelector(".cmd-item-active")?.getAttribute("title");
+    expect(after).not.toBe(before);
+    pressKey("Escape");
+    expect(fileMenuEl().hidden).toBe(true);
+    expect(sent.filter((m) => (m as { kind?: string }).kind === "prompt")).toHaveLength(0);
+    // 重开恢复（Esc 关闭可再触发）
+    typeTo("@r");
+    expect(fileMenuEl().hidden).toBe(false);
+  });
+
+  it("①-5 选中插入：@token 整段替换 + 光标归位尾后 + att-chip 联动（Enter 与 mousedown 双通道）", () => {
+    sent.length = 0;
+    typeTo("帮我看 @ma");
+    pushFileList(OPEN, WORKSPACE);
+    pressKey("Enter");
+    expect(inputEl().value).toBe("帮我看 @src/main.ts ");
+    expect(inputEl().selectionStart).toBe(inputEl().value.length); // 光标归位（token 尾后）
+    expect(fileMenuEl().hidden).toBe(true); // 选中后关闭（cmd-menu ③④ 同构）
+    // att-chip 联动（去重复用；@选择面零改动——webview-batch-c file_ref 例同判）
+    const chips = [...document.querySelectorAll(".att-chip")];
+    expect(chips.length).toBeGreaterThan(0);
+    expect((chips[0] as HTMLElement).textContent).toContain("src/main.ts");
+    // 再次选中同文件：chip 去重零增（addAttachChip 去重内建）
+    const chipCount = chips.length;
+    typeTo("帮我看 @ma");
+    pushFileList(OPEN, WORKSPACE);
+    pressKey("Enter");
+    expect([...document.querySelectorAll(".att-chip")].length).toBe(chipCount);
+  });
+
+  it("①-6 无匹配隐藏 + 空组数据隐藏（菜单开合单源 = 状态机 isOpen）", () => {
+    typeTo("@");
+    pushFileList([], []);
+    expect(fileMenuEl().hidden).toBe(true); // 双组空 → 无项 → 隐藏
+    typeTo("@zzzznope");
+    pushFileList(OPEN, WORKSPACE);
+    expect(fileMenuEl().hidden).toBe(true); // 渐进过滤无匹配 → 隐藏
+    typeTo("@ma");
+    expect(fileMenuEl().hidden).toBe(false);
+  });
+});
+
+// ---------- ② 渐进过滤（mentionWord 实时本地重算 + subsequence 评分文件名优先） ----------
+
+describe("Issue #76 ② 渐进过滤（实时本地 + subsequence + 文件名优先；wasm 不引）", () => {
+  it("②-1 mentionWord 实时更新（零宿主往返）：token 逐字符收敛过滤面", () => {
+    pushFileList(OPEN, WORKSPACE);
+    typeTo("@c");
+    expect(menuItemPaths().length).toBeGreaterThan(0);
+    expect(menuItemPaths()).toContain("src/panel/chatPanel.ts");
+    typeTo("@cp");
+    expect(menuItemPaths()).toEqual(["src/panel/chatPanel.ts"]); // chatPanel 命中
+    typeTo("@cpz");
+    expect(fileMenuEl().hidden).toBe(true); // 无匹配隐藏
+  });
+
+  it("②-2 subsequence 命中（非连续子序列）：`@fmts` 命中 fileMenu.test.ts", () => {
+    pushFileList(OPEN, WORKSPACE);
+    typeTo("@fmts");
+    expect(menuItemPaths()).toContain("test/unit/fileMenu.test.ts");
+  });
+
+  it("②-3 文件名优先：basename 命中恒列路径段命中前（+100 档）", () => {
+    // 对照集：src/main.ts（basename 命中）vs main-utils/readme.md（仅目录段命中）
+    pushFileList([], ["src/main.ts", "main-utils/readme.md"]);
+    typeTo("@main");
+    const paths = menuItemPaths();
+    expect(paths).toContain("src/main.ts");
+    expect(paths).toContain("main-utils/readme.md");
+    expect(paths.indexOf("src/main.ts")).toBeLessThan(paths.indexOf("main-utils/readme.md"));
+  });
+
+  it("②-4 大小写不敏感（query/candidate 双侧归一小写比较）", () => {
+    pushFileList(OPEN, WORKSPACE);
+    typeTo("@MAIN");
+    expect(menuItemPaths()).toContain("src/main.ts");
+    typeTo("@ChatP");
+    expect(menuItemPaths()).toContain("src/panel/chatPanel.ts");
+  });
+
+  it("②-5 源码锚：wasm 零引用（fuzzy 评分本地实现）+ findFiles 排除口径迁移不变", () => {
+    const webviewMain = execSource("webview/main.ts");
+    expect(webviewMain).not.toMatch(/wasm/i);
+    expect(webviewMain).toContain("function fuzzyScoreFile");
+    // 宿主供给面：findFiles 既有口径（排除集 + 上限 2000）原样迁移（原文读——glob 字面
+    // 含块注释定界符形态，execSource 剥注释面不可用，与 header-convergence read 同口径）
+    const hostActions = read("src/panel/hostActions.ts");
+    expect(hostActions).toContain('findFiles("**/*", "**/{node_modules,.git,out,dist}/**", 2000)');
+  });
+});
+
+// ---------- ③ 分组（打开/工作区首帧分组） ----------
+
+describe("Issue #76 ③ 首帧分组（打开组置顶 + 工作区组随后 + 跨组去重）", () => {
+  it("③-1 双组分组标签序：打开 → 工作区（置顶优先）", () => {
+    typeTo("@");
+    pushFileList(OPEN, WORKSPACE);
+    expect(menuGroupLabels()).toEqual(["打开", "工作区"]);
+  });
+
+  it("③-2 打开组条目在前（首帧分组置顶序）", () => {
+    typeTo("@");
+    pushFileList(OPEN, WORKSPACE);
+    const paths = menuItemPaths();
+    // 打开组条目全部列工作区组条目前
+    const firstWorkspace = paths.findIndex((p) => p === "README.md");
+    const lastOpen = paths.lastIndexOf("docs/guide.md");
+    expect(lastOpen).toBeGreaterThan(-1);
+    expect(lastOpen).toBeLessThan(firstWorkspace);
+  });
+
+  it("③-3 跨组去重：open ⊆ workspace 重叠项只留首组（打开）", () => {
+    typeTo("@");
+    pushFileList(OPEN, WORKSPACE);
+    const paths = menuItemPaths();
+    const mainCount = paths.filter((p) => p === "src/main.ts").length;
+    expect(mainCount).toBe(1); // src/main.ts 双组同名 → 只留打开组
+  });
+
+  it("③-4 打开组独立可空：open 空 → 仅工作区组标签（零空分组渲染）", () => {
+    typeTo("@");
+    pushFileList([], WORKSPACE);
+    expect(menuGroupLabels()).toEqual(["工作区"]);
+  });
+
+  it("③-5 visibleTextEditors 增量重推：打开组随宿主帧刷新（file_list 双组共源单消息）", () => {
+    typeTo("@");
+    pushFileList(["a.ts"], WORKSPACE);
+    expect(menuItemPaths()[0]).toBe("a.ts");
+    pushFileList(["b.ts", "c.ts"], WORKSPACE); // 增量重推帧（visibleTextEditors 变更后宿主重发）
+    expect(menuItemPaths()[0]).toBe("b.ts"); // 菜单在开 → 本地重算（晚到帧收敛）
+  });
+});
+
+// ---------- ④ 目录语义（尾 / 列子项 + ./ 根语义 + 选中续浏览） ----------
+
+describe("Issue #76 ④ 目录语义（尾 / 浏览态 + ./ 根语义）", () => {
+  it("④-1 尾 / 列子项：目录优先文件 + 子目录尾 /（可继续浏览）", () => {
+    typeTo("@");
+    pushFileList(OPEN, WORKSPACE);
+    typeTo("@src/");
+    const paths = menuItemPaths();
+    expect(paths).toContain("src/panel/"); // 子目录（尾 /，选中续浏览；title = 全路径）
+    expect(paths).toContain("src/main.ts"); // 直属文件
+    // 目录优先（src/panel/ 列 src/main.ts 前）
+    expect(paths.indexOf("src/panel/")).toBeLessThan(paths.indexOf("src/main.ts"));
+    // 段名展示面：目录项主名 = 段名 + 尾 /（cmd-name）
+    const first = fileMenuEl().querySelector("button.cmd-item") as HTMLElement;
+    expect(first.querySelector(".cmd-name")?.textContent).toBe("panel/");
+  });
+
+  it("④-2 目录浏览本地段过滤：@src/ma 只列 src/ 下名含 ma 的子项（段外不越级）", () => {
+    pushFileList(OPEN, WORKSPACE);
+    typeTo("@src/ma");
+    expect(menuItemPaths()).toEqual(["src/main.ts"]); // 段含 ma 的直属文件；panel/web 段无 ma 子序列
+    typeTo("@src/");
+    expect(menuItemPaths()).toContain("src/panel/"); // 段过滤清空 → 全量子项恢复
+  });
+
+  it("④-3 ./ 根语义：@./ 列根级子项（归一 = 空前缀）", () => {
+    pushFileList(OPEN, WORKSPACE);
+    typeTo("@./");
+    const paths = menuItemPaths();
+    expect(paths).toContain("src/"); // 根级目录
+    expect(paths).toContain("test/"); // 根级目录
+    expect(paths).toContain("README.md"); // 根级文件
+    expect(paths).not.toContain("panel/"); // 非根级子项不列
+  });
+
+  it("④-4 选中目录项 → 续浏览不闭合（无尾空格 + 菜单保持开 + 子项列取）", () => {
+    pushFileList(OPEN, WORKSPACE);
+    typeTo("@./"); // 根语义列根级子项（目录优先）
+    const active = fileMenuEl().querySelector(".cmd-item-active");
+    expect(active?.getAttribute("title")).toBe("src/"); // 首项 = 首个根级目录（高亮重置面）
+    pressKey("Enter");
+    expect(inputEl().value).toBe("@src/"); // 尾 / 续浏览、无闭合空格
+    expect(fileMenuEl().hidden).toBe(false); // 菜单保持开（子项已列）
+    expect(menuItemPaths()).toContain("src/panel/");
+  });
+
+  it("④-5 目录态选文件项：路径前缀保持（@src/ 段过滤选中 → @src/main.ts 闭合）", () => {
+    pushFileList(OPEN, WORKSPACE);
+    typeTo("@src/ma");
+    const active = fileMenuEl().querySelector(".cmd-item-active");
+    expect(active?.getAttribute("title")).toBe("src/main.ts");
+    pressKey("Enter");
+    expect(inputEl().value).toBe("@src/main.ts "); // 前缀保持 + 闭合空格（entry.path 全路径）
+    expect(fileMenuEl().hidden).toBe(true);
+    const chips = [...document.querySelectorAll(".att-chip")];
+    expect((chips[chips.length - 1] as HTMLElement).textContent).toContain("src/main.ts");
+  });
+});
+
+// ---------- ⑤ 拖拽投放（input-shell drop 目标；jsdom DataTransfer stub） ----------
+
+/** jsdom 无 DataTransfer 构造器 —— 手工最小事件对象（paste-badge clipboardData 同判）。 */
+function makeDataTransfer(files: Array<{ path?: string; name?: string }>, uriList?: string, text?: string): unknown {
+  return {
+    files: files.map((f) => ({ path: f.path, name: f.name })),
+    getData: (mime: string): string => {
+      if (mime === "text/uri-list") return uriList ?? "";
+      if (mime === "text/plain") return text ?? "";
+      return "";
+    },
+  };
+}
+
+/** drag/drop 事件派发（cancelable=true 令 preventDefault 可判）。 */
+function fireDrop(dt: unknown): void {
+  const ev = new Event("drop", { bubbles: true, cancelable: true });
+  Object.defineProperty(ev, "dataTransfer", { value: dt });
+  inputShellEl().dispatchEvent(ev);
+}
+
+function fireDragOver(): void {
+  inputShellEl().dispatchEvent(new Event("dragover", { bubbles: true, cancelable: true }));
+}
+
+function fireDragLeave(): void {
+  inputShellEl().dispatchEvent(new Event("dragleave", { bubbles: true }));
+}
+
+describe("Issue #76 ⑤ 拖拽投放（input-shell drop 目标 + 宿主解析 + att-chip 去重复用）", () => {
+  it("⑤-1 dragover 高亮（.drag-over 壳类）+ drop/dragleave 撤销 + CSS 契约", () => {
+    fireDragOver();
+    expect(inputShellEl().classList.contains("drag-over")).toBe(true);
+    fireDragLeave();
+    expect(inputShellEl().classList.contains("drag-over")).toBe(false);
+    fireDragOver();
+    fireDrop(makeDataTransfer([{ path: "/x/y.ts" }]));
+    expect(inputShellEl().classList.contains("drag-over")).toBe(false); // drop 撤销
+    // CSS 契约（token 引用；#D-10 静态源断言）
+    const css = read("webview/styles/styles.css");
+    expect(css).toMatch(/\.input-shell\.drag-over\s*\{/);
+    const rule = (css.match(/\.input-shell\.drag-over\s*\{[^}]*\}/) ?? [""])[0];
+    expect(rule).toMatch(/border-color:\s*var\(--sd-focus-border\)/);
+    expect(rule).not.toMatch(/--vscode-/);
+  });
+
+  it("⑤-2 Electron File.path 通道：drop → insert_file_ref(path) 上报宿主（跨源解析收编）", () => {
+    sent.length = 0;
+    const fsPath = `${workDir}/src/dropped.ts`;
+    fireDrop(makeDataTransfer([{ path: fsPath }]));
+    expect(sent).toEqual([{ kind: "insert_file_ref", path: fsPath }]);
+  });
+
+  it("⑤-3 file:// URI 通道：资源管理器拖入形态归一（posix 路径直传）", () => {
+    sent.length = 0;
+    fireDrop(makeDataTransfer([], `file://${workDir}/docs/x.md\n`));
+    expect(sent).toEqual([{ kind: "insert_file_ref", path: `${workDir}/docs/x.md` }]);
+  });
+
+  it("⑤-4 无路径可读（纯文本相对名）→ 本地 toast 止损零上报", () => {
+    sent.length = 0;
+    fireDrop(makeDataTransfer([{ name: "无路径文件.bin" }], "", "just a filename.txt"));
+    expect(sent.filter((m) => (m as { kind?: string }).kind === "insert_file_ref")).toHaveLength(0);
+    expect(document.querySelector(".toast")?.textContent).toContain("拖入项无可引用的文件路径");
+  });
+
+  it("⑤-5 宿主解析闭环：工作区内 → file_ref(source:\"drop\") + att-chip 入列；无光标插入", async () => {
+    // 真实 chatPanel 路由面（insert_file_ref → resolveDroppedPath → file_ref 回发）：
+    // 经 hostFileRef spy 链路同构——此处以 webview 消息面投递宿主回发帧断言 chip 通道
+    const chipsBefore = document.querySelectorAll(".att-chip").length;
+    inputEl().value = "正文不动";
+    hostMessage({ kind: "file_ref", path: "src/dropped.ts", source: "drop" });
+    // 仅 chip 入列（免行内光标插入——拖放无光标选择语义）
+    expect(inputEl().value).toBe("正文不动");
+    expect(document.querySelectorAll(".att-chip").length).toBe(chipsBefore + 1);
+    const chip = document.querySelectorAll(".att-chip")[chipsBefore] as HTMLElement;
+    expect(chip.textContent).toContain("src/dropped.ts");
+    // 去重复用：同路径再投 → chip 零增
+    hostMessage({ kind: "file_ref", path: "src/dropped.ts", source: "drop" });
+    expect(document.querySelectorAll(".att-chip").length).toBe(chipsBefore + 1);
+  });
+
+  it("⑤-6 @ 选择面 file_ref（无 source）零回退：chip + 光标插入既有行为保持", () => {
+    inputEl().value = "";
+    inputEl().setSelectionRange(0, 0);
+    hostMessage({ kind: "file_ref", path: "src/a.ts" });
+    expect(inputEl().value).toContain("@src/a.ts "); // 行内光标插入保持（webview-batch-c 判据同源）
+    expect([...document.querySelectorAll(".att-chip")].length).toBeGreaterThan(0);
+  });
+});
+
+// ---------- ⑥ 协议改造（恰两条新成员 + insert_file_ref 收编 + QuickPick 退役） ----------
+
+describe("Issue #76 ⑥ 协议改造（追加式恰两条新成员 + QuickPick 退役）", () => {
+  it("⑥-1 恰两条新成员源码锚：WebviewToHost file_list_request + HostToWebview file_list", () => {
+    const messages = read("src/panel/messages.ts");
+    expect(messages).toContain('kind: "file_list_request"');
+    expect(messages).toContain('kind: "file_list"');
+    expect(messages).toContain('kind: "file_ref"');
+    expect(messages).toContain('source?: "drop"');
+  });
+
+  it("⑥-2 chatPanel 路由源码锚：file_list_request → pushFileList；insert_file_ref = 拖拽上报解析", () => {
+    const src = execSource("src/panel/chatPanel.ts");
+    expect(src).toContain('case "file_list_request"');
+    expect(src).toContain("this.pushFileList()");
+    expect(src).toContain("this.actions.resolveDroppedPath(msg.path)");
+    // 增量推送通道：onDidChangeVisibleTextEditors + 首次请求守卫
+    expect(src).toContain("onDidChangeVisibleTextEditors");
+    expect(src).toContain("fileListPushed");
+  });
+
+  it("⑥-3 QuickPick showFilePicker 退役（可执行源零命中；insert_file_ref 兼容一版留痕）", () => {
+    // showFilePicker 全链退役（接口/实现/委托/路由四面）
+    expect(execSource("src/panel/hostActions.ts")).not.toContain("showFilePicker");
+    expect(execSource("src/panel/chatPanel.ts")).not.toContain("showFilePicker");
+    expect(execSource("webview/main.ts")).not.toContain("showFilePicker");
+    // insert_file_ref 兼容收编（成员保留 + path 载荷；旧无 path 形态宿主零动作）
+    const messages = execSource("src/panel/messages.ts");
+    expect(messages).toContain('kind: "insert_file_ref"');
+    expect(messages).toContain("path: string");
+  });
+
+  it("⑥-4 #file-menu 弹层载体复用：.cmd-menu 类照搬 + 壳锚（光标锚定降级注记）", () => {
+    // 载体 = cmd-menu 既有弹层规则整域复用（零新增弹层规则——design-tokens 投影计数 2 不变）
+    expect(fileMenuEl().className).toBe("cmd-menu");
+    const css = read("webview/styles/styles.css");
+    const shadows = css.match(/box-shadow:\s*var\(--sd-shadow\)/g) ?? [];
+    expect(shadows.length).toBe(2); // .cmd-menu / .model-menu（#file-menu 复用 .cmd-menu 不新增）
+    // 壳锚（降级注记面）：弹层贴壳（#file-menu 在 #input-shell 内）
+    expect(fileMenuEl().parentElement?.id).toBe("input-shell");
+    expect(document.querySelector("#input-bottom #file-menu")).toBeNull();
+  });
+});

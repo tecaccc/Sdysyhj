@@ -1,10 +1,13 @@
 // 宿主动作层（原 ChatPanel 内联 vscode 交互动作机械提取，TASK-009 §10.14 D3）：chatPanel.ts
 // 同名委托，行为零变化；TASK-011 A 项新 UI 退役后由 ChatPanel 独家消费。
-// 动作清单（D3 表）：showHistory/showFilePicker/showModelPicker/showThinkingPicker/showRenameInput/
+// 动作清单（D3 表）：showHistory/showModelPicker/showThinkingPicker/showRenameInput/
 // guard/relativePath/copy_output/sendToPi（input_prefill 预填，FR-FILE-03）/open_external。
 // Issue #66/R-56：settings 跳转死代码已删——Issue #59 后 ⚙ 路由 webview 内置设置屏（open_settings
 // 消息，chatPanel.ts case 分支）；原 workbench 系统设置跳转实现（接口同名成员）全仓调用点
 // grep 零命中、零 open 载体，随本批剥除（删后 #59 源码锚升级为全仓 grep 判据）。
+// Issue #76：showFilePicker（QuickPick）退役——@ 触发改走 #file-menu 行内弹层（webview 侧）；
+// 本层新增 file_list 供给（打开组 visibleTextEditors + 工作区组 findFiles 既有口径）与
+// resolveDroppedPath（拖拽投放宿主解析：工作区内相对化 / 外 null → toast）。
 
 import * as path from "path";
 import * as vscode from "vscode";
@@ -36,7 +39,11 @@ export interface HostActions {
   showModelPicker(): Promise<void>;
   showThinkingPicker(): Promise<void>;
   showRenameInput(): Promise<void>;
-  showFilePicker(): Promise<void>;
+  /** Issue #76：@ 文件补全列表供给（file_list_request 响应 + visibleTextEditors 增量重推数据源）。
+   *  返回序列化子集（chatPanel 组帧 file_list；QuickPick showFilePicker 已退役）。 */
+  fileList(): Promise<{ open: string[]; workspace: string[] }>;
+  /** Issue #76：拖拽投放宿主解析——工作区内 → 相对路径；工作区外/无法定位 → null（外 toast 面）。 */
+  resolveDroppedPath(fsPath: string): string | null;
   sendToPi(uri?: vscode.Uri): void;
   copyOutput(toolCallId: string): Promise<void>;
   guard(fn: () => Promise<void> | void, label: string): Promise<void>;
@@ -62,6 +69,13 @@ export function createHostActions(ctx: HostActionsContext): HostActions {
       ctx.post({ kind: "error", message: `${label}：${message}`, ...(hint ? { hint } : {}) });
       void vscode.window.showErrorMessage(`Sdysyhj：${label}（${firstLine(message, 120)}）`);
     }
+  };
+
+  /** Issue #76：工作区内判定 + 相对化（根相对、"/" 分隔；区外/根本身 = null）。 */
+  const relativeWithin = (fsPath: string, base: string): string | null => {
+    const rel = path.relative(base, fsPath);
+    if (rel.length === 0 || rel.startsWith("..") || path.isAbsolute(rel)) return null;
+    return rel.split(path.sep).join("/");
   };
 
   return {
@@ -141,21 +155,38 @@ export function createHostActions(ctx: HostActionsContext): HostActions {
       }, "重命名会话失败");
     },
 
-    /** @file 文件选择器（FR-FILE-02）：当前工作区内选文件，路径插入 prompt。 */
-    async showFilePicker(): Promise<void> {
+    /**
+     * Issue #76：@ 文件补全列表供给（file_list_request 响应 + visibleTextEditors 变更增量重推数据源）。
+     * 工作区组 = findFiles 既有口径零变化（原 showFilePicker 同源迁移：全匹配通配 +
+     * node_modules/.git/out/dist 排除 + 上限 2000 + 工作区内过滤）；打开组 = visibleTextEditors
+     * 工作区内文件（去重，顺序 = 宿主快照序）。
+     */
+    async fileList(): Promise<{ open: string[]; workspace: string[] }> {
       const root = vscode.workspace.workspaceFolders?.[0];
+      const base = root?.uri.fsPath ?? ctx.cwd;
       const uris = await vscode.workspace.findFiles("**/*", "**/{node_modules,.git,out,dist}/**", 2000);
-      const inRoot = root ? uris.filter((u) => u.fsPath.startsWith(root.uri.fsPath)) : uris;
-      const items = inRoot.map((u) => {
-        const rel = relativePath(u.fsPath);
-        return { label: path.basename(u.fsPath), description: rel, rel };
-      });
-      const picked = await vscode.window.showQuickPick(items, {
-        placeHolder: "选择要引用的文件（@file）",
-        matchOnDescription: true,
-      });
-      if (!picked) return;
-      ctx.post({ kind: "file_ref", path: picked.rel });
+      const workspace: string[] = [];
+      for (const u of uris) {
+        if (root && !u.fsPath.startsWith(root.uri.fsPath)) continue;
+        const rel = relativeWithin(u.fsPath, base);
+        if (rel !== null) workspace.push(rel);
+      }
+      const open: string[] = [];
+      for (const editor of vscode.window.visibleTextEditors) {
+        const rel = relativeWithin(editor.document.uri.fsPath, base);
+        if (rel !== null && !open.includes(rel)) open.push(rel);
+      }
+      return { open, workspace };
+    },
+
+    /**
+     * Issue #76：拖拽投放宿主解析——工作区内 → 相对路径（file_ref 回发面）；
+     * 工作区外/无法定位 → null（chatPanel toast 面）。基 = 工作区根，无工作区时 cwd
+     * （FR-FILE-01 同源基——@ 引用本即相对该基解析）。
+     */
+    resolveDroppedPath(fsPath: string): string | null {
+      const root = vscode.workspace.workspaceFolders?.[0];
+      return relativeWithin(fsPath, root?.uri.fsPath ?? ctx.cwd);
     },
 
     /** 右键“发送到 Pi”（FR-FILE-03）：文件路径或选区作为 prompt 素材预填输入框。 */

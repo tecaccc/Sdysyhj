@@ -118,7 +118,14 @@ export type HostToWebview =
   | { kind: "error"; message: string; hint?: string }
   | { kind: "toast"; text: string }
   | { kind: "external_change"; detail: string }
-  | { kind: "file_ref"; path: string }
+  | {
+      kind: "file_ref";
+      path: string;
+      /** Issue #76：source="drop" = 拖拽投放回发面（仅入 att-chip，去重复用；免行内光标插入——
+       * 拖放无光标选择语义）。缺省 = @ 选择面（chip + 光标插入，Issue #53 阶段三既有行为）。
+       * 可选字段扩展先例 = config 成员 pinnedModels（成员扩字段非新 union 成员）。 */
+      source?: "drop";
+    }
   | { kind: "input_prefill"; text: string }
   | { kind: "commands"; commands: SlashCommandInfo[] }
   | { kind: "models_list"; models: ModelSummary[] }
@@ -168,6 +175,17 @@ export type HostToWebview =
       timedOut: boolean;
       /** 执行时「随下一条消息发送」开关态回显（run_shell.includeInContext 原值；卡片初始待附加态依据） */
       includeInContext: boolean;
+    }
+  | {
+      /** Issue #76：@ 文件补全列表供给（file_list_request 响应 + 宿主 visibleTextEditors
+       *  变更增量重推——单消息承载双组，渐进过滤在 webview 本地重算，首帧全量一次拉取）。
+       *  open = 打开的编辑器（工作区内相对路径，去重）；workspace = findFiles 既有口径
+       *  （排除 node_modules/.git/out/dist，上限 2000——原 QuickPick showFilePicker 同源迁移）。 */
+      kind: "file_list";
+      /** 「打开」组：visibleTextEditors 工作区内文件（宿主增量推送数据源） */
+      open: string[];
+      /** 「工作区」组：findFiles 全量（宿主增量重推时随帧重取） */
+      workspace: string[];
     };
 
 /** Webview → 宿主 */
@@ -180,7 +198,21 @@ export type WebviewToHost =
   | { kind: "switch_model" }
   | { kind: "switch_thinking" }
   | { kind: "rename_session" }
-  | { kind: "insert_file_ref" }
+  | {
+      /** Issue #76：@ 文件补全首帧全量拉取（每 webview 会话恰一次；渐进过滤本地承担）。
+       *  协议改造追加式恰两条新成员之一（另一 = HostToWebview file_list）。 */
+      kind: "file_list_request";
+    }
+  | {
+      /** Issue #76：insert_file_ref 语义收编（实现侧裁决：兼容一版，留痕任务单 §1）——
+       *  原「请求宿主弹 QuickPick」语义随 showFilePicker 退役（@ 触发改开 #file-menu 行内
+       *  弹层，不再经宿主）；本成员现承载 = 拖拽投放跨源路径上报（宿主解析：工作区内 →
+       *  file_ref(source:"drop") 相对路径回发；工作区外 → toast）。旧 webview 无 path
+       *  形态宿主运行时零动作（兼容一版兑底，chatPanel 路由面判别）。 */
+      kind: "insert_file_ref";
+      /** 拖入文件的路径形态文本（Electron File.path / file:// URI 解析结果 / 绝对路径） */
+      path: string;
+    }
   | { kind: "open_settings" } // Issue #59：语义升级——webview 内置设置屏入口（双轨同源：VS Code 原生设置 UI 保留为存储层，本消息不再跳转系统设置）
   | { kind: "request_settings" } // Issue #59：settings 读写协议 ②/④ —— 读取通道（设置屏重开/手动刷新重取快照；① = settings_state 回推）
   | { kind: "open_external"; url: string }

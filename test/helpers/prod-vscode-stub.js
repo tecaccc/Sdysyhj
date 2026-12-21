@@ -61,6 +61,10 @@ const window = {
   showQuickPick: async () => undefined,
   showInputBox: async () => undefined,
   activeTextEditor: undefined,
+  // Issue #76：@ 文件补全供给面（visibleTextEditors/onDidChangeVisibleTextEditors ——
+  // ChatPanel 构造面注册；prod 布局复现子进程可加载性兑底，静态空集零行为模拟）。
+  visibleTextEditors: [],
+  onDidChangeVisibleTextEditors: () => new Disposable(),
 };
 
 const workspace = {

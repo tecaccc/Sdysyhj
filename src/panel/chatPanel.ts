@@ -76,6 +76,13 @@ export class ChatPanel implements vscode.WebviewViewProvider {
   /** 已从 session_reset 获权威活动会话 id（true 后停用启动续接推断）。 */
   private activeSessionAuthoritative = false;
 
+  // ---------- Issue #76：@ 文件补全宿主供给面 ----------
+
+  /** webview 已请求过文件列表（true 后 visibleTextEditors 变更才增量重推；未请求零推送）。 */
+  private fileListPushed = false;
+  /** 增量重推在途标志（防 visibleTextEditors 连续变更期间重入叠加；完成后复位）。 */
+  private fileListPushInFlight = false;
+
   // ---------- Issue #58 C-⑩：! Shell 直通宿主执行通道 ----------
 
   /** shell 在途标志（独立 in-flight——自主裁决留痕：不复用 #46 sessionOpInFlight，该守卫属会话
@@ -142,6 +149,16 @@ export class ChatPanel implements vscode.WebviewViewProvider {
     this.sessionsWatcher.track(this.sessionsDir());
     this.sessionsWatcher.start();
     this.disposables.push(this.sessionsWatcher);
+    // Issue #76：「打开」组增量推送——visibleTextEditors 变更即重推全帧 file_list
+    // （单消息承载双组：打开组 = 事件新鲜度面，工作区组随帧重取；仅在 webview 首次
+    // file_list_request 后激活，未请求过零推送）。事件低频（编辑器开/关/切换），
+    // fileListPushInFlight 防连发重入叠加。
+    this.disposables.push(
+      vscode.window.onDidChangeVisibleTextEditors(() => {
+        if (!this.fileListPushed) return; // webview 未请求过文件列表 → 零增量推送
+        void this.pushFileList();
+      })
+    );
     this.disposables.push(
       vscode.window.registerWebviewViewProvider(ChatPanel.viewType, this, {
         webviewOptions: { retainContextWhenHidden: true },
@@ -252,8 +269,30 @@ export class ChatPanel implements vscode.WebviewViewProvider {
         await this.showRenameInput();
         break;
       case "insert_file_ref":
-        await this.showFilePicker();
+        // Issue #76：insert_file_ref 语义收编（原「请求宿主弹 QuickPick」随 showFilePicker
+        // 退役——@ 触发已改 webview 侧行内弹层）。现承载 = 拖拽投放跨源路径上报：工作区内 →
+        // file_ref(source:"drop") 相对路径回发（仅入 att-chip）；工作区外 → toast。
+        // 旧 webview 无 path 形态（协议兼容一版）：零动作留痕。
+        if (typeof msg.path === "string" && msg.path.length > 0) {
+          const rel = this.actions.resolveDroppedPath(msg.path);
+          if (rel === null) {
+            this.post({ kind: "toast", text: `仅支持工作区内文件：${firstLine(msg.path, 80)}` });
+          } else {
+            this.logger.info(`拖拽投放附件（Issue #76）：${rel}`);
+            this.post({ kind: "file_ref", path: rel, source: "drop" });
+          }
+        } else {
+          this.logger.info("忽略旧版无路径 insert_file_ref（Issue #76 兼容面：QuickPick 已退役）");
+        }
         break;
+      case "file_list_request": {
+        // Issue #76：@ 文件补全首帧全量拉取（每 webview 会话恰一次；渐进过滤本地承担）。
+        // 后续帧 = visibleTextEditors 变更增量重推（pushFileList 增量通道）。
+        await this.guard(async () => {
+          this.pushFileList();
+        }, "读取文件列表失败");
+        break;
+      }
       case "request_commands": {
         // FR-CMD-03 ⑤：不可用/空 → 空列表回发，webview 不显示菜单
         const commands = await this.bridge.listCommands();
@@ -466,9 +505,22 @@ export class ChatPanel implements vscode.WebviewViewProvider {
     });
   }
 
-  /** @file 文件选择器（FR-FILE-02）：hostActions 委托。 */
-  private async showFilePicker(): Promise<void> {
-    await this.actions.showFilePicker();
+  /**
+   * Issue #76：@ 文件补全列表推送（file_list_request 响应 + visibleTextEditors 变更增量重推
+   * 共源）——hostActions.fileList 供给（打开组 visibleTextEditors + 工作区组 findFiles）→
+   * file_list 组帧。fileListPushed 标志在此置位（增量通道激活判据）；在途重入吞并
+   * （visibleTextEditors 连续变更时首帧在推即跳过，下一事件自然补推）。
+   */
+  private async pushFileList(): Promise<void> {
+    if (this.fileListPushInFlight) return;
+    this.fileListPushInFlight = true;
+    try {
+      const list = await this.actions.fileList();
+      this.fileListPushed = true;
+      this.post({ kind: "file_list", ...list });
+    } finally {
+      this.fileListPushInFlight = false;
+    }
   }
 
   private async guard(fn: () => Promise<void> | void, label: string): Promise<void> {

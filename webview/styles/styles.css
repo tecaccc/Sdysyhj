@@ -686,6 +686,15 @@ body {
   outline: 1px solid var(--sd-focus-border);
 }
 
+/* Issue #76 ⑥：拖拽投放高亮——input-shell 作为 drop 目标（dragover 挂类 / drop 或离场撤）。
+ * #file-menu 弹层载体复用注记：壳/条目/分组标签全用既有类（.cmd-menu/.cmd-item/.cmd-name/
+ * .cmd-desc/.model-group-label——照搬 cmd-menu 口径，零新增弹层规则，圆角/投影/字号/间距
+ * 计数门禁面零扰动）；本批唯一新增规则 = 拖拽高亮（边框/轮廓双强调，token 全引用）。 */
+.input-shell.drag-over {
+  border-color: var(--sd-focus-border);
+  outline: 1px solid var(--sd-focus-border);
+}
+
 /* Issue #48：textarea 自动增高（JS 测内容高，行数收口在此）——min 2 行 / 上限 ~8 行内滚动；
    去 resize: vertical 把手（自动增高后把手冗余且过时）。 */
 

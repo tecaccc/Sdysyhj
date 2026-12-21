@@ -16,6 +16,16 @@ export const window = {
   showWarningMessage: async () => undefined,
   showErrorMessage: async () => undefined,
   activeTextEditor: undefined,
+  // Issue #76：@ 文件补全供给测试缝——visibleTextEditors（「打开」组数据源）+ 变更事件
+  // （增量重推通道；真 API 同名）。默认空集 = 既有测试零扰动；注入/断言面见
+  // __setTestVisibleTextEditors。
+  visibleTextEditors: [] as StubTextEditor[],
+  onDidChangeVisibleTextEditors: (listener: VisibleEditorsListener): Disposable => {
+    visibleEditorsListeners.add(listener);
+    return new Disposable(() => {
+      visibleEditorsListeners.delete(listener);
+    });
+  },
   createOutputChannel: () => ({ appendLine: () => {}, dispose: () => {} }),
   createStatusBarItem: () => ({ text: "", tooltip: "", command: "", show: () => {}, dispose: () => {} }),
   // Issue #60：piPath 路径浏览通道（browse_setting_path → settings_path_picked）测试缝；
@@ -25,6 +35,24 @@ export const window = {
     return testOpenDialogPicks;
   },
 };
+
+// ---------- Issue #76：@ 文件补全供给测试缝（visibleTextEditors 注入/变更事件派发） ----------
+
+/** 桩编辑器形态（hostActions.fileList 只消费 document.uri.fsPath）。 */
+export interface StubTextEditor {
+  document: { uri: { fsPath: string } };
+}
+
+type VisibleEditorsListener = (editors: StubTextEditor[]) => void;
+
+/** 变更监听注册面（每测试文件独立模块图；Disposable 撤销随面板 dispose）。 */
+const visibleEditorsListeners = new Set<VisibleEditorsListener>();
+
+/** 注入可见编辑器集并派发变更事件（打开组供给 + visibleTextEditors 增量重推断言面）。 */
+export function __setTestVisibleTextEditors(editors: StubTextEditor[]): void {
+  window.visibleTextEditors = editors;
+  for (const listener of [...visibleEditorsListeners]) listener(editors);
+}
 
 // ---------- Issue #60：路径浏览测试缝（showOpenDialog 注入/断言面；默认 = 取消） ----------
 
@@ -41,7 +69,8 @@ export function __setTestOpenDialogResult(picks?: Array<{ fsPath: string }>): vo
 
 export const workspace = {
   workspaceFolders: undefined,
-  findFiles: async (): Promise<never[]> => [],
+  // Issue #76：file_list 供给测试缝（「工作区」组数据源；默认空 = 既有测试零扰动）。
+  findFiles: async (): Promise<Array<{ fsPath: string }>> => testFindFiles.slice(),
   getConfiguration: (section?: string) => ({
     // Issue #59：设置屏宿主面测试缝 —— get/inspect/update 三面与真实 WorkspaceConfiguration
     // 同构（workspaceValue 优先 globalValue；update 第三参 ConfigurationTarget/bool 映射档位；
@@ -75,6 +104,15 @@ export const workspace = {
 // ---------- Issue #59：配置存储注入/断言面（test 专用导出；默认空仓 = 旧只读行为兼容） ----------
 
 export type StubConfigurationScope = "global" | "workspace";
+
+// ---------- Issue #76：findFiles 注入面（「工作区」组供给断言用；默认空集） ----------
+
+let testFindFiles: Array<{ fsPath: string }> = [];
+
+/** 注入 findFiles 返回集（Uri.fsPath 形态；替换语义）。 */
+export function __setTestFindFiles(uris: Array<{ fsPath: string }>): void {
+  testFindFiles = uris;
+}
 
 const testConfigurationStore = new Map<string, { global?: unknown; workspace?: unknown }>();
 
