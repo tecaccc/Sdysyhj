@@ -10,6 +10,8 @@
 //   （真实 ChatPanel.handleWebviewMessage × fake ShellSpawnFn）。
 // R-48 教训锚定：交互行为判据 = 消息载荷（run_shell/prompt objects）+ DOM 状态
 //   （hidden/aria-pressed/类/节点文本）双面，不以样式为唯一判据；CSS 契约静态断言（#D-10 口径）。
+// 【#77 演进注记】合并单钮双态：running 态 #btn-send 恒「停止」（点击 abort）——R-52/F-2 的
+//   running 态标签/动作背离面随合并消解；shell 执行在 running 态的唯一通道 = Enter（C-⑩ 零改动）。
 // jsdom 高亮回归：覆盖层 innerHTML 走真实 hljs（highlight.js/lib/common），断言 bash token 类组
 //   （.hljs-built_in/.hljs-string 等）——jsdom 无布局 → offsetLeft 族恒 0 退化无害（#D-10 同口径，
 //   几何对位为真浏览器实现面，不运行时判定）。
@@ -547,24 +549,30 @@ describe("R-52/F-1 空正文拦发：待发送 shell 输出在场 × 空输入 E
   });
 });
 
-describe("R-52/F-2 按钮标签 shellMode 感知：running+变身态 aria/title 切「执行 shell 命令」（实发 run_shell）", () => {
-  it("running + ! 命令在位：#btn-send aria/title =「执行 shell 命令」非「插话发送（steer）」；点击实发 run_shell", () => {
+describe("R-52/F-2 域随 #77 合并单钮退役：running 态 #btn-send 恒「停止」（aria/动作背离面消解）；Enter = shell 执行唯一通道", () => {
+  it("running + ! 命令在位：#btn-send aria/title =「停止」（合并单钮停止恒态）；点击发 abort 非 run_shell；Enter 实发 run_shell", () => {
     resetShellFixtures();
     setRunState("streaming");
     typeText("!git status");
     const btn = document.getElementById("btn-send") as HTMLButtonElement;
     expect(btn.hidden).toBe(false);
-    expect(btn.getAttribute("aria-label")).toBe("执行 shell 命令");
-    expect(btn.title).toBe("执行 shell 命令");
-    expect(btn.getAttribute("aria-label")).not.toContain("插话"); // 标签背离修复判据
-    btn.click(); // 读屏预告 = 实际动作
+    expect(btn.getAttribute("aria-label")).toBe("停止"); // #77：running 态恒停止（aria/动作背离面随合并消解）
+    expect(btn.title).toBe("停止");
+    btn.click(); // 读屏预告 = 实际动作（停止恒态）
+    expect(messageKinds().filter((k) => k === "run_shell")).toHaveLength(0);
+    expect(messageKinds().filter((k) => k === "abort")).toHaveLength(1);
+    expect(messageKinds().filter((k) => k === "prompt")).toHaveLength(0);
+    // shell 执行唯一通道 = Enter（C-⑩ 既有链路零改动；变身后 Enter 仍走 sendInput 分派）
+    sent.length = 0;
+    enterKeydown();
     expect(runShellPayloads()).toHaveLength(1);
     expect(runShellPayloads()[0].command).toBe("git status");
     expect(messageKinds().filter((k) => k === "prompt")).toHaveLength(0);
     setRunState("idle");
+    typeText("");
   });
 
-  it("running + followUp chip + ! 命令：仍 shell 执行语义（sendMode chip 不劫持 shell 态标签）", () => {
+  it("running + followUp chip + ! 命令：标签仍恒「停止」（sendMode chip 不劫持停止态标签）；Enter 执行 shell 零入列", () => {
     resetShellFixtures();
     setRunState("streaming");
     const chip = document.getElementById("send-mode") as HTMLSelectElement;
@@ -572,12 +580,16 @@ describe("R-52/F-2 按钮标签 shellMode 感知：running+变身态 aria/title 
     chip.dispatchEvent(new Event("change", { bubbles: true }));
     typeText("!ls");
     const btn = document.getElementById("btn-send") as HTMLButtonElement;
-    expect(btn.getAttribute("aria-label")).toBe("执行 shell 命令");
-    expect(btn.title).not.toContain("排队"); // F-2 修复：标签不再背离实际动作
+    expect(btn.getAttribute("aria-label")).toBe("停止");
+    expect(btn.title).not.toContain("排队"); // chip 不劫持停止恒态标签（F-2 背离面消解同源）
+    enterKeydown(); // shell 变身态 Enter = 宿主执行（不入 follow-up 队列，C-⑩ 零改动）
+    expect(runShellPayloads()).toHaveLength(1);
+    expect(prompts()).toHaveLength(0);
     setRunState("idle");
+    typeText("");
   });
 
-  it("running 非 shell 态维持既有标签（插话/排队——FR-CHAT-10③ 运行态修订裁决仍 open = F-6 豁留，零扩权）", () => {
+  it("running 非 shell 态维持恒「停止」标签（插话/排队由 Enter 承载；#77 后 running 态标签无分支）", () => {
     resetShellFixtures();
     setRunState("streaming");
     const chip = document.getElementById("send-mode") as HTMLSelectElement;
@@ -585,10 +597,10 @@ describe("R-52/F-2 按钮标签 shellMode 感知：running+变身态 aria/title 
     chip.dispatchEvent(new Event("change", { bubbles: true }));
     typeText("普通插话文本");
     const btn = document.getElementById("btn-send") as HTMLButtonElement;
-    expect(btn.getAttribute("aria-label")).toContain("插话"); // steer 缺省
+    expect(btn.getAttribute("aria-label")).toBe("停止"); // steer/followUp 无分支（Enter 承载插话/排队）
     chip.value = "followUp";
     chip.dispatchEvent(new Event("change", { bubbles: true }));
-    expect(btn.getAttribute("aria-label")).toContain("排队");
+    expect(btn.getAttribute("aria-label")).toBe("停止");
     setRunState("idle");
     typeText("");
   });

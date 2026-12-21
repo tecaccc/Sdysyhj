@@ -101,18 +101,14 @@ compactBtn.innerHTML =
   '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2.5 4.5h11M2.5 11.5h11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M6.3 6.9 8 8.6l1.7-1.7M6.3 9.1 8 7.4l1.7 1.7" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 usageEl.after(compactBtn);
 
-// A-⑤ 停止钮行内化（#48 演进）：同槽双 SVG 拆分——#btn-send 恒发送语义（死 stop 图标
-// 手术摘除），独立 #btn-stop 在 textarea 行内右端（绝对定位 z-4、红色系、点击幂等）。
-sendBtn.querySelector(".btn-send-icon-stop")?.remove();
-const stopBtn = document.createElement("button");
-stopBtn.id = "btn-stop";
-stopBtn.type = "button";
-stopBtn.hidden = true;
-stopBtn.title = "停止";
-stopBtn.setAttribute("aria-label", "停止");
-stopBtn.innerHTML =
-  '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false"><rect x="4.5" y="4.5" width="7" height="7" rx="2" fill="currentColor" /></svg>';
-inputShell.appendChild(stopBtn);
+// Issue #77 合并单钮双态（#74 勘误增量，#58 A-⑤ 双钮拆分随之回归同槽）：停止并入
+// #btn-send——running=停止恒态（盘色 --sd-error + 停止图标 12px + 点击幂等 abort），
+// idle=发送；独立 #btn-stop（DOM 注入/壳内绝对定位/hidden 切换）整体退役。模板内建
+// up/stop 双 SVG 同格叠放（grid-area 1/1），显隐由 CSS .running 单源切换；停止图标
+// 12px 为 Issue #77 字面规格（模板 15px 经手术覆写——宿主模板写域禁改，main.ts 注入面）。
+const sendStopIcon = sendBtn.querySelector(".btn-send-icon-stop");
+sendStopIcon?.setAttribute("width", "12");
+sendStopIcon?.setAttribute("height", "12");
 
 // A-⑦ 草稿搁置按钮（清空输入框 → 「N 份草稿」行恢复/删除；两两交换零丢失；上限 20；删除 5s undo）。
 // Issue #74 三钮重排：#btn-send 已在宿主模板迁 #input-bottom 右端（spacer→steer-chip→aside→send），
@@ -162,6 +158,9 @@ let activeSessionId: string | null = null;
 const messageViews = new Map<string, MessageView>();
 const streamingViews = new Map<string, MessageView>();
 let runState: RunState = "idle";
+/** Issue #77 合并单钮双态：停止在途（已 post abort、等待 run_state 回置）——在途 disabled
+ * +「正在停止…」；回非运行态/新轮 starting 归零（失败恢复；#58 A-⑤ 停止钮同口径迁移）。 */
+let stopAbortInFlight = false;
 let lastAtTrigger = 0;
 /** 当前模型名（FR-MOD-01③ 底部选择器展示与当前项标记） */
 let currentModel = "";
@@ -654,14 +653,12 @@ function setRunState(state: RunState): void {
   const wasRunning = isRunning();
   runState = state;
   const running = isRunning();
-  // Issue #58 A-⑤：停止钮行内化（#48 演进）——running 显示独立 #btn-stop（textarea 行内
-  // 右端），#btn-send 恒发送语义（打字重现）。语义拆分后 #48 同槽 crossfade/呼吸域随之退役。
-  stopBtn.hidden = !running;
-  inputShell.classList.toggle("stop-active", running);
-  if (!running && stopBtn.disabled) {
-    stopBtn.disabled = false; // 停止在途复位（新运行轮次重新可用）
-    stopBtn.title = "停止";
-    stopBtn.setAttribute("aria-label", "停止");
+  // Issue #77 合并单钮双态（#74 勘误增量）：running=#btn-send 停止恒态，idle=发送——
+  // 独立 #btn-stop（hidden 切换）/stop-active 壳类/data-stop-alignment 全套退役
+  // （按钮出壳后壳内让位面不复存在）；停止在途标记随状态回置归零（失败恢复：
+  // aborted/error/idle 均复位；新轮 starting 直启时旧在途标记亦归零，停止钮重新可用）。
+  if ((!running || state === "starting") && stopAbortInFlight) {
+    stopAbortInFlight = false;
   }
   if (state === "starting") {
     // A-④：新一轮速度基线重置（定格值保留至被新测量替换）
@@ -688,37 +685,28 @@ function setRunState(state: RunState): void {
   // aborted/error 不入投递点：用户已表达中断，保留至下次运行（#46 语义对齐）。
   if ((wasRunning && state === "idle") || state === "starting") drainQueuedMessages();
   refreshStatusLine();
-  applyStopAlignment();
   refreshSendEnabled();
 }
 
 // ---------- 输入区 ----------
 
-/** A-⑤/#48 演进：#btn-send 恒发送语义——idle 常显（空输入禁用，40% 透明由 CSS 承担）；
- * running 空输入隐藏（停止钮承接中止）、打字重现，aria 联动 sendMode chip（插话/排队）。
- * Issue #62/R-52 F-2（#58 核验报告非阻塞项承接）：shell 变身在位时点击实发 run_shell
- * （sendInput 同一分派）——running 态 aria/title 同步切 shell 执行语义，不再沿用「插话发送
- * （steer）」与实际动作背离（读屏用户收到错误动作预告）；idle 态「发送」逐字维持
- * （FR-CHAT-10③ idle 口径）；running 非 shell 态插话/排队标签维持（FR-CHAT-10③ 运行态
- * 修订裁决仍 open = F-6 豁留注记，见 TASK-040 治理批）。 */
+/** Issue #77 合并单钮双态（#74 勘误增量）：#btn-send 同槽双态——idle=发送（空输入禁用
+ * +盘消隐，#74 反转盘交付面零回退）；running=停止恒态（盘色 --sd-error + 停止图标 +
+ * 点击幂等 abort；空输入不隐藏不禁用——恒可停止，插话/排队由 Enter 承载，FR-CHAT-06
+ * 零改动）。aria/title 随态切换；停止在途 disabled（「正在停止…」），run_state 回置/新轮
+ * starting 归零（失败恢复，#58 A-⑤ 停止钮同口径迁移）。shell 变身在位时点击实发
+ * run_shell 的分派保留于 idle 态（sendInput 单源）；#62/R-52 F-2 的 running 态 aria/动作
+ * 背离面随合并消解（按钮在 running 态的动作即 aria 预告的 abort）。 */
 function refreshSendEnabled(): void {
   const running = isRunning();
-  const shell = shellModeActive();
   const empty = inputEl.value.trim().length === 0;
+  sendBtn.classList.toggle("running", running); // 双态单源：盘色/图标/呼吸随类切换（CSS 域）
   if (running) {
-    sendBtn.hidden = empty;
-    sendBtn.disabled = empty;
-    if (!empty) {
-      const label = shell
-        ? "执行 shell 命令"
-        : sendModeEl.value === "steer"
-          ? "插话发送（steer）"
-          : "排队至本轮结束（follow-up）";
-      sendBtn.setAttribute("aria-label", label);
-      sendBtn.title = label;
-    }
+    sendBtn.disabled = stopAbortInFlight; // 停止恒态：仅在途禁用（空输入不影响可停止性）
+    const label = stopAbortInFlight ? "正在停止…" : "停止";
+    sendBtn.setAttribute("aria-label", label);
+    sendBtn.title = label;
   } else {
-    sendBtn.hidden = false;
     sendBtn.disabled = empty;
     sendBtn.setAttribute("aria-label", "发送");
     sendBtn.title = "发送";
@@ -733,15 +721,6 @@ function autoGrowInput(): void {
   inputEl.style.height = "auto";
   const contentHeight = inputEl.scrollHeight;
   if (contentHeight > 0) inputEl.style.height = `${contentHeight}px`;
-  applyStopAlignment();
-}
-
-/** A-⑤：停止钮垂直对齐——内容高超最小高度（#input CSS min-height 44px 同源）
- * 自动贴顶 6px（data-stop-alignment）；否则随行底。jsdom scrollHeight=0 → 恒底部对齐。 */
-const INPUT_MIN_HEIGHT_PX = 44;
-function applyStopAlignment(): void {
-  if (inputEl.scrollHeight > INPUT_MIN_HEIGHT_PX) inputShell.dataset.stopAlignment = "top";
-  else delete inputShell.dataset.stopAlignment;
 }
 
 function sendInput(): void {
@@ -1122,16 +1101,20 @@ inputEl.addEventListener("paste", (e: ClipboardEvent) => {
 });
 
 sendBtn.addEventListener("click", () => {
-  // Issue #58 A-⑤：#btn-send 恒发送语义（中止由独立 #btn-stop 承接，#48 同槽双态退役）
+  // Issue #77 合并单钮双态：running=停止恒态——点击幂等 abort（立即在途 disabled +
+  // 「正在停止…」，run_state 回置复位；jsdom .click() 可穿透 disabled，guard 兑底同
+  // newBtn 口径）；idle=发送（sendInput 单源分派：shell 变身 run_shell / 附件组帧 / prompt）。
+  // 插话/排队走 Enter（FR-CHAT-06 零改动）。
+  if (isRunning()) {
+    if (stopAbortInFlight) return;
+    post({ kind: "abort" });
+    stopAbortInFlight = true;
+    sendBtn.disabled = true;
+    sendBtn.title = "正在停止…";
+    sendBtn.setAttribute("aria-label", "正在停止…");
+    return;
+  }
   sendInput();
-});
-// A-⑤：停止点击幂等——立即 disabled +「正在停止…」+既有 abort 通道；run_state 回非 running 态复位
-stopBtn.addEventListener("click", () => {
-  if (stopBtn.disabled) return;
-  post({ kind: "abort" });
-  stopBtn.disabled = true;
-  stopBtn.title = "正在停止…";
-  stopBtn.setAttribute("aria-label", "正在停止…");
 });
 // A-⑦：搁置草稿（清空输入框 + 草稿行展开）
 asideBtn.addEventListener("click", () => {
@@ -2441,5 +2424,5 @@ window.addEventListener("message", (event: MessageEvent) => {
 }
 
 // 通知宿主就绪（宿主回放配置/状态/历史）
-refreshSendEnabled(); // Issue #48：初始空输入即禁用（HTML disabled 属性同初值，双保险；A-⑤ running 空输入隐藏面同源）
+refreshSendEnabled(); // Issue #48：初始空输入即禁用（HTML disabled 属性同初值，双保险；#77 双态初始 idle=发送）
 post({ kind: "ready" });

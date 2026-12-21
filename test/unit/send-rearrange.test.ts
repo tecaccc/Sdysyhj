@@ -1,24 +1,20 @@
 // Issue #74 发送框三钮照搬重排单测（TASK-047；#74 正文 = 完整规格，人类已确认照搬口径——
 // 双题拆分②，与 #73（TASK-046 头部入口收敛）同批不互阻塞）：
-//   ① 布局重排：#btn-send/#btn-aside 迁 #input-bottom 右端（DOM 序 spacer→steer-chip→aside→send）、
-//     壳内只余 textarea + #btn-stop（+#53 阶段三 shell-include-toggle hidden 常驻既有面）——
+//   ① 布局重排：#btn-send/#btn-aside 迁 #input-bottom 右端（DOM 序 spacer→steer-chip→aside→send）——
 //     三处让位魔法数全灭（right 46 / margin 38 / padding 44→34）；
 //   ② 发送钮单色反转盘：24×24 + --sd-radius-sm + :before 盘层 inset 2px + --sd-disc-bg=fg /
 //     图标=--sd-disc-fg 反转 token 新增 + hover color-mix(fg 88%,bg) / pressed 78% /
 //     disabled 盘消隐 + 图标 muted（弃 accent——#48 同槽蓝圆退役）；
-//   ③ 停止钮 ghost 红系：壳内 right:6 / top:50% + data-stop-alignment 保留 + 透明底 error 图标 +
-//     hover 浮盘 error 18% + 呼吸动效维持（reduced-motion 口径不动）；
 //   ④ 搁置钮 ghost 归队：底部行右端 24×24 ghost + 空输入 disabled 语义保留（A-⑦ 零语义变更）；
-//   ⑤ 既有语义零触碰回归锚：FR-CHAT-10② 壳层 lg 圆角 / ③ 三钮图标钮无文字（aria）+
-//     #48 空输入禁用 + #58-A⑤ running 空输入 hidden（仅位置迁移判据）。
+//   ⑤ 既有语义零触碰回归锚：FR-CHAT-10② 壳层 lg 圆角 / ③ 图标钮无文字（aria）+ #48 空输入禁用。
+// 【TASK-048（Issue #77）演进注记】合并单钮双态（#74 勘误增量）：停止并入 #btn-send
+//   （running=停止恒态），③ #btn-stop ghost 壳内钮面整体退役（对位/让位机制随灭）；
+//   ① 壳内按钮存量/让位锄禾面、⑤ running 空输入 hidden/running 点击插话面随合并改写；
+//   #77 新域断言（双态语义/Enter 回归/呼吸迁移）在 merge-send-stop.test.ts。
 // 挂载口径：input-area.test.ts 同链路（ChatPanel.getHtml 真实模板 → jsdom → 冻结入口直载，
 // 不经 esbuild 子进程；测试文件隔离 = 每文件全新模块图）；P-18 判据解耦——全部字面锚，
 // 不 import 实现常量；#D-10 jsdom 无布局引擎 → 几何/层压为静态源断言（先例 =
 // input-area ④ / visual-spacing 三代面）。
-// P-10 变异自证红点锚定（/tmp 备份→变异→跑→还原，零仓库污染，留痕 docs/tasks/TASK-047 §5）：
-//   变异 1「send 回壳」= chatPanel.ts #btn-send 回迁 input-shell → ① 双例红（壳零 send + 底部行 DOM 序）；
-//   变异 2「去反转盘回 accent」= styles.css #btn-send 域回退 accent 圆 → ② 三例红（token/三态/弃 accent）；
-//   变异 3「stop 回实底红圆」= styles.css #btn-stop 回退实底 → ③ 双例红（ghost 几何/浮盘）。
 
 // @vitest-environment jsdom
 
@@ -52,8 +48,8 @@ function cssRule(selector: string): string {
   return m ? m[0] : "";
 }
 
-/** 多块同名选择器规则合并文本（#btn-stop 主规则 + reduced-motion 降级块并集，先例 input-area ④）。 */
-const stopRules = (): string => (css.match(/#btn-stop\s*\{[^}]*\}/g) ?? []).join("\n");
+/** 去注释可执行规则域（退役注记中的旧选择器提及不计——design-tokens 同口径）。 */
+const cssExec = css.replace(/\/\*[\s\S]*?\*\//g, "");
 
 // ---------- 挂载：真实 getHtml 模板 + 冻结入口源码直载（input-area 同链路） ----------
 
@@ -108,7 +104,6 @@ afterAll(() => {
 
 const inputEl = (): HTMLTextAreaElement => document.getElementById("input") as HTMLTextAreaElement;
 const sendBtn = (): HTMLButtonElement => document.getElementById("btn-send") as HTMLButtonElement;
-const stopBtn = (): HTMLButtonElement => document.getElementById("btn-stop") as HTMLButtonElement;
 const asideBtn = (): HTMLButtonElement => document.getElementById("btn-aside") as HTMLButtonElement;
 
 /** 宿主 → webview run_state 投递（生产 postMessage 通道同构）。 */
@@ -121,17 +116,18 @@ function typeText(text: string): void {
   inputEl().dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-// ---------- ① 布局重排：壳内只余 textarea + stop；底部行右端四件套 ----------
+// ---------- ① 布局重排：壳内零操作钮；底部行右端四件套 ----------
 
 describe("Issue #74 ① 布局重排：两行分置（textarea 行 + 底部行）", () => {
-  it("壳内只余 textarea + #btn-stop：send/aside 退役出壳（JS 手术 stop 在位 + cmd-menu 浮层原位）", () => {
+  it("#77 壳内零操作钮：#btn-stop 退役后唯一 button = #53 shell 变身开关；send/aside 均在底部行", () => {
     const shell = document.getElementById("input-shell")!;
-    // 壳内按钮存量恰两枚：#btn-stop（A-⑤ webview 手术创建，壳内右缘 ghost）+
-    // #shell-include-toggle（#53 阶段三 shell 变身开关，hidden 常驻既有面——非本批迁移面）
+    // 壳内按钮存量恰一枚：#shell-include-toggle（#53 阶段三 shell 变身开关，hidden 常驻既有面）
+    // ——#77 合并单钮后独立 #btn-stop 随钮退役，壳内零操作钮（Issue #77 节交付物 ③）。
     const shellButtons = [...shell.querySelectorAll("button")].map((b) => b.id).sort();
-    expect(shellButtons).toEqual(["btn-stop", "shell-include-toggle"]);
+    expect(shellButtons).toEqual(["shell-include-toggle"]);
     expect(shell.querySelector("#input")).not.toBeNull(); // textarea 唯一内容承载
     expect(shell.querySelector("#cmd-menu")).not.toBeNull(); // 命令菜单浮层（绝对定位非行内面）
+    expect(document.getElementById("btn-stop")).toBeNull(); // 独立钮 DOM 零存在
     // 迁出亲证：壳内零 send/aside；两者均在底部行
     expect(document.querySelector("#input-shell #btn-send")).toBeNull();
     expect(document.querySelector("#input-shell #btn-aside")).toBeNull();
@@ -154,15 +150,16 @@ describe("Issue #74 ① 布局重排：两行分置（textarea 行 + 底部行�
     expect(read("src/panel/chatPanel.ts")).not.toContain(`id="btn-aside"`);
   });
 
-  it("三处让位魔法数全灭：right 46 / margin 38 / padding 44 字面零残留 + stop-gutter 34px 在位", () => {
+  it("#77 让位几何全灭：三魔法数零残留 + stop-gutter 34px 退役（壳内零操作钮无让位面）", () => {
     expect(css).not.toMatch(/right:\s*46px/);
     expect(css).not.toMatch(/margin-right:\s*38px/);
     expect(css).not.toMatch(/padding-right:\s*44px/);
     // 让位规则体退役（send 邻接右移 / aside 并排让位两规则删除）
     expect(css).not.toContain("#btn-send:not([hidden]) + #btn-stop");
     expect(cssRule(".input-shell.stop-active #btn-aside")).toBe("");
-    // stop-gutter 收敛在位（44→34：#input 内测钮身 2–26px + 文字余量 8px）
-    expect(cssRule(".input-shell.stop-active #input")).toMatch(/padding-right:\s*34px/);
+    // #77：stop-gutter 34px 随 #btn-stop 退役（让位对象不存在——壳内零操作钮）
+    expect(cssRule(".input-shell.stop-active #input")).toBe("");
+    expect(css).not.toMatch(/padding-right:\s*34px/);
   });
 });
 
@@ -215,67 +212,23 @@ describe("Issue #74 ② 发送钮单色反转盘（弃 accent）", () => {
   });
 });
 
-// ---------- ③ 停止钮 ghost 红系（回归锚：data-stop-alignment / 呼吸 / reduced-motion） ----------
+// ---------- ③ #btn-stop 退役（#77 合并单钮：独立钮全灭，停止语义在 #btn-send.running） ----------
 
-describe("Issue #74 ③ 停止钮 ghost 红系", () => {
-  it("ghost 几何：壳内 right:6 / top:50%（translateY 居中）+ 24×24 + radius-sm + 透明底 error 图标", () => {
-    const rule = stopRules();
-    expect(rule).toMatch(/position:\s*absolute/);
-    expect(rule).toMatch(/right:\s*6px/);
-    expect(rule).toMatch(/top:\s*50%/);
-    expect(rule).toMatch(/transform:\s*translateY\(-50%\)/);
-    expect(rule).toMatch(/width:\s*24px/);
-    expect(rule).toMatch(/height:\s*24px/);
-    expect(rule).toMatch(/border-radius:\s*var\(--sd-radius-sm\)/);
-    expect(rule).toMatch(/background:\s*transparent/); // 透明底（#48 实底红圆退役）
-    expect(rule).toMatch(/color:\s*var\(--sd-error\)/); // 红系走图标
-    expect(rule).toMatch(/z-index:\s*4/);
-    // disabled 压暗维持（A-⑤ 口径零变更）
-    expect(cssRule("#btn-stop:disabled")).toMatch(/opacity:\s*0\.45/);
-  });
-
-  it("hover 浮盘 error 18% + disabled 压暗：ghost 交互族（提亮 filter 退役）", () => {
-    expect(cssRule("#btn-stop:not(:disabled):hover")).toMatch(
-      /background:\s*color-mix\(in srgb, var\(--sd-error\) 18%, transparent\)/,
-    );
-    expect(cssRule("#btn-stop:not(:disabled):hover")).not.toMatch(/filter/);
-  });
-
-  it("data-stop-alignment 回归：scrollHeight 超 44 贴顶（top 6 + transform 复位）；回落随壳高复位", () => {
-    const shell = document.getElementById("input-shell")!;
-    setRunState("streaming");
-    expect(shell.dataset.stopAlignment).toBeUndefined(); // jsdom 基线 0 → 居中不贴顶
-    Object.defineProperty(inputEl(), "scrollHeight", { value: 120, configurable: true });
-    typeText("多行内容");
-    expect(shell.dataset.stopAlignment).toBe("top");
-    const top = cssRule('.input-shell[data-stop-alignment="top"] #btn-stop');
-    expect(top).toMatch(/top:\s*6px/);
-    expect(top).toMatch(/transform:\s*none/); // 贴顶解除垂直居中偏移
-    Object.defineProperty(inputEl(), "scrollHeight", { value: 44, configurable: true });
-    typeText("回到两行内");
-    expect(shell.dataset.stopAlignment).toBeUndefined();
-    Object.defineProperty(inputEl(), "scrollHeight", { value: 0, configurable: true });
-    typeText("");
-    setRunState("idle");
-  });
-
-  it("呼吸维持：running 显示 + stop-active 壳类 + btn-stop-pulse 1.6s + reduced-motion 降级口径不动", () => {
-    const shell = document.getElementById("input-shell")!;
-    setRunState("idle");
-    expect(stopBtn().hidden).toBe(true);
-    expect(shell.classList.contains("stop-active")).toBe(false);
-    setRunState("streaming");
-    expect(stopBtn().hidden).toBe(false);
-    expect(shell.classList.contains("stop-active")).toBe(true); // stop-gutter 34px 驱动面
-    setRunState("idle");
-    expect(stopBtn().hidden).toBe(true);
-    expect(shell.classList.contains("stop-active")).toBe(false);
-    // 呼吸口径（#48 迁移面，#74 显式保留项）+ reduced-motion 双降级在位
-    expect(cssRule("#btn-stop:not(:disabled) svg")).toMatch(/animation:\s*btn-stop-pulse\s*1\.6s/);
+describe("Issue #77 ③ #btn-stop 整体退役（CSS 规则域全灭）", () => {
+  it("独立钮规则域全灭：主规则/hover/disabled/对位/让位零命中（keyframes 键名除外）", () => {
+    // 主规则 + hover 浮盘 + disabled 压暗 + data-stop-alignment 贴顶 + stop-gutter 让位全灭
+    // （去注释可执行规则域——退役注记中的旧选择器提及不计）
+    expect(cssExec).not.toMatch(/#btn-stop/);
+    expect(cssExec).not.toContain(".input-shell[data-stop-alignment=");
+    expect(cssExec).not.toContain(".input-shell.stop-active");
+    // 唯一保留 = @keyframes btn-stop-pulse 键名（呼吸 1.6s 迁至 #btn-send.running，消费面唯一）
     expect(css).toContain("@keyframes btn-stop-pulse");
+  });
+
+  it("呼吸迁移锚：btn-stop-pulse 1.6s 启用面在 #btn-send.running + reduce 降级在位（详锚 merge-send-stop ③）", () => {
+    expect(cssRule("#btn-send.running:not(:disabled) svg")).toMatch(/animation:\s*btn-stop-pulse\s*1\.6s/);
     const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
-    expect(reduced).toMatch(/#btn-stop svg\s*\{[\s\S]*?animation:\s*none/);
-    expect(reduced).toMatch(/#btn-stop\s*\{[\s\S]*?transition:\s*none/);
+    expect(reduced).toMatch(/#btn-send\.running:not\(:disabled\) svg\s*\{[\s\S]*?animation:\s*none/);
   });
 });
 
@@ -307,21 +260,21 @@ describe("Issue #74 ④ 搁置钮 ghost 归队（A-⑦ 零语义变更）", () =
   });
 });
 
-// ---------- ⑤ 既有语义零触碰回归锚（FR-CHAT-10②③ / #48 / #58-A⑤） ----------
+// ---------- ⑤ 既有语义零触碰回归锚（FR-CHAT-10②③ / #48 / #74 反转盘零回退） ----------
 
-describe("Issue #74 ⑤ 既有语义零触碰（仅位置迁移判据）", () => {
-  it("FR-CHAT-10②③ 零触碰：壳层 --sd-radius-lg 圆角 + textarea min-height 44 + 三钮图标钮无文字（aria 承载）", () => {
+describe("Issue #74 ⑤ 既有语义零触碰（#77 后：单钮双态下的反转盘交付面零回退）", () => {
+  it("FR-CHAT-10②③ 零触碰：壳层 --sd-radius-lg 圆角 + textarea min-height 44 + 图标钮无文字（aria 承载）", () => {
     expect(cssRule(".input-shell")).toMatch(/border-radius:\s*var\(--sd-radius-lg\)/);
     expect(cssRule("#input")).toMatch(/min-height:\s*44px/);
-    for (const id of ["btn-send", "btn-aside", "btn-stop"]) {
+    for (const id of ["btn-send", "btn-aside"]) {
       const btn = document.getElementById(id) as HTMLButtonElement;
       expect(btn.textContent?.trim(), `${id} 图标钮零文字`).toBe("");
       expect(btn.getAttribute("aria-label"), `${id} aria 语义`).toBeTruthy();
-      expect(btn.querySelectorAll("svg").length).toBe(1);
+      expect(btn.querySelectorAll("svg").length).toBeGreaterThanOrEqual(1); // send 双图标（up+stop）/ aside 单图标
     }
   });
 
-  it("#48 空输入禁用 + #58-A⑤ running 空输入 hidden：发送语义零变更（打字重现同链）", () => {
+  it("#48 空输入禁用 + #77 running 空输入恒显（停止恒态不隐藏）：双态语义回归", () => {
     setRunState("idle");
     typeText("");
     expect(sendBtn().disabled).toBe(true); // 空输入禁用（对齐 Enter 不发语义）
@@ -329,15 +282,16 @@ describe("Issue #74 ⑤ 既有语义零触碰（仅位置迁移判据）", () =>
     expect(sendBtn().disabled).toBe(false);
     setRunState("streaming");
     typeText("");
-    expect(sendBtn().hidden).toBe(true); // running 空输入隐藏（停止钮承接中止）
+    expect(sendBtn().hidden).toBe(false); // 停止恒态恒显（旧空隐藏面随合并退役）
+    expect(sendBtn().disabled).toBe(false); // 仅停止在途禁用
     typeText("插话内容");
-    expect(sendBtn().hidden).toBe(false);
+    expect(sendBtn().disabled).toBe(false); // 打字不改变停止可用性（Enter 承载插话）
     setRunState("idle");
     typeText("");
     expect(sendBtn().disabled).toBe(true);
   });
 
-  it("点击行为零变更：idle 点击发 prompt（mode=auto）+ running 点击发插话（steer）", () => {
+  it("点击行为：idle 发 prompt（mode=auto）；running 点击 = abort（插话/排队由 Enter 承载）", () => {
     sent.length = 0;
     setRunState("idle");
     typeText("底部行发送文本");
@@ -348,8 +302,8 @@ describe("Issue #74 ⑤ 既有语义零触碰（仅位置迁移判据）", () =>
     setRunState("streaming");
     (document.getElementById("send-mode") as HTMLSelectElement).value = "steer";
     typeText("运行中插话文本");
-    sendBtn().click();
-    expect(sent).toEqual([{ kind: "prompt", text: "运行中插话文本", mode: "steer" }]);
+    sendBtn().click(); // #77：running 点击恒为停止（非插话发送）
+    expect(sent).toEqual([{ kind: "abort" }]);
     setRunState("idle");
   });
 });

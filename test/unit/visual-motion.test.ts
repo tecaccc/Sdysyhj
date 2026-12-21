@@ -141,18 +141,18 @@ describe("Issue #71 ① 动效 token 定义存在 + 字面量锚定（R-40 判�
 });
 
 describe("Issue #71 ② 过渡 token 化收敛（三处散写归位 + 组件域零裸 ms 残留）", () => {
-  it("#btn-stop → fast（120→60 悬停反馈档）：opacity/background-color 双属性 token 引用形", () => {
-    // 多条 #btn-stop 规则块（主规则 + reduce 降级）合并断言（cssRule 取首个块的局限同先例）。
-    // Issue #74 ghost 红系化：hover 提亮（filter brightness）退役换浮盘入渐（background-color），
-    // disabled 压暗 opacity 档维持——双属性计数不变（下用例算术自洽 5 处不动）。
-    const stopRule = (css.match(/#btn-stop\s*\{[^}]*\}/g) ?? []).join("\n");
-    expect(stopRule).toMatch(
-      /transition:\s*opacity var\(--sd-transition-fast\), background-color var\(--sd-transition-fast\)/,
-    );
+  it("#btn-stop fast 归位面随 #77 合并单钮退役：独立钮零规则 + #btn-send 域零新过渡（crossfade 零回归）", () => {
+    // Issue #77 合并单钮双态（#74 勘误增量）：#btn-stop 整体退役（主规则 + reduce 降级块）——
+    // 原 fast 档双属性消费（opacity/background-color）随钮退役；#btn-send 双态切换零过渡面
+    // （display 二选一切图标 + 类切换盘色，无渐变可入）。负锚 + 正锚双面。
+    expect(css.match(/#btn-stop\s*\{/g) ?? []).toHaveLength(0);
+    const sendDomain = (css.match(/#btn-send[^{]*\{[^}]*\}/g) ?? []).join("\n");
+    expect(sendDomain).not.toMatch(/transition:/);
+    // 下用例算术自洽同步：fast 消费 5→3（-2 = #btn-stop 双属性退役）。
   });
 
   it(".usage-bar-fill → fast（160→60 悬停反馈档）：width 单属性 token 引用形", () => {
-    // .usage-bar-fill 首次出现面 = reduce 降级块（transition: none），取全部块并集锚定（#btn-stop 同先例）。
+    // .usage-bar-fill 首次出现面 = reduce 降级块（transition: none），取全部块并集锚定。
     const fillRule = (css.match(/\.usage-bar-fill\s*\{[^}]*\}/g) ?? []).join("\n");
     expect(fillRule).toMatch(/transition:\s*width var\(--sd-transition-fast\)/);
   });
@@ -167,12 +167,14 @@ describe("Issue #71 ② 过渡 token 化收敛（三处散写归位 + 组件域�
     expect(componentRules).not.toMatch(/transition:[^;{}]*\b1[0-9]{2}ms\b/);
   });
 
-  it("过渡 token 组件消费算术自洽：fast 5 + move 1（散写归位 + 交互族过渡块）", () => {
+  it("过渡 token 组件消费算术自洽：fast 3 + move 1（#77 #btn-stop 双属性退役 → 5→3）", () => {
     const fastRefs = componentRules.match(/var\(--sd-transition-fast\)/g) ?? [];
     const moveRefs = componentRules.match(/var\(--sd-transition-move\)/g) ?? [];
-    // fast：#btn-stop 双属性 ×2 + .usage-bar-fill ×1 + 交互族合并块背景/前景双属性 ×2 = 5；
+    // fast：.usage-bar-fill ×1 + 交互族合并块背景/前景双属性 ×2 = 3；
     // move：#session-sidebar ×1（侧栏折叠 = 面板展开档唯一消费面）。
-    expect(fastRefs.length).toBe(5);
+    // Issue #77：#btn-stop 双属性（opacity/background-color）×2 随钮整体退役 5→3
+    // （#btn-send 双态切换不新设过渡，display 二选一零渐变面）。
+    expect(fastRefs.length).toBe(3);
     expect(moveRefs.length).toBe(1);
   });
 });
@@ -281,16 +283,21 @@ describe("Issue #71 ⑤ reduced-motion 全降级（#48 口径）", () => {
     );
   });
 
-  it("既有三过渡逐选择器降级块在位不动（#48/批次 A 口径零回退）", () => {
+  it("既有过渡逐选择器降级块在位（#48/批次 A 口径零回退；#btn-stop 降级随 #77 独立钮退役）", () => {
     const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
-    expect(reduced).toMatch(/#btn-stop\s*\{[\s\S]*?transition:\s*none/);
+    // 独立钮退役：降级规则块同步清零（呼吸降级随迁至 #btn-send.running；键名
+    // btn-stop-pulse 保留 = #71 边界明示面，非选择器，不在退役判定域）。
+    expect(reduced.match(/#btn-stop\s*\{/g) ?? []).toHaveLength(0);
+    expect(reduced).not.toMatch(/transition:\s*none[\s\S]*#btn-stop\s*\{/);
     expect(reduced).toMatch(/\.usage-bar-fill\s*\{[\s\S]*?transition:\s*none/);
     expect(reduced).toMatch(/#session-sidebar\s*\{[\s\S]*?transition:\s*none/);
   });
 
-  it("流式工作指示器与脉动点降级块在位不动（既有面零触碰亲证）", () => {
+  it("流式工作指示器与脉动点降级块在位不动（既有面零触碰亲证；#77 停止呼吸随迁降级）", () => {
     const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
-    expect(reduced).toMatch(/#btn-stop svg\s*\{[\s\S]*?animation:\s*none/);
+    // Issue #77 呼吸迁移：#btn-send.running 停止态呼吸降级（同形选择器 = 同特异性 + reduce
+    // 后置胜出；原 #btn-stop 降级规则比特异性低一档的隐性失效随迁移修正）。
+    expect(reduced).toMatch(/#btn-send\.running:not\(:disabled\) svg\s*\{[\s\S]*?animation:\s*none/);
     expect(reduced).toMatch(/\.stream-cursor,\s*\n\s*\.stream-pulse-dots\s*\{[\s\S]*?animation:\s*none/);
     expect(reduced).toMatch(/\.sidebar-dot-running\s*\{[\s\S]*?animation:\s*none/);
   });

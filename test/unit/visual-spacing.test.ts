@@ -160,7 +160,8 @@ describe("Issue #70 ② space/radius 全量采用（清零哨兵 + 算术自洽�
       /border(?:-(?:top|right|bottom|left))?-radius:\s*(?!999px)\d+px/,
     );
     // 50% 圆（.sidebar-dot 状态点）为形状原语非档值，天然在哨兵外。
-    // Issue #74 三钮 24×24 化：#btn-send/#btn-stop/#btn-aside 由 50% 圆改 --sd-radius-sm 档。
+    // Issue #74 三钮 24×24 化：#btn-send/#btn-stop/#btn-aside 由 50% 圆改 --sd-radius-sm 档
+    // （#77 合并单钮：#btn-stop 退役，其 radius-sm 消费随规则整体删除）。
     expect(componentRules).not.toMatch(/border-radius:\s*\d+px(?!)/);
     const pills = componentRules.match(/border-radius:\s*999px/g) ?? [];
     const circles = componentRules.match(/border-radius:\s*50%/g) ?? [];
@@ -168,12 +169,12 @@ describe("Issue #70 ② space/radius 全量采用（清零哨兵 + 算术自洽�
     expect(circles.length).toBe(1); // .sidebar-dot（#74 三钮出列后余唯一）
   });
 
-  it("算术自洽：space 四档消费 71/33/1/1 + 三档圆角 31/1/3 = 106 + 35 全量引用（#74 三钮 24×24 化：radius-sm 消费 28→31）", () => {
+  it("算术自洽：space 四档消费 71/33/1/1 + 三档圆角 30/1/3 = 106 + 34 全量引用（#77 #btn-stop 退役 → radius-sm 31→30）", () => {
     expect(consumption("--sd-space-xs")).toBe(71);
     expect(consumption("--sd-space-sm")).toBe(33);
     expect(consumption("--sd-space-md")).toBe(1);
     expect(consumption("--sd-space-lg")).toBe(1);
-    expect(consumption("--sd-radius-sm")).toBe(31);
+    expect(consumption("--sd-radius-sm")).toBe(30);
     expect(consumption("--sd-radius")).toBe(1);
     expect(consumption("--sd-radius-lg")).toBe(3);
     // 总量对读：107 处 spacing 档值引用 + 32 处圆角档值引用（xl 0 处完备面另计）；
@@ -181,11 +182,13 @@ describe("Issue #70 ② space/radius 全量采用（清零哨兵 + 算术自洽�
     // 总量 107→106——#70 收敛为历史口径，回退散写哨兵（同文件上一用例）不受影响。
     // Issue #74：#btn-send/#btn-stop/#btn-aside 30px 50% 圆 → 24px --sd-radius-sm 档（三处
     // 档值新增 +3，盘层 ::before 走 border-radius:inherit 不计），radius-sm 28→31、圆角总量
-    // 32→35；space 档零增减（让位 44/38/46 非档系域退役，34 档外字面同域）。
+    // 32→35；space 档零增减（让位 44/38/46 非档系域退役）。
+    // Issue #77：#btn-stop 整体退役（规则删除连带 radius-sm 消费 -1），radius-sm 31→30、
+    // 圆角总量 35→34；#btn-send 双态域新增规则零 radius 字面（主规则几何归 #74 域不动）。
     const spaceSum = [71, 33, 1, 1].reduce((a, b) => a + b, 0);
-    const radiusSum = [31, 1, 3].reduce((a, b) => a + b, 0);
+    const radiusSum = [30, 1, 3].reduce((a, b) => a + b, 0);
     expect(spaceSum).toBe(106);
-    expect(radiusSum).toBe(35);
+    expect(radiusSum).toBe(34);
   });
 });
 
@@ -247,15 +250,20 @@ describe("Issue #70 ④ FR-CHAT-10② 冻结值收编 + 既有几何耦合面对
     );
   });
 
-  it("形态值白名单原值在位：999px 药 pill / 50% 圆（.sidebar-dot） / 34px stop-gutter 让位几何（非档系域）", () => {
+  it("形态值白名单原值在位：999px 药 pill / 50% 圆（.sidebar-dot） / stop-gutter 让位几何随 #77 退役（非档系域）", () => {
     expect(cssRule(".steer-chip")).toMatch(/border-radius:\s*999px/);
     // Issue #74 三钮 24×24 --sd-radius-sm 化：50% 圆余唯一 = .sidebar-dot 状态点。
     expect(cssRule(".sidebar-dot")).toMatch(/border-radius:\s*50%/);
-    // Issue #74 让位几何收敛：stop-gutter 44→34（钮 24×24 + right 6）；
-    // right 46 / margin-right 38 随 send/aside 迁 #input-bottom 全灭（send-rearrange ① 哨兵）。
-    expect(cssRule(".input-shell.stop-active #input")).toMatch(/padding-right:\s*34px/);
+    // Issue #77 合并单钮：停止钮出壳 → stop-gutter 34px 让位 + data-stop-alignment +
+    // 让位魔法数（right 46 / margin 38 / padding 44）全套退役——壳内零操作钮，无让位面。
+    expect(cssRule(".input-shell.stop-active #input")).toBe("");
+    expect(css).not.toMatch(/padding-right:\s*34px/);
     expect(css).not.toMatch(/right:\s*46px/);
     expect(css).not.toMatch(/margin-right:\s*38px/);
+    expect(css).not.toMatch(/padding-right:\s*44px/);
+    // 壳类/对位属性零命中（去注释可执行规则域——退役注记中的提及不计，design-tokens 同口径）
+    expect(componentRules).not.toContain("stop-active");
+    expect(componentRules).not.toContain("data-stop-alignment");
     expect(cssRule("#btn-send")).toMatch(/border-radius:\s*var\(--sd-radius-sm\)/);
   });
 });

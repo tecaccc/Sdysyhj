@@ -7,8 +7,9 @@
 //     三档变色 75/90 --sd-accent/warning/error + 剩余量短文本）；数据源 = 既有 usage_info 零协议改动；
 //   A-④ 生成速度：usage_info 时间戳差值算 tok/s（running 实时 / 完成定格「上轮 N tok/s」；
 //     <10 一位小数；无增量静默隐藏不闪 0）；
-//   A-⑤ 停止钮行内化：独立 #btn-stop（幂等 + 对齐 + 红色系）；#btn-send 恒发送语义
-//     （idle 常显 / running 空输入隐藏 / 打字重现 aria 联动）——细粒度断言在 input-area.test.ts；
+//   A-⑤ 停止钮行内化 → Issue #77 合并单钮双态：停止并入 #btn-send（running=停止恒态，
+//     幂等 abort + 在途复位）；独立 #btn-stop/对位/让位机制退役——细粒度断言在
+//     input-area.test.ts + merge-send-stop.test.ts；
 //   A-⑥ 队列条目可视化：running follow-up 发送即时入列本地状态（chip 形态 + 上移/下移/移除/
 //     转 steer 单发）；消息流 user_message 出列；正常收敛即时投递；停止后保留至下次运行
 //     （#46 语义对齐）；steer 即发不占列；setState 持久化；
@@ -106,7 +107,6 @@ afterAll(() => {
 
 const inputEl = (): HTMLTextAreaElement => document.getElementById("input") as HTMLTextAreaElement;
 const sendBtn = (): HTMLButtonElement => document.getElementById("btn-send") as HTMLButtonElement;
-const stopBtn = (): HTMLButtonElement => document.getElementById("btn-stop") as HTMLButtonElement;
 const asideBtn = (): HTMLButtonElement => document.getElementById("btn-aside") as HTMLButtonElement;
 const sendModeEl = (): HTMLSelectElement => document.getElementById("send-mode") as HTMLSelectElement;
 const statusLineEl = (): HTMLElement => document.getElementById("status-line") as HTMLElement;
@@ -123,6 +123,12 @@ function setRunState(state: string): void {
 function typeText(text: string): void {
   inputEl().value = text;
   inputEl().dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+/** Issue #77 后 running 态插话/排队唯一按钮外通道：#btn-send 在 running 为停止恒态
+ *  （点击 abort），插话/排队由 Enter 承载（FR-CHAT-06 零改动）——A-⑥ 队列面驱动入口。 */
+function pressEnter(): void {
+  inputEl().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
 }
 
 function sendUsage(tokens: number | null, windowTokens: number | null): void {
@@ -360,35 +366,22 @@ describe("A-④ 生成速度（usage_info 差值 tok/s；实时/定格/静默隐
   });
 });
 
-// ---------- A-⑤ 行内停止钮对齐（data-stop-alignment） ----------
+// ---------- A-⑤ 停止钮域（#77 合并单钮：独立钮/对位/让位退役） ----------
 
-describe("A-⑤ 停止钮对齐：内容高超最小高度自动贴顶（jsdom scrollHeight 实例级 mock，#D-10 口径）", () => {
-  it("running 态：scrollHeight > 44 → data-stop-alignment=top；回落在阈值内 → 属性移除（随行底）", () => {
+describe("A-⑤ 停止钮域随 #77 合并退役（data-stop-alignment/stop-active 全灭）", () => {
+  it("对位机制零挂载：多行输入不写 data-stop-alignment（属性不存在）；stop-active 壳类零挂载", () => {
     const shell = document.getElementById("input-shell") as HTMLElement;
     setRunState("streaming");
-    expect(shell.dataset.stopAlignment).toBeUndefined(); // jsdom 基线 0 → 底部对齐
     Object.defineProperty(inputEl(), "scrollHeight", { value: 120, configurable: true });
     typeText("多行内容");
-    expect(shell.dataset.stopAlignment).toBe("top");
-    Object.defineProperty(inputEl(), "scrollHeight", { value: 44, configurable: true });
-    typeText("回到两行内");
-    expect(shell.dataset.stopAlignment).toBeUndefined();
+    expect(shell.dataset.stopAlignment).toBeUndefined(); // 对位机制退役：不随内容高写入
+    expect(shell.hasAttribute("data-stop-alignment")).toBe(false);
+    expect(shell.classList.contains("stop-active")).toBe(false); // 让位驱动面全灭
     Object.defineProperty(inputEl(), "scrollHeight", { value: 0, configurable: true });
     typeText("");
     setRunState("idle");
-  });
-
-  it("停止在位可见面：running 显示 + stop-active 壳类（正文右缘让位驱动面；#74 34px 值锚在 send-rearrange.test.ts ①）", () => {
-    const shell = document.getElementById("input-shell") as HTMLElement;
-    setRunState("idle");
-    expect(stopBtn().hidden).toBe(true);
-    expect(shell.classList.contains("stop-active")).toBe(false);
-    setRunState("streaming");
-    expect(stopBtn().hidden).toBe(false);
-    expect(shell.classList.contains("stop-active")).toBe(true);
-    setRunState("idle");
-    expect(stopBtn().hidden).toBe(true);
-    expect(shell.classList.contains("stop-active")).toBe(false);
+    // 壳内零操作钮回归（唯一 button = shell 变身开关）
+    expect([...shell.querySelectorAll("button")].map((b) => b.id)).toEqual(["shell-include-toggle"]);
   });
 });
 
@@ -405,7 +398,7 @@ describe("A-⑥ 队列状态机（running follow-up 即时入列；消息流出�
     sendModeEl().value = "followUp";
     sendModeEl().dispatchEvent(new Event("change", { bubbles: true }));
     typeText("排队插话第一条");
-    sendBtn().click();
+    pressEnter();
     // 判据锚：零即时 prompt（入列而非发送）
     expect(prompts()).toHaveLength(0);
     expect(queueRowEl().hidden).toBe(false);
@@ -430,7 +423,7 @@ describe("A-⑥ 队列状态机（running follow-up 即时入列；消息流出�
     sendModeEl().value = "steer";
     sendModeEl().dispatchEvent(new Event("change", { bubbles: true }));
     typeText("steer 即发文本");
-    sendBtn().click();
+    pressEnter();
     expect(prompts()).toEqual([{ kind: "prompt", text: "steer 即发文本", mode: "steer" }]);
     expect(queueRowEl().textContent).not.toContain("steer 即发文本");
     setRunState("idle");
@@ -442,7 +435,7 @@ describe("A-⑥ 队列状态机（running follow-up 即时入列；消息流出�
     sendModeEl().value = "followUp";
     sendModeEl().dispatchEvent(new Event("change", { bubbles: true }));
     typeText("收敛投递文本");
-    sendBtn().click();
+    pressEnter();
     expect(prompts()).toHaveLength(0);
     setRunState("idle"); // 收敛点 → 投递
     expect(prompts()).toEqual([{ kind: "prompt", text: "收敛投递文本", mode: "followUp" }]);
@@ -460,7 +453,7 @@ describe("A-⑥ 队列状态机（running follow-up 即时入列；消息流出�
     sendModeEl().value = "followUp";
     sendModeEl().dispatchEvent(new Event("change", { bubbles: true }));
     typeText("停止后保留文本");
-    sendBtn().click();
+    pressEnter();
     setRunState("aborted"); // 停止路径：不入投递点
     expect(prompts()).toHaveLength(0);
     expect(queueRowEl().hidden).toBe(false); // 保留可见
@@ -479,7 +472,7 @@ describe("A-⑥ 队列状态机（running follow-up 即时入列；消息流出�
     sendModeEl().value = "followUp";
     sendModeEl().dispatchEvent(new Event("change", { bubbles: true }));
     typeText("出列判据文本");
-    sendBtn().click();
+    pressEnter();
     setRunState("idle"); // 投递 → sent
     expect(prompts()).toHaveLength(1);
     expect(queueRowEl().textContent).toContain("出列判据文本");
@@ -488,7 +481,7 @@ describe("A-⑥ 队列状态机（running follow-up 即时入列；消息流出�
     sendModeEl().value = "followUp";
     sendModeEl().dispatchEvent(new Event("change", { bubbles: true }));
     typeText("未投递同文文本");
-    sendBtn().click();
+    pressEnter();
     // 回声未投递文本：不出列（未投递不入匹配面）
     window.dispatchEvent(
       new MessageEvent("message", { data: { kind: "user_message", id: "u-echo-1", text: "未投递同文文本" } })
@@ -508,11 +501,11 @@ describe("A-⑥ 队列状态机（running follow-up 即时入列；消息流出�
     sendModeEl().value = "followUp";
     sendModeEl().dispatchEvent(new Event("change", { bubbles: true }));
     typeText("甲");
-    sendBtn().click();
+    pressEnter();
     typeText("乙");
-    sendBtn().click();
+    pressEnter();
     typeText("丙");
-    sendBtn().click();
+    pressEnter();
     expect(queueRowEl().textContent).toContain("排队 3 条");
     // 下移首条（甲 → 位 2）
     (queueRowEl().querySelectorAll(".queue-item")[0].querySelector(".queue-down") as HTMLElement).click();
@@ -535,7 +528,7 @@ describe("A-⑥ 队列状态机（running follow-up 即时入列；消息流出�
     sendModeEl().value = "followUp";
     sendModeEl().dispatchEvent(new Event("change", { bubbles: true }));
     typeText("待移除");
-    sendBtn().click();
+    pressEnter();
     (queueRowEl().querySelectorAll(".queue-item")[2].querySelector(".queue-remove") as HTMLElement).click();
     expect(queueRowEl().textContent).not.toContain("待移除");
     setRunState("idle");
@@ -546,7 +539,7 @@ describe("A-⑥ 队列状态机（running follow-up 即时入列；消息流出�
     sendModeEl().value = "followUp";
     sendModeEl().dispatchEvent(new Event("change", { bubbles: true }));
     typeText("会话绑定文本");
-    sendBtn().click();
+    pressEnter();
     setRunState("aborted"); // 停止后保留
     expect(queueRowEl().textContent).toContain("会话绑定文本");
     window.dispatchEvent(

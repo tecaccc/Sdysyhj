@@ -90,7 +90,7 @@
 
   /* ---------- Issue #71 ④动效体系：缓动与过渡时长 token（字面值锚定 = 断言面 ① 唯一被测源） ----------
      三 token：--sd-ease-out 单一缓动（swift-out，控制点 .22/1/.36/1 字面锚定，后调须走新 Issue）；
-     两档过渡时长语义分派——fast 60ms = 悬停/焦点反馈档（#btn-stop 压暗与 hover 浮盘 / .usage-bar-fill
+     两档过渡时长语义分派——fast 60ms = 悬停/焦点反馈档（.usage-bar-fill
      宽度 / 交互族 fill 渐变），move 160ms = 面板/浮层展开档（#session-sidebar 折叠宽，原 120ms
      散写按面板展开语义归位）。归位口径：既有零散过渡时长全量归位 token（组件规则域
      grep 1[0-9]{2}ms 零残留，本 :root 为唯一合法出现区）；pulse 工作指示器（1.4s/1.6s/1s）
@@ -666,8 +666,9 @@ body {
 
 /* FR-CHAT-10 ②：输入框容器圆角 8px（冻结值；Issue #70 ③收编为 --sd-radius-lg 引用，lg 档 = 8px 字面锚，值不变）；③：发送为图标按钮（无文字标签）。 */
 /* Issue #48：壳层 padding 6→8（呼吸感，Issue #70 ③收编 --sd-space-sm 同值）。
-   Issue #74 三钮重排：send/aside 迁 #input-bottom 右端——壳内只余 textarea + #btn-stop
-   （停止钮壳内 right:6/top:50% ghost 红系），#btn-send 常驻壳内右下口径随迁移退役。 */
+   Issue #74 三钮重排：send/aside 迁 #input-bottom 右端；Issue #77 合并单钮双态：停止并入
+   #btn-send（running=停止恒态）——#btn-stop 退役后壳内零操作钮（余 #53 shell 变身
+   hidden 开关非操作钮面），stop-gutter/让位/对位机制随出壳全灭。 */
 
 .input-shell {
   position: relative;
@@ -758,16 +759,57 @@ body {
   background: transparent;
 }
 
-/* Issue #58 批次 A-⑤：同槽 crossfade/呼吸随双钮拆分退役（呼吸口径迁移至 #btn-stop，见批次 A 节）。 */
+/* Issue #77 合并单钮双态（#74 勘误增量）：running=停止恒态——盘层换装 --sd-error（反转机制
+   维持：盘上图标仍 --sd-disc-fg 反色），hover/pressed error 档 color-mix（idle fg 档对称面）；
+   在途 disabled = error 盘 45% 压暗 + 图标维持盘上反色（A-⑤ 停止钮在途口径迁移；disabled
+   停止呼吸见下）；图标 .running 单源切换（同格叠放 grid-area 1/1，display 二选一；停止图标
+   12px 为 Issue #77 字面规格，模板 15px 由 main.ts 手术覆写）。idle 发送态上六规则域零改动
+   ——#74 反转盘交付面零回退；crossfade 不回归（零 transition 面，#58 A-⑤ 口径维持）。 */
+#btn-send.running::before {
+  background: var(--sd-error);
+}
+
+#btn-send.running:not(:disabled):hover::before {
+  background: color-mix(in srgb, var(--sd-error) 88%, var(--sd-bg));
+}
+
+#btn-send.running:not(:disabled):active::before {
+  background: color-mix(in srgb, var(--sd-error) 78%, var(--sd-bg));
+}
+
+#btn-send.running:disabled {
+  opacity: 0.45;
+  color: var(--sd-disc-fg);
+}
+
+#btn-send.running:disabled::before {
+  background: var(--sd-error);
+}
+
+#btn-send .btn-send-icon-stop {
+  display: none;
+}
+
+#btn-send.running .btn-send-icon-stop {
+  display: block;
+}
+
+#btn-send.running .btn-send-icon-up {
+  display: none;
+}
+
+/* 呼吸动效（#77 从 #btn-stop 迁入 send 停止态：1.6s pulse；disabled 停止呼吸 =
+   「正在停止…」静止反馈）。 */
+#btn-send.running:not(:disabled) svg {
+  animation: btn-stop-pulse 1.6s ease-in-out infinite;
+}
 
 @media (prefers-reduced-motion: reduce) {
-  /* Issue #58 批次 A：停止钮呼吸降级 + 计量表填充过渡降级（#48 口径先例） */
-  #btn-stop svg {
+  /* Issue #77 呼吸随迁降级（原停止独立钮口径）+ 计量表填充过渡降级（#48 口径先例）。
+     停止态呼吸降级选择器与启用规则同形（:not(:disabled) 同特异性 + reduce 块后置 → 同级
+     后序胜出；原停止钮降级规则比特异性低一档、被启用规则覆盖的隐性失效随迁移修正）。 */
+  #btn-send.running:not(:disabled) svg {
     animation: none;
-  }
-
-  #btn-stop {
-    transition: none;
   }
 
   .usage-bar-fill {
@@ -985,59 +1027,12 @@ body {
   opacity: 0.62;
 }
 
-/* A-⑤ 停止钮行内化（#48 演进）→ Issue #74 ghost 红系照搬（人类确认口径）：壳内右侧
-   right:6/top:50%（图标钮命中区 24×24 内缩盘，不再与正文行底堆叠让位——44px 正文右让
-   与 46px/38px 双钮让位三魔法数全灭）；透明底 + error 图标（ghost），hover 浮盘
-   error 18%；data-stop-alignment 保留（内容高超最小高度自动贴顶 6px）；
-   FR-CHAT-10② 壳层 8px 圆角不动 / ③ 图标钮无文字（aria-label 承载语义）。 */
-#btn-stop {
-  position: absolute;
-  right: 6px;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 4;
-  border: none;
-  border-radius: var(--sd-radius-sm);
-  width: 24px;
-  height: 24px;
-  flex-shrink: 0;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  cursor: pointer;
-  background: transparent;
-  color: var(--sd-error);
-  /* Issue #71 ④过渡 token 化：fast 档（disabled 压暗渐变 + #74 hover 浮盘入渐——
-     filter 提亮随 ghost 化退役换 background-color；hidden 属性切换不参与动画——display:none 无过渡面） */
-  transition: opacity var(--sd-transition-fast), background-color var(--sd-transition-fast);
-}
-
-#btn-stop:not(:disabled):hover {
-  background: color-mix(in srgb, var(--sd-error) 18%, transparent);
-}
-
-#btn-stop:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-.input-shell[data-stop-alignment="top"] #btn-stop {
-  top: 6px;
-  transform: none;
-}
-
-/* 停止钮在位时正文右缘让位（覆盖即位钮底，防文字与钮交叠）；Issue #74 让位值随钮 24×24
-   + right 6 重缩收敛：44 → 34（#input 内测：钮身占用 2–26px + 文字余量 8px）。 */
-.input-shell.stop-active #input {
-  padding-right: 34px;
-}
-
-/* 呼吸动效（#48 口径迁移：1.6s pulse；disabled 停止呼吸 = 「正在停止…」静止反馈）。
-   Issue #74：呼吸口径维持（人类裁决显式保留项）；reduced-motion 降级口径不动。 */
-#btn-stop:not(:disabled) svg {
-  animation: btn-stop-pulse 1.6s ease-in-out infinite;
-}
-
+/* Issue #77 合并单钮双态（#74 勘误增量）：独立 #btn-stop 整体退役——主规则/hover 浮盘/
+   disabled 压暗/data-stop-alignment 贴顶/stop-gutter 34px 让位全套删除（停止语义并入
+   #btn-send.running 域，见 #btn-send 节）；原 fast 档过渡（opacity/background-color
+   双属性）随钮退役，#btn-send 域不新设过渡（crossfade 零回归，#58 A-⑤ 口径维持）。
+   @keyframes btn-stop-pulse 保留——呼吸 1.6s 迁入 #btn-send.running（上方 #btn-send 节
+   启用 + reduce 块降级；键名保持，消费面唯一）。 */
 @keyframes btn-stop-pulse {
   0%,
   100% {
