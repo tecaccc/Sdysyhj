@@ -1,7 +1,7 @@
 # TASK-002 ｜ GitHub Issue 常态化巡检（通道 B）
 
 > 任务性质：总调度常态职责（人类指令，2026-11-19 起）
-> 触发：cron **每小时**（任务 `41e7276a`，`0 * * * *`，**持久化 durable=true**，写入 `.pi-loop.json`，7 天后自动过期需续期；2026-11-21 人类指令重建。前序：`de4361f7` 会话级 → `ebed0d50` */5 → `9a687aec` */5，均已随宿主会话终止）+ pi loop（锁宿主 pid 3848332）
+> 触发：cron **每小时**（现行任务 `07ba32c4`，`0 * * * *`，**持久化 durable=true**，写入 `.pi-loop.json`，7 天后自动过期需续期；2026-12-21 人类指令重建——**REST 全量切换版**（GitHub 操作禁用 MCP，读写均走 REST 直连，token 取仓库根 `.env`）。前序：`41e7276a` → …（多轮 7 天续期重建）→ `d68b42ad`（末代 MCP 版，当日删除）→ `07ba32c4`；更早前序 `de4361f7` 会话级 → `ebed0d50` */5 → `9a687aec` */5，均已随宿主会话终止）+ pi loop（锁宿主 pid 3848332）
 > 使命（人类原令摘要）：
 > 1. 盯住 GitHub Issue（owner=tecaccc / repo=Sdysyhj，坐标以 `git remote -v` 为准）；
 > 2. **新需求**（type:feature）：只记录不开发——分诊打标 + Issue 评论留档 + 本任务单登记；是否进入流水线留人类决策；
@@ -24,7 +24,7 @@
 | 2026-11-27 11:1x | 2 | 0 | **总调度续期重建**：`41e7276a` 于当日 14:44 满 7 天自动过期，提前 3.5h 删旧建新 → `dbeb7ac9`（`0 * * * *`，durable=true，prompt 原样不变，新 7 天窗口至 ~12-04），下轮 12:00；#1/#2 留置状态不变（表单待人工提交） |
 | 2026-11-27 14:5x | 11 | 2 | **通道革命**：实证 MCP issue_write 的 App UI 表单在 pi 终端宿主永不可渲染（64+ 张表单零提交根因，原"需人工点击"系误诊），经人类批准固化 github-operations.md §2.4 REST 直写回退通道；#1/#2 打标+关闭经 REST 落地（三天空置终结）；螺旋上升循环 v1.2 首批回流 11 张 Issue 直建（#3~#13，R-01~R-15 除 R-02 本地清理）；下轮起巡检面对新 Issue 分诊 |
 
-> 巡检口径：`github_list_issues` state=OPEN / CLOSED 各一次（github-operations.md §4.1）；0 结果如实报 0。无事可办的巡检不产生 commit（最小写入），有事才留痕。
+> 巡检口径（2026-12-21 REST 版）：REST `GET /repos/tecaccc/Sdysyhj/issues`，state=open / state=closed 各一次（github-operations.md §4.1；REST 枚举**小写**、缺省仅 open，结果须过滤 `pull_request` 条目）；一切 GitHub 操作禁用 MCP `github` 工具，token 取仓库根 `.env` 的 `GITHUB_TOKEN`。0 结果如实报 0。无事可办的巡检不产生 commit（最小写入），有事才留痕。
 
 ## 2. 事件：工作区遗留污染修复（2026-11-19 18:1x，总调度裁决）
 
@@ -57,7 +57,7 @@
 ## 4. 遗留与边界
 
 - 巡检 cron 自 2026-11-21 14:4x 起为**持久化**（`41e7276a`，durable=true，落盘 `.pi-loop.json`），不再随宿主会话终止而丢失；但 **7 天后自动过期**，过期后需人类或总调度重建（**`0 * * * *` 每小时**；prompt 见 §0 使命）。无事可办的巡检不产生 commit。`.pi-loop.json` 目前未被 `.gitignore` 覆盖，勿误提交。
-- ~~已知通道限制~~（**2026-11-27 勘误修订**）：`issue_write`（建/改/标/关）返回 App UI 交互表单，**pi 终端宿主无法渲染网页表单 → 永不可见、永不可提交**（11-21~27 期间 64 张表单零提交即实证，原"需人工点击 Submit"表述系误诊）。现行方案：写操作按 github-operations.md §2.4 走 **REST 直写回退通道**（总调度专用，token 不回显不落盘）；评论类 `add_issue_comment` 仍走 MCP 直写。任务单仍须如实区分已落地/待落地状态，禁止提前宣称（教训不变）。
+- ~~已知通道限制~~（**2026-11-27 勘误修订**）：`issue_write`（建/改/标/关）返回 App UI 交互表单，**pi 终端宿主无法渲染网页表单 → 永不可见、永不可提交**（11-21~27 期间 64 张表单零提交即实证，原"需人工点击 Submit"表述系误诊）。现行方案（2026-12-21 REST 全量切换）：一切 GitHub 操作（读+写）按 github-operations.md §2.4 走 **REST 直连主通道**，MCP `github` 工具停用（评论类同为 REST `POST /repos/tecaccc/Sdysyhj/issues/{n}/comments`）；token 取仓库根 `.env` 的 `GITHUB_TOKEN`（不回显不落盘不入库）。任务单仍须如实区分已落地/待落地状态，禁止提前宣称（教训不变）。
 - feature 类只记录；若人类批准开发，按 development-guidelines 第二部分 §4 走完整流水线（产品→研发→测试→核验→发版），届时另立任务单。
 | 19~21 | feature×3 | 2026-11-29 02:0x | 第 10 轮圈间审计新回流(R-21/R-22/R-23,REST 直建);02:00 轮分诊:agent:todo 挂起+评论留档,待人类裁决 | open（agent:todo ×3） |
 | 积压批量补跑 | 3/18 | 2026-12-02 18:0x | 会话空闲 11-29 16:07~12-02 18:07(3.3 天):~40 轮积压巡检一次快照覆盖(代码零 commit、平台零活动、#19~#21 挂起不变),零写入;3 轮陈旧审查触发合并为第 12 轮;**双 cron 到期前续期**(39b069ea→22c582ee、0e4366f5→e5ceb8a3,窗口至 ~12-09,prompt 增补积压合并与 P-08 发版前核对条款) |
@@ -144,3 +144,4 @@
 | 81 | feature | 2026-12-21 1x:xx | 模型/用量照搬④：用量行富文本重排——模型钮 thinking 次文本 + 计量表旁 45k/200k 微文本 + hover 三行聚合 title；与 #80 同触 #input-bottom（③→④ 序或同批单人 P-11 声明）；REST 201 type:feature+agent:todo | open(agent:todo) |
 | 78~81 | feature×4 | 2026-12-21 17:0x | 对方会话模型/用量富信息四连(#78 协议扩容 ModelSummary/#79 usage_info 扩容/#80 wait 态挂类/#81 用量行重排);分诊 todo,自主裁决排队(0.1.24 双连后) | open ×4 |
 | 76/77 | feature×2 | 2026-12-21 18:1x | v0.1.24 双通道确认(run 50772798235);三连余二回写 agent:done+completed;#78~#81 富信息四连接续立项 in-progress | 76/77 closed;78~81 立项 |
+| — | — | 2026-12-21 19:5x | **通道切换留痕**：人类指令——GitHub 操作全量 REST 直连(MCP `github` 工具读写停用);github-operations.md 修订为 REST 直连主通道版+token 迁仓库根 `.env`(GITHUB_TOKEN,已入 `.gitignore` 永不入库);巡检 cron 重建 `d68b42ad`→`07ba32c4`(prompt 同步 REST 口径);本任务单触发行/巡检口径/§4 现行方案同步 | cron 治理 |
