@@ -152,3 +152,6 @@
 | 84 | feature | 2026-12-21 2x:xx | 四题②：弹层背景实色化——--sd-popover-bg token（fallback --sd-bg 非 transparent 修根源）四弹层归位（model-menu/usage-card/file-menu/cmd-menu 背景三变体+投影两代口径亲证）+ 投影家族统一；REST 201 type:feature+agent:todo | open(agent:todo) |
 | 85 | feature | 2026-12-21 2x:xx | 四题③：插话模式自绘下拉入族——#send-mode 裸 select→combobox 自绘面板（弹层家族规格复用，FR-CHAT-06 change 路径零改动）；REST 201 type:feature+agent:todo | open(agent:todo) |
 | 86 | feature | 2026-12-21 2x:xx | 四题④：会话列表收敛头部下拉——#session-sidebar 整体退役（220px/30px 双态+420px 断点种子）+ 会话钮徽标点补偿（阶段四形态学迭代，人类实际使用否决窄宿主侧栏）；sessions_list/switch_session 协议零改动；REST 201 type:feature+agent:todo | open(agent:todo) |
+| 87 | feature | 2026-12-21 2x:xx | 人类观感直建（三题拆分①）：排版舒适度五项收尾——font-size-adjust 跨平台 x-height 归一（0 处→body+input）+ font-synthesis 禁合成 + 字距铺开（1→≥8 处）+ UI 行高 1.4/1.45 分档 + UI 字重 500 铺开（9→控件族）；#69 骨架的应用面收尾；REST 201 type:feature+agent:todo | open(agent:todo) |
+| 88 | feature | 2026-12-21 2x:xx | 三题②：工具卡身份图标注册表——bash 终端/read 文档/edit 笔/write 新建/search 放大镜/ls 文件夹 + 扳手兜底 + 组头成员图标集合 + shell 输出卡联动；文件语言图标（.py→Python）边界声明独立立项；REST 201 type:feature+agent:todo | open(agent:todo) |
+| 89 | feature | 2026-12-21 2x:xx | 三题③：工具聚合升级——语义 routine 族→同名连续段（bash×N/edit×N 同构可聚）+ 阈值 3→2 + 组头信息密度（计数徽标+总耗时求和+首摘要预览）；混合工具名段保守不聚（边界）；弱依赖 #88 组头图标；REST 201 type:feature+agent:todo | open(agent:todo) |
