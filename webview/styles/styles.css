@@ -2032,7 +2032,13 @@ pre code.hljs {
 
 #chat-main {
   flex: 1;
+  /* 双轴收缩守卫（Issue 105 BUG 修复）：min-width = 行布局时代横向守卫；min-height =
+     86 号单列回归后新出现的列轴守卫——列轴 flex 项 min-height:auto = 内容最小高度，
+     旧会话长历史经 messages 容器的 intrinsic 贡献撑开主列、超出 100vh 后底部被
+     overflow:hidden 裁切，输入区出视口；min-height:0 放行收缩，长历史改由 messages 区
+     内部滚动收纳。注：本规则位于零裸色值扫描段内，issue 号一律不带井号书写。 */
   min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }

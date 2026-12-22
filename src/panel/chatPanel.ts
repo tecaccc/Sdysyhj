@@ -673,8 +673,9 @@ export class ChatPanel implements vscode.WebviewViewProvider {
     </div>
     <div class="header-row">
       <!-- Issue #83：状态行转纯展示（title 语义更新——原「点击切换模型」随 click/dblclick
-           双监听退役；模型切换行内唯一入口 = 底部模型菜单，命令面板 sdysyhj.switchModel/switchThinking 保留） -->
-      <span id="status-line" class="status-line" title="会话状态（运行状态 · 模型 · 速度）">—</span>
+           双监听退役；模型切换行内唯一入口 = 底部模型菜单，命令面板 sdysyhj.switchModel/switchThinking 保留）。
+           Issue #104：模型段随拼段退役——title 收敛纯状态语义（运行状态 · 速度），与 refreshStatusLine 瘦身后同构。 -->
+      <span id="status-line" class="status-line" title="会话状态（运行状态 · 速度）">—</span>
     </div>
   </header>
   <main id="messages" aria-live="polite"><div id="messages-col" class="content-col"></div></main>

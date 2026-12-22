@@ -697,13 +697,15 @@ const STATE_TEXT: Record<RunState, string> = {
 
 function refreshHeader(model: string, thinkingLevel: string, sessionName: string): void {
   sessionNameEl.textContent = sessionName || "未命名会话";
-  // FR-MOD-01③/FR-MOD-03：底部内联选择器常显当前模型，与状态栏/命令面板入口同步
+  // FR-MOD-01③/FR-MOD-03：底部内联选择器常显当前模型（Issue #104 后模型展示唯一常驻位），与命令面板入口同步
   currentModel = model;
   currentThinkingLevel = thinkingLevel;
   modelNameEl.textContent = model || "(未设置模型)";
   // Issue #81：模型钮 thinking 次文本（model_info 既有数据零新增协议；空/off = 空次文本不占位）
   modelThinkingEl.textContent = thinkingLevel && thinkingLevel !== "off" ? `· ${thinkingLevel}` : "";
-  refreshStatusLine();
+  // Issue #104：状态行拼段退役——refreshHeader（model_info 双写点）不再重聚状态行，
+  // 按钮消费保持（模型名/thinking 唯一常驻位 = 底部模型钮）；运行态/速度消费在
+  // setRunState/usage_info 路径不变。
   // Issue #81：计量表 title 会话名行随 model_info 联动重聚（三行聚合单源）
   usageEl.title = usageTitleText(lastUsageTokens);
 }
@@ -713,9 +715,12 @@ function formatSpeed(v: number): string {
   return v < 10 ? v.toFixed(1) : String(Math.round(v));
 }
 
-/** 状态行分段重组（A-④：running 实时 tok/s / 完成定格「上轮 N tok/s」；无测量不附段，不闪 0）。 */
+/** 状态行分段重组（A-④：running 实时 tok/s / 完成定格「上轮 N tok/s」；无测量不附段，不闪 0）。
+ *  Issue #104（#83 勘误）：模型名/thinking 拼段退役——状态行 = 运行状态 + tok/s；模型名/thinking
+ *  唯一常驻位 = 底部模型钮（#81 交付面），hover 兜底 = #79 信息卡 title；「(未设置模型)」占位
+ *  随拼段退役（未设置态由底部模型钮占位文本承载）。 */
 function refreshStatusLine(): void {
-  let text = `${currentModel || "(未设置模型)"} · ${currentThinkingLevel || "—"} · ${STATE_TEXT[runState]}`;
+  let text = STATE_TEXT[runState];
   if (isRunning()) {
     if (liveSpeed !== null) text += ` · ${formatSpeed(liveSpeed)} tok/s`;
   } else if (frozenSpeed !== null) {
