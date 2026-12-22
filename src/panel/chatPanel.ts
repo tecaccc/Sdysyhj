@@ -38,6 +38,8 @@ const SHELL_TIMEOUT_MS = 30_000;
 /**
  * Issue #59：sdysyhj.* 设置屏键清单（与 package.json contributes.configuration 同源；
  * 集中单处 = 漏新增项时设置屏不静默缺行，键面断言在单测锚定）。
+ * Issue #106（批 G2 裁决：走入屏路径——#102 豁免先例二选一的入屏侧）：字号两键
+ * 进设置屏「外观」分组（rpcSessionOpTimeoutMs 豁免面维持不变，非本批对象）。
  */
 const SETTINGS_KEYS = [
   "piRuntime",
@@ -47,18 +49,23 @@ const SETTINGS_KEYS = [
   "pasteBadgeThreshold",
   "pinnedModels",
   "sendMode",
+  "fontSize",
+  "monospaceFontSize",
 ] as const;
 
 /**
- * Issue #59：写后即时重推 config 的键集（config 消息四字段承载的 webview 消费面；
+ * Issue #59：写后即时重推 config 的键集（config 消息承载的 webview 消费面；
  * 其余键写入仅持久化——激活期一次性消费点[piRuntime/piPath/thinkingDefault/tailLines]，
  * 变更须重载窗口后生效（与 VS Code 原生设置 UI 同款边界；新会话为同进程 RPC 零 respawn）。
+ * Issue #106：字号两键入集——stepper 写入即热更（webview 收 config 重推后行内覆写基号）。
  */
 const SETTINGS_CONFIG_PUSH_KEYS = new Set<string>([
   "outputTailLines",
   "sendMode",
   "pasteBadgeThreshold",
   "pinnedModels",
+  "fontSize",
+  "monospaceFontSize",
 ]);
 
 /** Issue #58 C-⑩：shell 直通 spawn 函数（缺省 = child_process.spawn 直跑；测试注入 fake，
@@ -586,8 +593,11 @@ export class ChatPanel implements vscode.WebviewViewProvider {
   /**
    * Issue #59：config 消息组帧（ready 与写后即时生效重推共源；载荷面 = 既有四字段 + 阶段三/
    * B-⑨ 扩展字段，零新成员）。原 ready 内联体机械提取，行为零变化。
+   * Issue #106：字号两基号入载荷（readConfig 归一后携带——null = 继承态；外部直改
+   * VS Code settings 的热推送入口 = extension 激活监听 onDidChangeConfiguration →
+   * 本方法公开化，双轨同源）。
    */
-  private pushWebviewConfig(): void {
+  public pushWebviewConfig(): void {
     const config = this.getConfig();
     // Issue #53 阶段三:粘贴徽标阈值(chatPanel 配置读取路径;SdysyhjConfig 未扩字段,直取工作区配置)
     const pasteBadge = vscode.workspace.getConfiguration("sdysyhj").get<number>("pasteBadgeThreshold", 15);
@@ -602,6 +612,9 @@ export class ChatPanel implements vscode.WebviewViewProvider {
       workspaceLabel: path.basename(this.cwd),
       pasteBadgeThreshold: pasteBadge,
       pinnedModels,
+      // Issue #106：字号两基号（readConfig 钳制归一后携带；null = 继承态零覆写）
+      fontSize: config.fontSize,
+      monospaceFontSize: config.monospaceFontSize,
     });
   }
 

@@ -239,15 +239,16 @@ describe("Issue #59 路由：⚙ 语义升级（内置设置屏替代跳转系�
 // 高级宿主档豁免面（总调度裁决选项 A，具名常量见 host-settings.test.ts
 // ADVANCED_HOST_ONLY_KEYS），不进内置设置屏；本屏键面 = contributes UI 行面。
 
-describe("Issue #59 设置项分组呈现：UI 行面 7 键（4 分组）", () => {
-  it("settings_state 注入 → 4 分组标签在场 + 7 行齐备（键面 = package.json contributes UI 行面）", () => {
+describe("Issue #59 设置项分组呈现：UI 行面 9 键（5 分组；【Issue #106 重锚】字号两键入屏「外观」分组）", () => {
+  it("settings_state 注入 → 5 分组标签在场 + 9 行齐备（键面 = package.json contributes UI 行面）", () => {
     resetSettingsFixtures();
     dispatchState(STATE_ITEMS);
     const groups = Array.from(document.querySelectorAll(".settings-group-label")).map((el) => el.textContent);
-    expect(groups).toEqual(["运行时", "会话与生成", "输入与输出", "模型选择器"]);
+    // 【Issue #106 重锚】4 → 5 分组：「外观」插于「输入与输出」与「模型选择器」之间（字号两行）。
+    expect(groups).toEqual(["运行时", "会话与生成", "输入与输出", "外观", "模型选择器"]);
     const keys = Array.from(document.querySelectorAll("[data-settings-key]")).map((el) => (el as HTMLElement).dataset.settingsKey);
     expect(keys.sort()).toEqual(
-      ["piRuntime", "piPath", "thinkingDefault", "outputTailLines", "pasteBadgeThreshold", "pinnedModels", "sendMode"].sort()
+      ["piRuntime", "piPath", "thinkingDefault", "outputTailLines", "pasteBadgeThreshold", "pinnedModels", "sendMode", "fontSize", "monospaceFontSize"].sort()
     );
   });
 

@@ -30,8 +30,12 @@ const vscode = acquireVsCodeApi();
 
 // ---------- DOM 引用 ----------
 
-/** 滚动容器（FR-CHAT-09 度量与滚动执行在此层） */
-const messagesScrollEl = document.getElementById("messages") as HTMLElement;
+/** 消息流容器（设置路由隐藏面——#chat-main 内三节点之一；Issue #103 后非滚动容器，内容自然高度） */
+const messagesWrapEl = document.getElementById("messages") as HTMLElement;
+/** 唯一滚动容器（FR-CHAT-09 度量与滚动执行在此层）——Issue #103 统一滚动容器：
+ *  #app-shell 承接滚动（原 #messages 内层滚动退役）；距底判定自然含输入区高度
+ *  （拉到底 = 输入框完整可见为流末元素），阈值 40px 语义零改动（仅容器锄点迁移）。 */
+const shellScrollEl = document.getElementById("app-shell") as HTMLElement;
 /** 消息内容列（FR-CHAT-10 ①：与输入区共享同一 960px 居中列；消息追加在此层） */
 const messagesEl = document.getElementById("messages-col") as HTMLElement;
 const errorsEl = document.getElementById("errors-col") as HTMLElement;
@@ -49,6 +53,25 @@ const sendModeMenuEl = document.getElementById("send-mode-menu") as HTMLElement;
 const sendModeLabelEl = document.getElementById("send-mode-label") as HTMLElement;
 // Issue #53 阶段三:粘贴徽标阈值(宿主 config 消息传入;默认 15,0=关闭)
 let pasteBadgeThreshold = 15;
+
+/**
+ * Issue #106：字号基号热更（config 载荷可选字段——旧宿主不发 = 继承态零动作）。
+ * 有值 → documentElement 行内覆写基号（全阶字阶随 var() 计算链即时联动，零重载）；
+ * null/缺省 → 移除行内覆写回退 :root 基号（界面 = 宿主 --vscode-font-size、代码 = 界面
+ * md 档）——继承态与现状渲染一致（回归零漂移）。
+ */
+function applyFontScaleConfig(fontSize: number | null | undefined, monoFontSize: number | null | undefined): void {
+  if (typeof fontSize === "number") {
+    document.documentElement.style.setProperty("--sd-font-size", `${fontSize}px`);
+  } else {
+    document.documentElement.style.removeProperty("--sd-font-size");
+  }
+  if (typeof monoFontSize === "number") {
+    document.documentElement.style.setProperty("--sd-font-mono-size", `${monoFontSize}px`);
+  } else {
+    document.documentElement.style.removeProperty("--sd-font-mono-size");
+  }
+}
 // Issue #53 阶段三:附件 chip 列表(@文件 → 可删 chip;发送时展开为正文文本)
 interface AttachChip { text: string; }
 const attachChips: AttachChip[] = [];
@@ -520,17 +543,19 @@ const follow = new FollowState();
  *  且内容增长瞬间距底可能短暂 >40px，不能仅凭距底值判定打断。 */
 let selfScrollPending = false;
 
-/** 视口底缘距滚动底端的像素距离（≥0）。 */
+/** 视口底缘距滚动底端的像素距离（≥0；容器锄点 = #app-shell，Issue #103 唯一滚动容器——
+ *  距底判定自然含输入区高度，跟随 = 滚到流底 = 输入框完整可见）。 */
 function distanceFromBottom(): number {
-  return Math.max(0, messagesScrollEl.scrollHeight - messagesScrollEl.clientHeight - messagesScrollEl.scrollTop);
+  return Math.max(0, shellScrollEl.scrollHeight - shellScrollEl.clientHeight - shellScrollEl.scrollTop);
 }
 
-/** 滚到消息区底部（距底 0px）。已在底部时无位移不产生 scroll 事件，不自标记。 */
+/** 滚到流底（距底 0px；输入区为滚动流末元素——拉到底即输入框完整可见）。
+ *  已在底部时无位移不产生 scroll 事件，不自标记。 */
 function scrollMessagesToBottom(): void {
-  const target = messagesScrollEl.scrollHeight - messagesScrollEl.clientHeight;
-  if (messagesScrollEl.scrollTop === target) return;
+  const target = shellScrollEl.scrollHeight - shellScrollEl.clientHeight;
+  if (shellScrollEl.scrollTop === target) return;
   selfScrollPending = true;
-  messagesScrollEl.scrollTop = target;
+  shellScrollEl.scrollTop = target;
 }
 
 /** 消息追加/增量渲染后的统一滚动决策：跟随则保持“在底部”，
@@ -543,10 +568,12 @@ function applyFollowScroll(): void {
 // 按帧合批、大 buffer（> 8KB）80ms setTimeout 节流（R-37/Issue #39）；thinking 恒 rAF 合批）。
 // 在渲染点而非 delta 事件到达时做跟随决策：合批渲染真正改 DOM 后立刻回底，
 // 视口在两次渲染之间始终距底 0px（① “每次增量渲染后保持底部”）；打断时决策为 false，不动滚动位置（②）。
+// Issue #103：观察面随唯一滚动容器上移至 #app-shell 子树（队列/草稿/shell 行位于流内
+// 同触跟随重估——原 #messages 子树观察面扩展；设置屏在路由下不可见不参与流）。
 const renderObserver = new MutationObserver(() => applyFollowScroll());
-renderObserver.observe(messagesScrollEl, { childList: true, subtree: true, characterData: true });
+renderObserver.observe(shellScrollEl, { childList: true, subtree: true, characterData: true });
 
-messagesScrollEl.addEventListener("scroll", () => {
+shellScrollEl.addEventListener("scroll", () => {
   if (selfScrollPending) {
     selfScrollPending = false; // 本次滚动由跟随逻辑发起，非用户操作
     return;
@@ -2304,12 +2331,13 @@ const errorsWrapEl = document.getElementById("errors") as HTMLElement;
 const inputAreaEl = document.getElementById("input-area") as HTMLElement;
 
 /**
- * Issue #59：设置屏静态文案/控件表（现有 sdysyhj.* 全部 7 键；分组呈现）。
+ * Issue #59：设置屏静态文案/控件表（sdysyhj.* 全部 9 键——Issue #106 字号两键入屏后；分组呈现）。
  * 控件形态 = Issue #60 升级面：enum → 分段按钮组（选中态 accent）；number → 步进器
- * （−/＋按钮 + 数值域）；piPath → 文本框 + 「浏览…」（vscode showOpenDialog 宿主通道）；
- * thinkingDefault → 实拉 combobox（datalist 建议面 = pi thinking 级别实拉，自由输入保留）；
- * stringArray（pinnedModels）保留 #59 textarea 原生形态。数值下界与 package.json minimum
- * 同源（outputTailLines 10 / pasteBadgeThreshold 0——粘贴阈值 0 = 关闭态，经 stepper 下界直达）。
+ * （−/＋按钮 + 数值域，下界/上界与 package.json minimum/maximum 同源）；piPath → 文本框 +
+ * 「浏览…」（vscode showOpenDialog 宿主通道）；thinkingDefault → 实拉 combobox（datalist
+ * 建议面 = pi thinking 级别实拉，自由输入保留）；stringArray（pinnedModels）保留 #59
+ * textarea 原生形态。Issue #106 新增「外观」分组两行 stepper（界面字号 12~18 / 代码字号
+ * 10~16；空值继承态呈现 = placeholder「自动（跟随 VS Code）」，重置钮删档即回继承态）。
  */
 interface SettingsFieldDef {
   key: string;
@@ -2321,6 +2349,8 @@ interface SettingsFieldDef {
   control?: "segmented" | "stepper" | "path" | "combobox";
   options?: Array<{ value: string; label: string; short?: string }>;
   minimum?: number;
+  /** Issue #106：数值上界（stepper 上界铡止 + input[max] 属性；与 package.json maximum 同源）。 */
+  maximum?: number;
   placeholder?: string;
 }
 
@@ -2384,6 +2414,28 @@ const SETTINGS_FIELDS: SettingsFieldDef[] = [
     type: "number",
     control: "stepper",
     minimum: 0,
+  },
+  {
+    key: "fontSize",
+    group: "外观",
+    label: "界面字号",
+    desc: "聊天界面全局字号（px，12~18）：基号一动全 UI 等比缩放（消息/输入框/菜单/工具卡/设置屏）。重置或留空 = 自动（跟随 VS Code 字号）。",
+    type: "number",
+    control: "stepper",
+    minimum: 12,
+    maximum: 18,
+    placeholder: "自动（跟随 VS Code）",
+  },
+  {
+    key: "monospaceFontSize",
+    group: "外观",
+    label: "代码字号",
+    desc: "代码与等宽文本字号（px，10~16）：消息代码块、工具卡参数/输出、shell 输出、diff。重置或留空 = 自动（跟随界面字阶）。",
+    type: "number",
+    control: "stepper",
+    minimum: 10,
+    maximum: 16,
+    placeholder: "自动（跟随 VS Code）",
   },
   {
     key: "pinnedModels",
@@ -2500,7 +2552,7 @@ settingsColEl.appendChild(settingsGroupsEl);
 const settingsFootnoteEl = document.createElement("div");
 settingsFootnoteEl.className = "settings-footnote";
 settingsFootnoteEl.textContent =
-  "改动经 VS Code 配置存储即时写入（与原生设置 UI 同源双轨，重开/刷新即同步）；粘贴/插话/置顶即时生效；输出截断在重载窗口后生效（! Shell 输出卡除外，为即时活读）；piRuntime / piPath / thinkingDefault 为激活期一次性取值，变更须重载窗口后生效。";
+  "改动经 VS Code 配置存储即时写入（与原生设置 UI 同源双轨，重开/刷新即同步）；字号/粘贴/插话/置顶即时生效；输出截断在重载窗口后生效（! Shell 输出卡除外，为即时活读）；piRuntime / piPath / thinkingDefault 为激活期一次性取值，变更须重载窗口后生效。";
 settingsColEl.appendChild(settingsFootnoteEl);
 
 /** Issue #60：thinkingDefault 实拉 combobox 建议面（datalist 节点；thinking_levels 消息接入重建；挂屏内随路由可见）。 */
@@ -2568,7 +2620,8 @@ function buildSegmentedControl(field: SettingsFieldDef): HTMLElement {
   return group;
 }
 
-/** Issue #60：步进器构造（number 类）——−/＋ 按钮 + 数值域；下界与 package.json minimum 同源。 */
+/** Issue #60：步进器构造（number 类）——−/＋ 按钮 + 数值域；下界/上界与 package.json
+ *  minimum/maximum 同源（Issue #106 增上界铡止与 input.max；空值继承态以 placeholder 呈现）。 */
 function buildStepperControl(field: SettingsFieldDef): HTMLElement {
   const wrap = document.createElement("div");
   wrap.className = "settings-stepper";
@@ -2583,6 +2636,8 @@ function buildStepperControl(field: SettingsFieldDef): HTMLElement {
   input.className = "settings-stepper-input";
   input.spellcheck = false;
   if (field.minimum !== undefined) input.min = String(field.minimum);
+  if (field.maximum !== undefined) input.max = String(field.maximum);
+  if (field.placeholder) input.placeholder = field.placeholder;
   const incBtn = document.createElement("button");
   incBtn.type = "button";
   incBtn.className = "settings-stepper-btn";
@@ -2595,10 +2650,10 @@ function buildStepperControl(field: SettingsFieldDef): HTMLElement {
     if (!Number.isFinite(parsed)) return field.minimum ?? 0;
     return parsed;
   };
-  /** 步进提交：下界铡止（floor 处零重复派发）+ 走既有 postSettingUpdate 归一面。 */
+  /** 步进提交：下界/上界铡止（floor/ceil 处零重复派发）+ 走既有 postSettingUpdate 归一面。 */
   const step = (direction: -1 | 1): void => {
-    const next = Math.max(field.minimum ?? 0, current() + direction);
-    if (next === current()) return; // 已在下界/值未变 → 零派发（防重复写入噪声）
+    const next = Math.max(field.minimum ?? 0, Math.min(field.maximum ?? Number.MAX_SAFE_INTEGER, current() + direction));
+    if (next === current()) return; // 已在界内极值/值未变 → 零派发（防重复写入噪声）
     input.value = String(next);
     postSettingUpdate(field, input.value);
   };
@@ -2750,9 +2805,9 @@ function applySettingsScopeSelector(): void {
     : "未打开工作区：仅可写全局档（宿主作用域路由规则③降级同面）。";
 }
 
-/** 值文本化（徽标 title 双轨原始值呈现）。 */
+/** 值文本化（徽标 title 双轨原始值呈现；Issue #106：null = 继承语义，与未设置同星「（未设置）」——字号键声明默认 null 的显式呈现面）。 */
 function settingsValueText(value: SettingsValue | undefined): string {
-  if (value === undefined) return "（未设置）";
+  if (value === undefined || value === null) return "（未设置）";
   if (Array.isArray(value)) return value.length > 0 ? value.join(", ") : "（空）";
   return String(value);
 }
@@ -2846,7 +2901,7 @@ function applyThinkingLevels(levels: string[]): void {
 function applySettingsRoute(active: boolean): void {
   settingsRouteActive = active;
   settingsScreenEl.hidden = !active;
-  messagesScrollEl.hidden = active;
+  messagesWrapEl.hidden = active;
   errorsWrapEl.hidden = active;
   inputAreaEl.hidden = active;
 }
@@ -3137,6 +3192,8 @@ function handleHostMessage(raw: unknown): void {
       pinnedModels = Array.isArray(msg.pinnedModels)
         ? msg.pinnedModels.filter((p): p is string => typeof p === "string")
         : [];
+      // Issue #106：字号两基号热更（null/缺省 = 继承态；设置屏 stepper 写入与外部直改同源双轨）
+      applyFontScaleConfig(msg.fontSize, msg.monospaceFontSize);
       break;
     }
     case "session_reset": {

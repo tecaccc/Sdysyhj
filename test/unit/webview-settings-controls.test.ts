@@ -264,6 +264,72 @@ describe("Issue #60 数字 stepper（outputTailLines/pasteBadgeThreshold）", ()
   });
 });
 
+// ---------- Issue #106（批 G2）：外观分组字号 stepper（上界铡止 + 继承态 placeholder + input[max]） ----------
+
+describe("Issue #106 字号 stepper（fontSize 12~18 / monospaceFontSize 10~16；上界铡止新面）", () => {
+  const FONT_STATE: SettingsItemState[] = [
+    ...STATE_ITEMS,
+    { key: "fontSize", value: 15, effectiveScope: "workspace", globalValue: undefined, workspaceValue: 15 },
+    { key: "monospaceFontSize", value: 13, effectiveScope: "workspace", globalValue: undefined, workspaceValue: 13 },
+  ];
+
+  it("input[min]/input[max] 与 package.json minimum/maximum 同源（12/18、10/16）+ placeholder 继承态文案", () => {
+    resetFixtures();
+    dispatchState(FONT_STATE);
+    const ui = stepperInput("fontSize");
+    expect(ui.min).toBe("12"); // Issue #106 方案节合法域字面量（P-18 测试侧独立锚）
+    expect(ui.max).toBe("18");
+    expect(ui.placeholder).toBe("自动（跟随 VS Code）");
+    const mono = stepperInput("monospaceFontSize");
+    expect(mono.min).toBe("10");
+    expect(mono.max).toBe("16");
+    expect(mono.placeholder).toBe("自动（跟随 VS Code）");
+  });
+
+  it("＋/− 步进 → update_setting 数值载荷（读写即时生效通道复用；scope 缺省工作区档）", () => {
+    resetFixtures();
+    dispatchState(FONT_STATE);
+    stepperBtn("fontSize", "inc").click();
+    stepperBtn("fontSize", "dec").click();
+    const payloads = updatePayloads();
+    // 期望值推导：快照生效值 15 → ＋ 步进 16 → − 步进回落 15（本地输入域即时收敛，非快照回推）
+    expect(payloads[0]).toMatchObject({ key: "fontSize", value: 16, scope: "workspace" });
+    expect(payloads[1]).toMatchObject({ key: "fontSize", value: 15 });
+  });
+
+  it("上界铡止（Issue #106 新面）：fontSize 18 再点 ＋ 零派发；monospaceFontSize 16 同面", () => {
+    resetFixtures();
+    dispatchState(FONT_STATE.map((i) => (i.key === "fontSize" ? { ...i, value: 18, workspaceValue: 18 } : i.key === "monospaceFontSize" ? { ...i, value: 16, workspaceValue: 16 } : i)));
+    stepperBtn("fontSize", "inc").click();
+    stepperBtn("monospaceFontSize", "inc").click();
+    expect(updatePayloads()).toHaveLength(0); // 已在上界 → 值不变零派发
+    expect(stepperInput("fontSize").value).toBe("18");
+    expect(stepperInput("monospaceFontSize").value).toBe("16");
+  });
+
+  it("继承态（value=undefined）首次步进 = 进入合法域下界（12/10——与 input[min] 同源语义）", () => {
+    resetFixtures();
+    dispatchState([
+      ...STATE_ITEMS,
+      { key: "fontSize", value: undefined, effectiveScope: "default", globalValue: undefined, workspaceValue: undefined },
+      { key: "monospaceFontSize", value: undefined, effectiveScope: "default", globalValue: undefined, workspaceValue: undefined },
+    ]);
+    stepperBtn("fontSize", "inc").click();
+    stepperBtn("monospaceFontSize", "dec").click();
+    const payloads = updatePayloads();
+    expect(payloads[0]).toMatchObject({ key: "fontSize", value: 12 });
+    expect(payloads[1]).toMatchObject({ key: "monospaceFontSize", value: 10 });
+  });
+
+  it("重置钮 → reset_setting 删档（继承态恢复通道——update(key, undefined) 语义复用）", () => {
+    resetFixtures();
+    dispatchState(FONT_STATE);
+    (row("fontSize").querySelector(".settings-reset") as HTMLButtonElement).click();
+    const resets = sent.filter((m): m is { kind: string; key: string; scope: string } => (m as { kind?: string }).kind === "reset_setting");
+    expect(resets[0]).toMatchObject({ key: "fontSize", scope: "workspace" });
+  });
+});
+
 // ---------- ③ 路径浏览按钮（piPath） ----------
 
 describe("Issue #60 路径浏览按钮（piPath 文本框 + 「浏览…」）", () => {

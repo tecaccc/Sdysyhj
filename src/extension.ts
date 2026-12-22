@@ -106,6 +106,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   );
   context.subscriptions.push(panel);
 
+  // Issue #106：字号双键外部直改即时热更（config 推送通道——设置屏 stepper 写入与 VS Code
+  // 原生设置/JSON 直改同源双轨；其余键维持「重载窗口后生效」边界不动）。
+  context.subscriptions.push(
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration("sdysyhj.fontSize") || e.affectsConfiguration("sdysyhj.monospaceFontSize")) {
+        panel.pushWebviewConfig();
+      }
+    })
+  );
+
   // 状态栏（FR-CHAT-08）
   const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
   statusBar.command = "sdysyhj.openChat";

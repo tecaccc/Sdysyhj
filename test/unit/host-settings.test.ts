@@ -129,12 +129,25 @@ afterAll(() => {
   fs.rmSync(workDir, { recursive: true, force: true });
 });
 
-const KEY_ORDER = ["piRuntime", "piPath", "thinkingDefault", "outputTailLines", "pasteBadgeThreshold", "pinnedModels", "sendMode"];
+// 【Issue #106 重锚】7 → 9 键：字号两键（fontSize/monospaceFontSize）随批 G2 裁决入屏
+//（#102 豁免先例二选一的入屏侧——设置屏「外观」分组 stepper；豁免面维持不变）。
+const KEY_ORDER = [
+  "piRuntime",
+  "piPath",
+  "thinkingDefault",
+  "outputTailLines",
+  "pasteBadgeThreshold",
+  "pinnedModels",
+  "sendMode",
+  "fontSize",
+  "monospaceFontSize",
+];
 
 /**
  * Issue #102/TASK-059（总调度裁决 2026-12-22 选项 A）：高级宿主档旋钮豁免面（具名常量）——
- * rpcSessionOpTimeoutMs 为宿主技术档（会话重建 RPC 超时），VS Code 原生设置编辑器完整可见可编辑；
- * 本批 webview UI 域禁改纪律维持（内置设置屏不加第 8 行），后续若需 UI 化走新 Issue。
+ * rpcSessionOpTimeoutMs 为宿主技术档（会话重建 RPC 超时），VS Code 原生设置编辑器完整可见可编辑。
+ * 【Issue #106 注记】批 G2 后续裁决：字号两键走「入屏」侧（KEY_ORDER +2，上方重锚）；
+ * rpcSessionOpTimeoutMs 豁免维持不变（本批非对象）。
  * 政策语义保持收紧：任何新增键必须进 KEY_ORDER（设置屏行）或显式加入本常量，二选一零静默通道
  * （豁免具名化后，后续键再入豁免须显式改本常量——可审计、可 grep，非一锤子暗门）。
  */
@@ -155,7 +168,7 @@ const resetWs = (): void => {
 // ---------- 读取通道（open_settings 语义升级 + request_settings 同源） ----------
 
 describe("Issue #59 读取通道：open_settings 语义升级（快照回发，零系统设置跳转）", () => {
-  it("open_settings → settings_state 回推：7 键齐备（package.json contributes 同序）+ workspaceScopeAvailable=true", async () => {
+  it("open_settings → settings_state 回推：9 键齐备（7 键 + Issue #106 字号两键；package.json contributes 同序）+ workspaceScopeAvailable=true", async () => {
     resetWs();
     await ws.dispatch({ kind: "open_settings" });
     const states = ws.states();
@@ -174,7 +187,7 @@ describe("Issue #59 读取通道：open_settings 语义升级（快照回发，�
     resetWs();
     await ws.dispatch({ kind: "request_settings" });
     expect(ws.states()).toHaveLength(1);
-    expect(ws.states()[0].items).toHaveLength(7);
+    expect(ws.states()[0].items).toHaveLength(9); // 【Issue #106 重锚】7 → 9（字号两键入屏）
   });
 });
 
@@ -311,6 +324,82 @@ describe("Issue #59 即时生效：webview 消费面键写后 config 重推（�
     await ws.dispatch({ kind: "update_setting", key: "piPath", value: "/usr/local/bin/pi", scope: "global" });
     expect(ws.states()).toHaveLength(1);
     expect(ws.configs()).toHaveLength(0);
+  });
+});
+
+// ---------- Issue #106（批 G2）：字号配置接线（config 载荷双向锚 + 宿主钳制 + contributes 声明） ----------
+
+describe("Issue #106 配置接线：字号两键入屏 + config 载荷携带 + 越界钳制 + contributes 声明", () => {
+  it("缺省继承态：未设置 → config 载荷恒携带 null（readConfig 归一面；webview 判 typeof 收敛继承态）+ settings_state 两行 default 档", async () => {
+    __setTestConfiguration({});
+    ws.hostPosts.length = 0;
+    await ws.dispatch({ kind: "ready" });
+    const cfg = ws.configs();
+    expect(cfg).toHaveLength(1);
+    expect(cfg[0].fontSize).toBeNull(); // null = 继承 VS Code 默认（Issue 方案节默认值锚）
+    expect(cfg[0].monospaceFontSize).toBeNull(); // null = 继承界面字阶 md 档（现状继承语义锚）
+    await ws.dispatch({ kind: "request_settings" });
+    const ui = ws.states()[0].items.filter((i) => i.key === "fontSize" || i.key === "monospaceFontSize");
+    expect(ui.map((i) => i.key)).toEqual(["fontSize", "monospaceFontSize"]);
+    for (const item of ui) {
+      expect(item.value).toBeUndefined(); // 未设置 = 继承态（VS Code 侧声明默认 null 的 unset 档）
+      expect(item.effectiveScope).toBe("default");
+    }
+  });
+
+  it("合法值携带：workspace 15 / global 14 → config 载荷原值（readConfig 透传，settings_state 生效值/来源同面）", async () => {
+    __setTestConfiguration({
+      "sdysyhj.fontSize": { workspace: 15 },
+      "sdysyhj.monospaceFontSize": { global: 14 },
+    });
+    ws.hostPosts.length = 0;
+    await ws.dispatch({ kind: "ready" });
+    expect(ws.configs()[0].fontSize).toBe(15);
+    expect(ws.configs()[0].monospaceFontSize).toBe(14);
+  });
+
+  it("越界钳制（宿主校验面，Issue 方案节合法域字面量）：fontSize <12/>18 → 12/18；monospaceFontSize <10/>16 → 10/16", async () => {
+    // 期望值 = Issue #106 方案节合法域边界（12~18 / 10~16，测试侧字面量——P-18 判据解耦）
+    __setTestConfiguration({
+      "sdysyhj.fontSize": { workspace: 99 },
+      "sdysyhj.monospaceFontSize": { workspace: 99 },
+    });
+    ws.hostPosts.length = 0;
+    await ws.dispatch({ kind: "ready" });
+    expect(ws.configs()[0].fontSize).toBe(18);
+    expect(ws.configs()[0].monospaceFontSize).toBe(16);
+    __setTestConfiguration({
+      "sdysyhj.fontSize": { global: 5 },
+      "sdysyhj.monospaceFontSize": { global: 1 },
+    });
+    ws.hostPosts.length = 0;
+    await ws.dispatch({ kind: "ready" });
+    expect(ws.configs()[0].fontSize).toBe(12);
+    expect(ws.configs()[0].monospaceFontSize).toBe(10);
+    // 非数值面：字符串/未配置 → null 继承态（非法值不抛异常）
+    __setTestConfiguration({ "sdysyhj.fontSize": { global: "big" } });
+    ws.hostPosts.length = 0;
+    await ws.dispatch({ kind: "ready" });
+    expect(ws.configs()[0].fontSize).toBeNull();
+  });
+
+  it("update_setting fontSize（消费键）→ settings_state + config 双回推携带新值（stepper 写入即热更推送面）", async () => {
+    resetWs();
+    await ws.dispatch({ kind: "update_setting", key: "fontSize", value: 16, scope: "workspace" });
+    expect(ws.states()).toHaveLength(1);
+    const cfg = ws.configs();
+    expect(cfg).toHaveLength(1);
+    expect(cfg[0].fontSize).toBe(16); // 写后 config 重推（SETTINGS_CONFIG_PUSH_KEYS 字号入集锚）
+  });
+
+  it("contributes 声明锚（package.json 字面量）：default null + 合法域 12~18 / 10~16 + type number", () => {
+    const pkg = JSON.parse(readRepo("package.json")) as {
+      contributes: { configuration: { properties: Record<string, { type: string; default: unknown; minimum?: number; maximum?: number }> } };
+    };
+    const font = pkg.contributes.configuration.properties["sdysyhj.fontSize"];
+    const mono = pkg.contributes.configuration.properties["sdysyhj.monospaceFontSize"];
+    expect(font).toMatchObject({ type: "number", default: null, minimum: 12, maximum: 18 });
+    expect(mono).toMatchObject({ type: "number", default: null, minimum: 10, maximum: 16 });
   });
 });
 

@@ -1,11 +1,13 @@
 // Issue #69 ②排版体系单测（TASK-042 视觉精修四连第 2 项）：五档字阶 token + 全量采用 +
 // 字重 500/600 两档语义 + 字距微调 .01em + 正文行高 1.7。人类指令「全部解决」视觉四连第 2 项，
 // Issue #69 正文为权威规格（五档字阶/字重两档/字距/行高 1.7）。
-//   ① 五档字阶 token 定义存在 + 字面值锚定（10/11/12/13/14——R-40 判据解耦）：五 token 逐名
-//     定义于 :root、恰一处定义（重复定义 = 后值静默覆盖风险）；档值以 Issue #69 规格字面值锚定
-//     （xs 10 / sm 11 / md 12 / lg 13 / xl 14），字重两档（semibold 600 / medium 500）、
-//     字距 0.01em、行高 1.7 同口径字面锚——不 import 实现导出常量，css 源文本为唯一被测输入
-//     （#D-10 同口径静态源断言，先例 = design-tokens.test.ts / visual-color-weight.test.ts）。
+//   ① 五档字阶 token 定义存在 + 系数锚定（Issue #106 相对化重锚：0.77/0.85/0.92/1.0/1.08
+//     ——R-40 判据解耦；原 10/11/12/13/14 绝对值锚随 Issue #106 字阶相对化退役）：五 token
+//     逐名定义于 :root、恰一处定义（重复定义 = 后值静默覆盖风险）；档值以基号系数计算式锚定
+//     （基号 --sd-font-size 单源，五档 var() 计算链全联动——基号一动全阶等比），字重两档
+//     （semibold 600 / medium 500）、字距 0.01em、行高 1.7 同口径字面锚——不 import 实现
+//     导出常量，css 源文本为唯一被测输入（#D-10 同口径静态源断言，先例 = design-tokens /
+//     visual-color-weight）。
 //   ② 全量采用：组件规则域 font-size 硬编码清零（71 处全量分派：xs 12 / sm 35 / md 21 /
 //     lg 1 / xl 2）；宿主基档 var(--sd-font-size) 四处保留（body/#input/.shell-gutter/
 //     .shell-overlay——基础映射层零改动口径，非本批收敛面）。
@@ -16,11 +18,14 @@
 //   ④ 收口哨兵：组件规则域 font-size 裸 px 清零（回退散写即红）；四 token（--sd-font-* 五档 +
 //     semibold/medium/letter-spacing/line-height）恰一处定义；token 未被引用 = 死 token 禁。
 // P-10 变异自证红点锚定（/tmp 演练 + git checkout 回退，零仓库污染，结果留痕
-//   docs/tasks/TASK-042-visual2-typography.md §4）：
-//   变异 1「去 token 回退散写」= styles.css 回退 #69 全部改动（71 处硬编码字号全量复活）→
+//   docs/tasks/TASK-042-visual2-typography.md §4 + TASK-063-batchG2-final.md §5）：
+//   变异 1「去 token 回退散写」= styles.css 回退 69 号全部改动（71 处硬编码字号全量复活）→
 //     ①②③④全红（token 缺失 / 硬编码清零哨兵破裂 / 字重裸数字复活 / 行高字面锚断裂）；
-//   变异 2「档值漂移」= :root --sd-font-sm 11px → 12px（单值篡改）→ ① 红（字面量锚定捕获，
-//     R-40 判据解耦实证：档值漂移零依赖实现常量恒真面）。
+//   变异 2「档值漂移」（Issue 106 重锚：绝对值面已退役→系数面）= :root --sd-font-sm 系数
+//     0.85 → 0.86（单值篡改）→ ① 红（系数锚定捕获，R-40 判据解耦实证：档值漂移零依赖实现
+//     常量恒真面）；
+//   变异 3「mono 基号解链」（Issue 106）= 代码文本面回退 --sd-font-md 直引 → 106 节
+//     mono-size 消费锚红（语义解链：代码字号独立可控面丢失）。
 
 import * as fs from "fs";
 import * as path from "node:path";
@@ -80,12 +85,14 @@ describe("Issue #69 ① 排版 token 定义存在 + 档值字面量锚定（R-40
     }
   });
 
-  it("五档字阶字面值锚定：xs 10 / sm 11 / md 12 / lg 13 / xl 14", () => {
-    expect(rootBlock).toMatch(/--sd-font-xs:\s*10px/);
-    expect(rootBlock).toMatch(/--sd-font-sm:\s*11px/);
-    expect(rootBlock).toMatch(/--sd-font-md:\s*12px/);
-    expect(rootBlock).toMatch(/--sd-font-lg:\s*13px/);
-    expect(rootBlock).toMatch(/--sd-font-xl:\s*14px/);
+  it("五档字阶系数锚定（Issue #106 相对化重锚；R-40 口径测试侧字面量）：xs 0.77 / sm 0.85 / md 0.92 / lg 1.0（基号） / xl 1.08", () => {
+    expect(rootBlock).toMatch(/--sd-font-xs:\s*round\(calc\(var\(--sd-font-size\) \* 0\.77\), 1px\)/);
+    expect(rootBlock).toMatch(/--sd-font-sm:\s*round\(calc\(var\(--sd-font-size\) \* 0\.85\), 1px\)/);
+    expect(rootBlock).toMatch(/--sd-font-md:\s*round\(calc\(var\(--sd-font-size\) \* 0\.92\), 1px\)/);
+    expect(rootBlock).toMatch(/--sd-font-lg:\s*round\(var\(--sd-font-size\), 1px\)/); // body = 基号（系数 1.0）
+    expect(rootBlock).toMatch(/--sd-font-xl:\s*round\(calc\(var\(--sd-font-size\) \* 1\.08\), 1px\)/);
+    // 基号单源：:root 内 --sd-font-size 定义 = 宿主基档引用（基础映射层口径保持）
+    expect(rootBlock).toMatch(/--sd-font-size:\s*var\(--vscode-font-size\)/);
   });
 
   it("字重两档 + 字距 + 行高字面锚：semibold 600 / medium 500 / .01em / 1.7", () => {
@@ -117,7 +124,11 @@ describe("Issue #69 ② 五档全量采用（71 处硬编码收敛）", () => {
     expect(count("--sd-font-sm")).toBe(36);
     // 【#86 重锚】22 → 21：#session-sidebar-toggle（折叠钮）随侧栏形态整体退役；
     // .session-item 迁移面改名不改档（md 消费保持）。
-    expect(count("--sd-font-md")).toBe(21);
+    // 【Issue #106 重锚】21 → 18：三处代码文本面 mono 载体（.md pre.code-block 组块/
+    // .toolcard-diff/.shell-result-output）font-size 由 --sd-font-md 直引改道
+    // --sd-font-mono-size（代码字号独立可控——null 默认同值，渲染零漂移）；设置屏
+    // stepper 控件（.settings-stepper-btn/.settings-stepper-input）为 UI 控件面保持 md 档。
+    expect(count("--sd-font-md")).toBe(18);
     expect(count("--sd-font-lg")).toBe(1);
     // Issue #73：.header-actions button 由字符钮改图标钮（去文字性），font-size 消费面退役
     // 一处——xl 现余唯一消费 .error-dismiss（保留不变）。#69 的 71 处收敛为历史口径。
@@ -273,5 +284,61 @@ describe("Issue #87 ⑤ UI 字重 500 铺开（上面 ③ 域重锚承接：9 �
     expect(medium.length).toBe(9); // 精确计数（1 + 8 重锚，见 ③ 域注记）
     // 正文与描述文本保持 400：无新增裸 font-weight 数字（白名单域外清零保持）
     expect(componentRules).not.toMatch(/font-weight:\s*\d+/);
+  });
+});
+
+// ---------- Issue #106（批 G2）：字阶相对化 + mono 基号（基号一动全阶联动 / 代码字号独立可控） ----------
+// 权威 = Issue #106 方案节（系数 0.77/0.85/0.92/1.0/1.08 + mono 基号默认 = 界面 md 档）；
+// P-18 判据解耦：系数/默认链/消费面均测试侧字面量锚定，不 import 实现导出常量。
+// P-10 变异自证红点（/tmp 备份→变异→定向跑→还原，留痕 docs/tasks/TASK-063-batchG2-final.md §5）：
+//   变异 C「系数漂移」= 0.85 → 0.86 → 系数锚红；变异 D「mono 解链」= --sd-font-mono-size
+//   定义删除断链 → mono 锚红（消费面回退 :root 未定义 = 代码字号失控面）。
+// 「零裸色」扫描段兼容锚（本节末 it）：字阶改造区零新增裸色值 + 3 位 issue 号井号纪律锚
+// （styles.css 注释 issue 号不带井号——#105 预研陷阱口径：3 位十六进制样 issue 号会被
+// 零裸色扫描 /#[0-9a-fA-F]{3,8}\b/ 误伤，103/106 号注释一律裸号书写）。
+
+describe("Issue #106 字阶相对化全阶联动 + mono 基号（基号单源 + var() 计算链 + 代码文本面消费）", () => {
+  it("全阶联动链：五档定义全部以 var(--sd-font-size) 计算（基号一动全阶等比——回退绝对 px 即红）", () => {
+    const tierRefs = rootBlock.match(/--sd-font-(?:xs|sm|md|lg|xl):\s*[^;]*var\(--sd-font-size\)[^;]*;/g) ?? [];
+    expect(tierRefs.length, "五档 var() 计算链").toBe(5);
+  });
+
+  it("mono 基号 token：恰一处定义 + 默认链 = 界面 md 档（null 继承语义锚 = 本仓既有 mono 档位） + 消费面 3 处", () => {
+    expect(rootBlock).toMatch(/--sd-font-mono-size:\s*var\(--sd-font-md\)/);
+    const defs = css.match(/\n\s*--sd-font-mono-size:/g) ?? [];
+    expect(defs.length, "--sd-font-mono-size 定义处").toBe(1);
+    const refs = componentRules.match(/font-size:\s*var\(--sd-font-mono-size\)/g) ?? [];
+    expect(refs.length, "代码文本面消费处").toBe(3); // 回退 md 直引即红——独立可控面解链哨兵
+  });
+
+  it("代码文本面逐规则锚（mono 基号消费面）+ UI 控件面保持界面字阶（代码字号不劫持控件）", () => {
+    // 多选择器组块规则（.md pre.code-block, .thinking-text, ...）为跨行选择器清单——cssRule
+    // 单选择器锚不适用，取组块首选择器起至规则体末的定向切片断言。
+    const codeBlockGroup = (css.match(/\.md pre\.code-block[\s\S]*?\{[^}]*\}/) ?? [""])[0];
+    expect(codeBlockGroup, "代码块/thinking/工具参数/输出 组块规则").not.toBe("");
+    expect(codeBlockGroup).toMatch(/font-family:\s*var\(--sd-font-mono\)/);
+    expect(codeBlockGroup).toMatch(/font-size:\s*var\(--sd-font-mono-size\)/);
+    expect(cssRule(".toolcard-diff")).toMatch(/font-size:\s*var\(--sd-font-mono-size\)/);
+    expect(cssRule(".shell-result-output")).toMatch(/font-size:\s*var\(--sd-font-mono-size\)/);
+    expect(cssRule(".settings-stepper-btn")).toMatch(/font-size:\s*var\(--sd-font-md\)/);
+    expect(cssRule(".settings-stepper-input")).toMatch(/font-size:\s*var\(--sd-font-md\)/);
+  });
+
+  it("「零裸色」扫描段兼容锚：字阶改造区零新增裸色值 + 3 位 issue 号井号纪律（#105 预研陷阱口径承接）", () => {
+    // :root 整体为裸色 fallback 的合法 token 定义区（#53 验收口径）——本锚收窄至本批字阶
+    // 改造子区（五档 + mono 基号定义段）：声明面零色值字面量（改造不触色值哨兵）。
+    const tierZoneStart = css.indexOf("排版体系");
+    const tierZone = css.slice(tierZoneStart >= 0 ? tierZoneStart : 0, css.indexOf("--sd-font-semibold"));
+    expect(tierZone, "字阶改造子区在位").toContain("--sd-font-mono-size");
+    expect(stripComments(tierZone)).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    for (const rule of [
+      (css.match(/\.md pre\.code-block[\s\S]*?\{[^}]*\}/) ?? [""])[0],
+      cssRule(".toolcard-diff"),
+      cssRule(".shell-result-output"),
+    ]) {
+      expect(stripComments(rule), "mono 改道规则体").not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    }
+    expect(componentRules).not.toMatch(/font-size:\s*\d+px/); // #69 ② 裸 px 字号哨兵保持（本批零新增绝对字号）
+    expect(css).not.toMatch(/#10[36]\b/); // 103/106 号注释井号纪律锚（styles.css 全文零井号 3 位 issue 号）
   });
 });

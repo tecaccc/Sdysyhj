@@ -64,9 +64,11 @@ describe("① package.json 单面板结构断言（还原后契约面）", () =>
     expect(pkg.contributes.commands).toEqual(frozen);
   });
 
-  it("8 项配置项基线（#58 B-⑨ pinnedModels / #102 rpcSessionOpTimeoutMs 合法新增后基线——同款先例：合法新增即基线更新+归因）；activationEvents = 单 viewType 惰性；「实验/Lab」命名清零", () => {
+  it("10 项配置项基线（#58 B-⑨ pinnedModels / #102 rpcSessionOpTimeoutMs / #106 字号两键合法新增后基线——同款先例：合法新增即基线更新+归因）；activationEvents = 单 viewType 惰性；「实验/Lab」命名清零", () => {
     expect(Object.keys(pkg.contributes.configuration.properties).sort()).toEqual(
       [
+        "sdysyhj.fontSize", // 【Issue #106 重锚】8 → 10 项：字号两键合法新增（contributes 声明面）
+        "sdysyhj.monospaceFontSize", // 【Issue #106 归因】同上（批 G2 字体可配置）
         "sdysyhj.outputTailLines",
         "sdysyhj.pasteBadgeThreshold",
         "sdysyhj.pinnedModels",

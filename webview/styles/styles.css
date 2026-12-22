@@ -14,15 +14,25 @@
   --sd-font-size: var(--vscode-font-size);
   --sd-font-mono: var(--vscode-editor-font-family, monospace);
 
-  /* ---------- Issue #69 ②排版体系：五档字阶 token（字面值锚定 = 断言面 ① 唯一被测源） ----------
-     五档全量采用（71 处硬编码收敛，含 #68 批后口径 10×12/11×35/12×21/13×1/14×2）；每档
-     恰一处定义（重复定义 = 后值静默覆盖风险）；--sd-font-size 宿主基档保持原引用不动
-     （基础映射层零改动口径，body/#input/.shell-gutter/.shell-overlay 继续走宿主基档）。 */
-  --sd-font-xs: 10px;
-  --sd-font-sm: 11px;
-  --sd-font-md: 12px;
-  --sd-font-lg: 13px;
-  --sd-font-xl: 14px;
+  /* ---------- Issue 69 ②排版体系 + Issue 106 字阶相对化：五档 = 基号系数计算 ----------
+     五档全量采用（71 处硬编码收敛，含 #68 批后口径）；每档恰一处定义（重复定义 =
+     后值静默覆盖风险）；字面系数锚定 = 断言面唯一被测源。Issue 106：五档由绝对 px
+     （10/11/12/13/14）改为基号系数——基号 --sd-font-size 一动全阶联动（全 UI 等比缩放
+     含 line-height 无单位联动）；宿主注入点 = webview 收 config 载荷 fontSize 后
+     documentElement 行内覆写基号（运行时热更零重载）；默认继承宿主 --vscode-font-size
+     （13px 基号下 round 各档 = 10/11/12/13/14 与旧绝对值零漂移）。--sd-font-size 宿主
+     基档保持原引用不动（body/#input/.shell-gutter/.shell-overlay 继续走宿主基档）。 */
+  --sd-font-xs: round(calc(var(--sd-font-size) * 0.77), 1px);
+  --sd-font-sm: round(calc(var(--sd-font-size) * 0.85), 1px);
+  --sd-font-md: round(calc(var(--sd-font-size) * 0.92), 1px);
+  --sd-font-lg: round(var(--sd-font-size), 1px); /* body = 基号 */
+  --sd-font-xl: round(calc(var(--sd-font-size) * 1.08), 1px);
+  /* Issue 106：代码/等宽文本基号（代码文本面独立可控：消息代码块/工具卡参数与输出/
+     shell 输出/diff——随 mono 载体逐规则消费；UI 控件与微标签保持界面字阶不受此基号）。
+     默认 = 界面 md 档（现状继承，null 继承语义锚定 = 本仓既有 mono 档位——宿主无
+     editor 字号 CSS 变量可继）；注入点 = webview 收 config.monospaceFontSize 后
+     documentElement 行内覆写。 */
+  --sd-font-mono-size: var(--sd-font-md);
 
   /* 字重两档语义（600 = 强调面：标题/当前项/mono 名牌；500 = 正文强调档）+ 字距微调 + 正文行高 */
   --sd-font-semibold: 600;
@@ -286,8 +296,10 @@ body {
 /* ---------- 消息流 ---------- */
 
 #messages {
-  flex: 1;
-  overflow-y: auto;
+  /* Issue 103（统一滚动容器）：内层滚动退役——flex:1 与 overflow-y:auto 随滚动容器上移
+     至 #app-shell（唯一滚动容器口径）退役，内容自然高度、#messages-col 恒 content-col；
+     两列有效宽恒等与滚动条贯穿全高由壳层滚动一解承接。padding 保持（滚动流内边距
+     语义不变；flex:1 退役后输入区/队列/草稿行增高不再压缩正文区——溢出场景随流扩展）。 */
   padding: var(--sd-gap);
 }
 
@@ -385,7 +397,9 @@ body {
   overflow-x: auto;
   font-family: var(--sd-font-mono);
   font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
-  font-size: var(--sd-font-md);
+  /* Issue 106：代码文本面随 mono 基号（原 md 档直引 → --sd-font-mono-size；默认同值零漂移，
+     monospaceFontSize 配置独立可控）。 */
+  font-size: var(--sd-font-mono-size);
   white-space: pre-wrap;
   word-break: break-word;
   margin: var(--sd-space-xs) 0;
@@ -1883,7 +1897,8 @@ pre code.hljs {
   overflow-x: auto;
   font-family: var(--sd-font-mono);
   font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
-  font-size: var(--sd-font-md);
+  /* Issue 106：代码文本面随 mono 基号（同 .md pre.code-block 口径，默认同值零漂移）。 */
+  font-size: var(--sd-font-mono-size);
   margin: var(--sd-space-xs) 0;
   padding: var(--sd-space-xs) 0;
 }
@@ -2024,7 +2039,12 @@ pre code.hljs {
   /* Issue #86：单列回归——侧栏列退役，#chat-main 独占壳层（原节点结构零改动）。 */
   flex-direction: column;
   height: 100vh;
-  overflow: hidden;
+  /* Issue 103（统一滚动容器）：唯一滚动容器上移——#messages 内层滚动退役后壳层承接滚动
+     （100vh 保持），输入区随流入滚动流末位（非壳内固定段）、头部随滚离场；
+     scrollbar-gutter:stable 常驻滚动条空间（滚动条出现/消失零宽度跳变，文本列与
+     输入列有效宽恒等且居中基准一致——人类双题报障一解交付）。 */
+  overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
 /* 面板根从列容器改为壳内块：body 直接子节点的旧列布局（#header/#messages/#errors/#footer）
@@ -2036,7 +2056,10 @@ pre code.hljs {
      86 号单列回归后新出现的列轴守卫——列轴 flex 项 min-height:auto = 内容最小高度，
      旧会话长历史经 messages 容器的 intrinsic 贡献撑开主列、超出 100vh 后底部被
      overflow:hidden 裁切，输入区出视口；min-height:0 放行收缩，长历史改由 messages 区
-     内部滚动收纳。注：本规则位于零裸色值扫描段内，issue 号一律不带井号书写。 */
+     内部滚动收纳。注：本规则位于零裸色值扫描段内，issue 号一律不带井号书写。
+     Issue 103 兼容裁决：统一滚动容器形态下守卫保持——#chat-main 恒 100vh、长内容自然
+     溢出走 #app-shell 滚动收纳（删除守卫非新形态必需，保留 = 防中间形态回归 + 双轴
+     成对语义完整，任务单裁决注记留痕）。 */
   min-width: 0;
   min-height: 0;
   display: flex;
@@ -2409,7 +2432,8 @@ pre code.hljs {
   overflow-x: auto;
   font-family: var(--sd-font-mono);
   font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
-  font-size: var(--sd-font-md);
+  /* Issue 106：代码文本面随 mono 基号（同 .md pre.code-block 口径，默认同值零漂移）。 */
+  font-size: var(--sd-font-mono-size);
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -2454,9 +2478,9 @@ pre code.hljs {
    piPath 路径行（文本框 + 浏览钮）/ thinkingDefault combobox（datalist 实拉建议面）。 */
 
 #settings-screen {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
+  /* Issue 103（统一滚动容器）：设置路由页随壳层滚动流——flex:1/min-height:0/
+     overflow-y:auto 内层滚动退役（#app-shell 唯一滚动容器口径收敛到路由页；短内容
+     自然高度、长内容随壳层滚动，设置屏自身不再产生第二条布局滚动条）。 */
   display: flex;
   flex-direction: column;
   padding: var(--sd-gap);

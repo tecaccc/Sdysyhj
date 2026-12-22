@@ -126,6 +126,13 @@ export type HostToWebview =
       /** Issue #58 B-⑨ 预置 pin（阶段三 pasteBadgeThreshold 载荷扩展示先例，config 成员扩字段非新 union 成员）。
        * 格式 = 「provider/modelId」字符串数组；旧宿主不发 → webview 缺省空数组 = 无置顶分组。 */
       pinnedModels?: string[];
+      /** Issue #106：界面字号基号（px，合法域 12~18；null/缺省 = 继承 VS Code 默认）。
+       * 载荷扩字段先例 = pasteBadgeThreshold/pinnedModels（成员扩字段非新 union 成员，
+       * 旧宿主不发字段 → webview 继承态零动作；webview 收值即 documentElement 行内
+       * 覆写 --sd-font-size 运行时热更）。 */
+      fontSize?: number | null;
+      /** Issue #106：代码/等宽文本字号基号（px，合法域 10~16；null/缺省 = 继承界面字阶 md 档）。 */
+      monospaceFontSize?: number | null;
     }
   | { kind: "session_reset"; sessionId: string; name: string }
   | { kind: "history_loaded"; messages: UiMessage[] }

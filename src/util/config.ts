@@ -15,6 +15,17 @@ export interface SdysyhjConfig {
    * 默认 90_000；普通命令档不由此项控制（保持实现内置档不动）。
    */
   rpcSessionOpTimeoutMs: number;
+  /**
+   * Issue #106：聊天界面字号基号（px，合法域 12~18）；null = 继承 VS Code 默认
+   * （webview 基号 --sd-font-size 保持宿主 --vscode-font-size 引用，五档字阶随基号
+   * 系数联动）。越界值在读取面钳制入合法域（宿主校验面；stepper 边界为 webview 面）。
+   */
+  fontSize: number | null;
+  /**
+   * Issue #106：代码/等宽文本字号基号（px，合法域 10~16）；null = 继承
+   * （默认 = 界面字阶 md 档——现状继承口径）。越界钳制同上。
+   */
+  monospaceFontSize: number | null;
 }
 
 export const DEFAULT_CONFIG: SdysyhjConfig = {
@@ -24,12 +35,27 @@ export const DEFAULT_CONFIG: SdysyhjConfig = {
   outputTailLines: 200,
   sendMode: "steer",
   rpcSessionOpTimeoutMs: 90_000,
+  fontSize: null,
+  monospaceFontSize: null,
 };
 
 const TAIL_MIN = 10;
 const TAIL_MAX = 5000;
 /** Issue #102：会话重建超时下限（防止 0/极小值使超时面失效变成立即失败） */
 const SESSION_OP_TIMEOUT_MIN = 1_000;
+/** Issue #106：字号合法域（Issue 方案节字面值；与 package.json minimum/maximum 同源）。 */
+const FONT_SIZE_MIN = 12;
+const FONT_SIZE_MAX = 18;
+const MONO_FONT_SIZE_MIN = 10;
+const MONO_FONT_SIZE_MAX = 16;
+
+/**
+ * Issue #106：字号读取归一——非数值 = null（继承态）；越界钳制入合法域（宿主校验面）。
+ */
+function readFontSize(raw: unknown, min: number, max: number): number | null {
+  if (typeof raw !== "number" || !Number.isFinite(raw)) return null;
+  return Math.min(max, Math.max(min, Math.round(raw)));
+}
 
 /**
  * 从 key→value 读取器解析配置；非法值一律回退默认（不抛异常）。
@@ -62,5 +88,9 @@ export function readConfig(get: (key: string) => unknown): SdysyhjConfig {
     rpcSessionOpTimeoutMs = Math.max(SESSION_OP_TIMEOUT_MIN, Math.round(sessionTimeoutRaw));
   }
 
-  return { piRuntime, piPath, thinkingDefault, outputTailLines, sendMode, rpcSessionOpTimeoutMs };
+  // Issue #106：字号两基号（null = 继承态；越界钳制入合法域——宿主校验面）
+  const fontSize = readFontSize(get("fontSize"), FONT_SIZE_MIN, FONT_SIZE_MAX);
+  const monospaceFontSize = readFontSize(get("monospaceFontSize"), MONO_FONT_SIZE_MIN, MONO_FONT_SIZE_MAX);
+
+  return { piRuntime, piPath, thinkingDefault, outputTailLines, sendMode, rpcSessionOpTimeoutMs, fontSize, monospaceFontSize };
 }

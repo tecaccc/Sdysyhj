@@ -175,6 +175,22 @@
           "minimum": 1000,
           "description": "会话重建类 RPC 命令（新建/切换会话）的超时毫秒数，默认 90000（普通命令保持原有短档不动）。超时后自动探针分类：pi 仍在处理则提示稍候重试；无响应则自动重启 pi 并提示重试。激活期随子进程 spawn 读取（子进程自动重启时按最新值生效）。",
           "order": 8
+        },
+        "sdysyhj.fontSize": {
+          "type": "number",
+          "default": null,
+          "minimum": 12,
+          "maximum": 18,
+          "description": "聊天界面字号（px，合法域 12~18）：基号一动全 UI 等比缩放（消息正文/输入框/菜单/工具卡/设置屏）。设置屏「外观」分组可调；空/未设置 = 自动（跟随 VS Code 字号）。即时生效（config 推送热更，零重载）。",
+          "order": 9
+        },
+        "sdysyhj.monospaceFontSize": {
+          "type": "number",
+          "default": null,
+          "minimum": 10,
+          "maximum": 16,
+          "description": "代码与等宽文本字号（px，合法域 10~16）：消息代码块、工具卡参数/输出、shell 输出、diff。设置屏「外观」分组可调；空/未设置 = 自动（跟随界面字阶）。即时生效（config 推送热更，零重载）。",
+          "order": 10
         }
       }
     }
