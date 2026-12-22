@@ -17,7 +17,7 @@ import hljs from "highlight.js/lib/common";
 import { CommandMenuState } from "./render/commandMenu";
 import { FollowState } from "./render/followState";
 import { formatContextUsage } from "./render/format";
-import { MessageView } from "./render/messages";
+import { MessageView, svgIcon, TERMINAL_ICON_D, WARNING_ICON_D } from "./render/messages";
 import "./styles/styles.css";
 
 declare function acquireVsCodeApi(): {
@@ -369,6 +369,12 @@ function appendShellResultCard(entry: {
   card.dataset.shellId = entry.id;
   const head = document.createElement("div");
   head.className = "shell-result-head";
+  // Issue #88（C-⑩ 联动）：头部终端图标与 bash 工具卡同源身份（TERMINAL_ICON_D 与
+  // TOOL_ICONS.bash 同值单源——messages.ts 注册表导出复用，零第二实现体）。
+  const icon = document.createElement("span");
+  icon.className = "shell-result-icon";
+  icon.appendChild(svgIcon(TERMINAL_ICON_D));
+  head.appendChild(icon);
   const cmdEl = document.createElement("code");
   cmdEl.className = "shell-result-cmd";
   cmdEl.textContent = `$ ${entry.command}`;
@@ -579,7 +585,10 @@ function showError(message: string, hint?: string): void {
   card.setAttribute("role", "alert"); // Issue #99（U-08）：需用户行动的错误即时宣告（assertive）
   const title = document.createElement("div");
   title.className = "error-title";
-  title.textContent = `⚠ ${message}`;
+  // Issue #96（U-05）：警示 emoji 前缀 → 内联 SVG（WARNING_ICON_D 单源；随 .error-card 错误色
+  //  currentColor 变色，#47 口径）；textContent 纯文案零 emoji 残留。
+  title.appendChild(svgIcon(WARNING_ICON_D));
+  title.appendChild(document.createTextNode(message));
   card.appendChild(title);
   if (hint) {
     const hintEl = document.createElement("div");
@@ -619,7 +628,10 @@ function showExternalChangeBanner(detail: string): void {
   banner.className = "banner";
   banner.setAttribute("role", "status"); // Issue #99（U-08）：持久状态横幅 polite 宣告（非紧急侵入）
   const text = document.createElement("span");
-  text.textContent = `⚠ ${detail} 当前显示可能为陈旧状态。`;
+  // Issue #96（U-05）：警示 emoji 前缀 → 内联 SVG（WARNING_ICON_D 同源单源）。
+  text.className = "banner-text";
+  text.appendChild(svgIcon(WARNING_ICON_D));
+  text.appendChild(document.createTextNode(`${detail} 当前显示可能为陈旧状态。`));
   const refreshBtn = document.createElement("button");
   refreshBtn.textContent = "刷新";
   refreshBtn.addEventListener("click", () => {
@@ -2570,9 +2582,13 @@ document.getElementById("chat-main")!.appendChild(settingsScreenEl);
 
 // ---------- 设置屏交互 ----------
 
-/** 状态行写入（错误态变色；写入反馈/同步反馈/错误镜像三源共用）。 */
+/** 状态行写入（错误态变色 + #96 警示图标前缀；写入反馈/同步反馈/错误镜像三源共用）。 */
 function setSettingsStatus(text: string, isError = false): void {
-  settingsStatusEl.textContent = text;
+  // Issue #96（U-05）：错误态镜像的警示 emoji 前缀 → 内联 SVG（WARNING_ICON_D 单源；
+  //  调用方只传纯文本，图标决策内聚本函数单源）。
+  settingsStatusEl.textContent = "";
+  if (isError) settingsStatusEl.appendChild(svgIcon(WARNING_ICON_D));
+  settingsStatusEl.appendChild(document.createTextNode(text));
   settingsStatusEl.classList.toggle("settings-status-error", isError);
 }
 
@@ -2968,7 +2984,7 @@ function handleHostMessage(raw: unknown): void {
       // pendingWriteKey 同步撤销：失败后到达的下一帧快照不再误报「已保存」
       if (settingsRouteActive) {
         settingsPendingWriteKey = null;
-        setSettingsStatus(`⚠ ${msg.message}`, true);
+        setSettingsStatus(msg.message, true);
       }
       showError(msg.message, msg.hint);
       break;

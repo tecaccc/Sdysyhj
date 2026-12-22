@@ -108,11 +108,11 @@ describe("Issue #69 ② 五档全量采用（71 处硬编码收敛）", () => {
     expect(componentRules).not.toMatch(/font-size:\s*\d+px/);
   });
 
-  it("五档消费算术自洽：xs 13 / sm 35 / md 21 / lg 1 / xl 1 = 71（#73 头部钮 SVG 化：字符钮 font-size 面退役，xl 消费 2→1；#78 模型行元信息 chip 新增 xs 一处）", () => {
+  it("五档消费算术自洽：xs 14 / sm 37 / md 21 / lg 1 / xl 1 = 73（#73 头部钮 SVG 化：字符钮 font-size 面退役，xl 消费 2→1；#78 模型行元信息 chip 新增 xs 一处；TASK-056 #89：组头计数徽标 xs +1 + 总耗时/展开段 sm +2）", () => {
     const count = (token: string): number =>
       (componentRules.match(new RegExp(`font-size:\\s*var\\(${token}\\)`, "g")) ?? []).length;
-    expect(count("--sd-font-xs")).toBe(13);
-    expect(count("--sd-font-sm")).toBe(35);
+    expect(count("--sd-font-xs")).toBe(14);
+    expect(count("--sd-font-sm")).toBe(37);
     expect(count("--sd-font-md")).toBe(21);
     expect(count("--sd-font-lg")).toBe(1);
     // Issue #73：.header-actions button 由字符钮改图标钮（去文字性），font-size 消费面退役
@@ -120,6 +120,9 @@ describe("Issue #69 ② 五档全量采用（71 处硬编码收敛）", () => {
     expect(count("--sd-font-xl")).toBe(1);
     // Issue #78（TASK-051 富信息批）：.model-item-chip 新增 xs 消费 1 处（12→13）；
     // 思考次文本/信息卡字号继承父档（.model-selector sm / #input-bottom sm）零新增。
+    // TASK-056（#89，批次 C）：组头信息密度新增三处档值消费——.toolcard-group-count 计数
+    // 徽标 xs（13→14）+ .toolcard-group-elapsed 总耗时 / .toolcard-group-toggle 展开段
+    // sm（35→37，与 .toolcard-elapsed / .toolcard-status 同档对齐）。
   });
 
   it("宿主基档 --sd-font-size 保留四处（body/#input/.shell-gutter/.shell-overlay；基础层不动）", () => {

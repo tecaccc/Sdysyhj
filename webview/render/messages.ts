@@ -7,21 +7,18 @@
 // 每帧全量重排单帧即超 16.67ms 帧预算（R-05 机制类 ×18 频率复现，须退让重排粒度）；
 // message_final 整体替换该消息 DOM（权威终稿，全量重排兜底，终态一致）；大输出仅保留尾部
 // （outputTruncated 标记）。
-// Issue #53 阶段二（工具卡类型化渲染 + 活动分组 + 耗时显示）：类型化 body 分派 / routine
-// 连续卡分组 / elapsed 定格交接仅在 finalize 与终稿后状态事件（#D-04 迟到 toolcall_status）
+// Issue #53 阶段二（工具卡类型化渲染 + 活动分组 + 耗时显示）：类型化 body 分派 / 同名连续段
+// 分组（#89 聚合升级）/ elapsed 定格交接仅在 finalize 与终稿后状态事件（#D-04 迟到 toolcall_status）
 // 执行——一次性、事件驱动低频，流式热路径零进入；R37 rAF/节流分档与 thinking rAF 合批域
 // 零触碰（验收 5 性能红线）。
+// 批次 C 工具卡视觉三连（Issue #96/#88/#89，TASK-056）：#96 状态图标 SVG 化（emoji 六字符
+// 残留全清）、#88 工具身份图标注册表 TOOL_ICONS（按 toolName 分派 + 扳手兜底）、#89 聚合升级
+// （同名连续段 + 阈值 2 + 组头信息密度四要素）。
 
 import type { UiBlock, UiMessage } from "../../src/panel/messages";
 import { formatHHmm } from "./format";
 import { escapeText, renderMarkdown } from "./markdown";
 
-const STATUS_ICONS: Record<string, string> = {
-  running: "⏳",
-  success: "✔",
-  error: "✘",
-  aborted: "⊘",
-};
 const STATUS_LABELS: Record<string, string> = {
   running: "进行中",
   success: "成功",
@@ -29,14 +26,83 @@ const STATUS_LABELS: Record<string, string> = {
   aborted: "已中止",
 };
 
+/** Issue #96（U-05）：警示图标（三角+叹号）——消息级 errorMessage 行（messages.ts）与
+ *  main.ts 错误卡标题/外部修改横幅/设置状态行错误态（警示字形三容）共用单源导出。 */
+export const WARNING_ICON_D = "M8 2.5 13.5 13h-11zM8 6.5v3.5M8 12.2h.01";
+
+/** Issue #96（U-05）：停止图标（方框）——消息级「已中止」标记行（aborted-marker）与
+ *  toolcall aborted 态状态图标共用。 */
+export const STOP_ICON_D = "M3.5 3.5h9v9h-9z";
+
+/** Issue #96（U-05）状态图标族 D-path（emoji 四字符全清 → 内联 SVG；#47 视觉语言口径同源：
+ *  16 视框 + stroke currentColor 1.7px + round cap/join，随 VS Code 主题变色）。四态形：
+ *  running = 旋转盘（315° 弧，CSS 动画 .sd-spin；reduced-motion 静态降级——圆盘轮廓 + 文案
+ *  仍自述进行中语义，#48 口径）、success = 对勾、error = 叉、aborted = 停止方框。 */
+const STATUS_ICON_D: Record<string, string> = {
+  running: "M13.5 8a5.5 5.5 0 1 1-1.61-3.89",
+  success: "M3 8.5l3.5 3.5L13 4.5",
+  error: "M4 4l8 8M12 4l-8 8",
+  aborted: STOP_ICON_D,
+};
+
 /** Issue #47 工具卡图标路径：扳手轮廓（🔧 emoji → 内联 SVG）。几何沿 Lucide（ISC License，
  *  与本仓 MIT 兼容）wrench 24 基准 2/3 缩放至 16 视框。 */
 const WRENCH_ICON_D =
   "M9.8 4.2a0.7 0.7 0 0 0 0 0.9l1.1 1.1a0.7 0.7 0 0 0 0.9 0l2.5-2.5a4 4 0 0 1-5.3 5.3l-4.6 4.6a1.4 1.4 0 0 1-2-2l4.6-4.6a4 4 0 0 1 5.3-5.3l-2.5 2.5z";
 
-/** Issue #47 思考块图标路径：气泡轮廓（💭 emoji → 内联 SVG，与扳手同规格——单一视觉体系）。
+/** Issue #47 思考块图标路径：气泡轮廓（emoji → 内联 SVG，与扳手同规格——单一视觉体系）。
  *  几何沿 Lucide message-circle 24 基准 2/3 缩放至 16 视框。 */
 const THINKING_ICON_D = "M5.3 13.3A6 6 0 1 0 2.7 10.7L1.3 14.7z";
+
+// ---------- Issue #88 工具身份图标注册表（bash/read/edit/write/grep/find/ls + 扳手兜底） ----------
+
+/** Issue #88：终端提示符图标（bash 卡 + shell 输出卡联动同源，main.ts 消费）。 */
+export const TERMINAL_ICON_D = "M2.5 4.5 7 8l-4.5 3.5M9 11.5h4.5";
+/** Issue #88：文档轮廓 + 文字行（read 只读语义）。 */
+const FILE_TEXT_ICON_D = "M3.5 2h6l3 3v8.5h-9zM9.5 2v3h3M5.5 8h5M5.5 10.5h3.5";
+/** Issue #88：笔（edit 修改语义：斜笔身 + 笔尖三角）。 */
+const PENCIL_ICON_D = "M3.5 12.5l.8-3L11 2.8l2.2 2.2-6.7 6.7-3 .8z";
+/** Issue #88：文档 + 加号（write 新建/写入语义）。 */
+const FILE_PLUS_ICON_D = "M3.5 2h6l3 3v8.5h-9zM9.5 2v3h3M8 6.8v4.4M5.8 9h4.4";
+/** Issue #88：放大镜（grep/find 检索语义：圆 + 柄）。 */
+const SEARCH_ICON_D = "M2.2 7a4.8 4.8 0 1 0 9.6 0 4.8 4.8 0 1 0-9.6 0M10.4 10.4 13.8 13.8";
+/** Issue #88：文件夹（ls 目录列举语义）。 */
+const FOLDER_ICON_D = "M2 3.5h4l1.5 2H14v8H2z";
+
+/** Issue #88 工具身份图标注册表：按 toolName 分派 D-path（规格沿 #47 口径：16 视框 +
+ *  stroke currentColor 1.7px + Lucide ISC License 几何基准）。查表失败 → 扳手兜底
+ *  （WRENCH_ICON_D 保留为 default，#47 交付面零回退）。边界（Issue #88「不做」节，正文权威）：
+ *  文件语言图标（read .py → Python 语言角标）独立立项不实现——注册表键 = 工具名，与文件
+ *  扩展名零耦合（TASK-056 边界豁留注记）。 */
+export const TOOL_ICONS: Record<string, string> = {
+  bash: TERMINAL_ICON_D,
+  read: FILE_TEXT_ICON_D,
+  edit: PENCIL_ICON_D,
+  write: FILE_PLUS_ICON_D,
+  grep: SEARCH_ICON_D,
+  find: SEARCH_ICON_D,
+  ls: FOLDER_ICON_D,
+};
+
+/** Issue #88：工具身份图标查表（查表失败 → 扳手兜底，静默零报错——Issue 验收 2）。 */
+export function toolIconD(toolName: string): string {
+  return TOOL_ICONS[toolName] ?? WRENCH_ICON_D;
+}
+
+/** Issue #88：组头成员工具图标集合（成员 toolName 序去重 + 前 3 个并列，超出省略——组头
+ *  自述成员构成）。同名连续段聚合（#89 语义）下恒收敛 1 枚；去重/封顶机制按 Issue #88
+ *  原规格保留，混合段聚合如后续放开即自然生效。 */
+export function toolGroupIconDs(toolNames: string[]): string[] {
+  const seen = new Set<string>();
+  const ds: string[] = [];
+  for (const name of toolNames) {
+    if (seen.has(name)) continue;
+    seen.add(name);
+    ds.push(toolIconD(name));
+    if (ds.length === 3) break;
+  }
+  return ds;
+}
 
 /** R-37/Issue #39 大 buffer 分档阈值（导出可测常量，门禁 test/unit/messages-render-budget.test.ts 断言）。
  *  量纲 = buffer.length（UTF-16 码元数）：全量重排成本（marked 词法 token / DOM 节点数）随码元而非
@@ -52,10 +118,11 @@ export const R37_RENDER_THROTTLE_MS = 80;
 
 // ---------- Issue #53 阶段二：工具卡类型化渲染 + 活动分组 + 耗时显示 ----------
 
-/** Issue #53 阶段二：连续 routine 工具卡折叠为一行组卡的最小连续数（导出可测常量，R37 先例）。
- *  连续 read/search 族 + success 终态 + 用户未手动展开的卡 ≥ 此值才折叠；错误/中止卡与
- *  展开过的卡不折（其所在段断开重新计数）。人类裁决口径 = Issue #53 阶段二方案「≥3」。 */
-export const TOOL_GROUP_MIN_RUN = 3;
+/** Issue #53 阶段二 → Issue #89 聚合升级：连续同名工具卡折叠为一行组卡的最小连续数（导出
+ *  可测常量，R37 先例）。连续同名工具 + success 终态 + 用户未手动展开的卡 ≥ 此值才折叠；
+ *  错误/中止卡与展开过的卡不折（其所在段断开重新计数）。人类观感口径 = Issue #89「多个
+ *  工具调用会聚合到一个里面进行显示」（阶段二保守值 3 → 2 下调）。 */
+export const TOOL_GROUP_MIN_RUN = 2;
 
 /** Issue #53 阶段二：read 输出首尾预览行数 N（导出可测常量）。输出行数 > 2N → 折叠为
  *  首 N 行 + 展开钮 + 尾 N 行（点击展开全量）；≤ 2N 全量直出（折叠零收益不折叠）。 */
@@ -68,9 +135,6 @@ export const TOOL_DIFF_COLLAPSE_LINES = 40;
 /** Issue #53 阶段二：elapsed 刷新粒度（500ms setInterval，方案定值）。粗粒度刻意——
  *  计时显示不进流式渲染热路径（独立于 R37 rAF/节流分档体系）。 */
 export const TOOL_ELAPSED_TICK_MS = 500;
-
-/** Issue #53 阶段二：routine 工具族（活动分组对象 = 只读类工具：read + 检索族 grep/find/ls）。 */
-const ROUTINE_TOOL_NAMES: ReadonlySet<string> = new Set(["read", "grep", "find", "ls"]);
 
 /** 工具卡计时态（Issue #53 阶段二耗时显示）：流式视图在终稿整体重建（message_final 替换 DOM）
  *  时经 captureTiming/adoptTiming 跨视图交接——终稿块不带时间戳（宿主协议零改动），唯一
@@ -107,8 +171,9 @@ function el<K extends keyof HTMLElementTagNameMap>(
  *  随 VS Code 主题前景色自适应；零 emoji/图标字体依赖——emoji 在 12px 下跨平台渲染差、不随主题
  *  变色、基线不齐，CSP 不动）。统一规格：13×13 渲染 + opacity 0.85 + fill:none 描边（1.7px/16
  *  视框，round cap/join）；容器 span 以 inline-flex 垂直居中（styles.css .toolcard-icon/
- *  .thinking-icon）。 */
-function svgIcon(d: string): SVGSVGElement {
+ *  .thinking-icon）。#96/#88（TASK-056）升为导出单源——main.ts 错误卡/横幅/状态行/shell
+ *  输出卡图标联动消费，零第二实现体。 */
+export function svgIcon(d: string): SVGSVGElement {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 16 16");
   svg.setAttribute("width", "13");
@@ -124,6 +189,16 @@ function svgIcon(d: string): SVGSVGElement {
   path.setAttribute("stroke-linecap", "round");
   path.setAttribute("stroke-linejoin", "round");
   svg.appendChild(path);
+  return svg;
+}
+
+/** Issue #96（U-05）：状态图标节点（toolcard-status 内嵌；running 态挂 .sd-spin 旋转类
+ *  ——styles.css reduce 块静态降级；未知状态零图标，沿用旧「查不到 → 空图标」口径仅出文案）。 */
+function statusIcon(status: string): SVGSVGElement | null {
+  const d = STATUS_ICON_D[status];
+  if (d === undefined) return null;
+  const svg = svgIcon(d);
+  if (status === "running") svg.classList.add("sd-spin");
   return svg;
 }
 
@@ -349,6 +424,21 @@ class ToolCardView extends BlockView {
    *  热路径红线：类型化重排不进流式 delta 路径）。 */
   private bodyFinalized = false;
 
+  /** Issue #89 组头信息密度读取面（MessageView.buildToolGroup 只读消费）：工具名（组头
+   *  「名称 × N」+ 成员图标集合分派）、单行摘要（首成员预览）、定格耗时（总耗时求和；
+   *  null = 无计时成员不计入——历史重放零时源不杜撞）。 */
+  get memberToolName(): string {
+    return this.toolName;
+  }
+
+  get memberSummary(): string {
+    return this.summary;
+  }
+
+  get memberFrozenMs(): number | null {
+    return this.timing.frozenMs;
+  }
+
   constructor(
     private readonly toolCallId: string,
     private readonly toolName: string,
@@ -358,9 +448,10 @@ class ToolCardView extends BlockView {
     const card = el("div", "toolcard");
     const details = el("details", "toolcard-details");
     const summaryEl = el("summary", "toolcard-head");
-    // Issue #47：🔧 emoji → 内联 SVG 扳手（svgIcon 规格注见上）；状态图标与 #D-10 定宽布局不动。
+    // Issue #88 工具身份图标：按 toolName 查表分派（查表失败 → 扳手兜底，#47 视觉语言不变）；
+    // 状态段（#96 SVG 化）与 #D-10 定宽布局不动。
     const icon = el("span", "toolcard-icon");
-    icon.appendChild(svgIcon(WRENCH_ICON_D));
+    icon.appendChild(svgIcon(toolIconD(toolName)));
     summaryEl.appendChild(icon);
     summaryEl.appendChild(el("span", "toolcard-name", toolName));
     summaryEl.appendChild(el("span", "toolcard-summary"));
@@ -491,7 +582,13 @@ class ToolCardView extends BlockView {
     const copyBtn = this.root.querySelector(".toolcard-copy") as HTMLElement | null;
     if (summaryTextEl) summaryTextEl.textContent = this.summary || compact(this.argsBuffer);
     if (statusEl) {
-      statusEl.textContent = `${STATUS_ICONS[this.status] ?? ""} ${STATUS_LABELS[this.status] ?? this.status}`;
+      // Issue #96（U-05）：状态图标 SVG 化——图标段（statusIcon，随 status-* 色系 currentColor
+      //  变色；running 携 .sd-spin 旋转）+ 文案段（STATUS_LABELS）行内排布（CSS gap 代偿原
+      //  字面空格；textContent 纯文案零 emoji 残留）。
+      statusEl.textContent = "";
+      const icon = statusIcon(this.status);
+      if (icon) statusEl.appendChild(icon);
+      statusEl.appendChild(document.createTextNode(STATUS_LABELS[this.status] ?? this.status));
       statusEl.className = `toolcard-status status-${this.status}`;
     }
     if (argsEl) argsEl.textContent = this.argsBuffer;
@@ -838,7 +935,7 @@ export class MessageView {
 
   /** message_final：整体替换该消息 DOM（权威终稿）。Issue #53 阶段二：终稿一次性执行——
    *  ①旧流式视图计时态/展开态采集（耗时交接 + 分组豁免）；②类型化 body（分派表）；
-   *  ③活动分组（连续 routine 卡 ≥ TOOL_GROUP_MIN_RUN 折叠为一行组卡）。均不进流式热路径。 */
+   *  ③活动分组（连续同名工具卡 ≥ TOOL_GROUP_MIN_RUN 折叠为一行组卡，#89 语义）。均不进流式热路径。 */
   finalize(message: UiMessage): void {
     this.finalized = true;
     // Issue #53 阶段三:终态清除流式指示(stream-cursor + pulse dots)
@@ -869,10 +966,13 @@ export class MessageView {
         view.adoptTiming(timingByTool.get(block.id) ?? { startAt: null, frozenMs: null });
       }
     });
-    // Issue #53 阶段二活动分组：连续 routine（read/search 族）+ success 终态 + 未被用户手动
-    // 展开的卡成段，段长 ≥ TOOL_GROUP_MIN_RUN 折叠为一行组卡；错误/中止卡与展开卡断段不折。
+    // Issue #89 聚合升级：连续同名工具（bash×N / edit×N / read×N 同构——任意工具，
+    // routine 只读族限定退役）+ success 终态 + 未被用户手动展开的卡成段，段长 ≥
+    // TOOL_GROUP_MIN_RUN 折叠为一行组卡；错误/中止卡与展开卡断段不折（既有规则不动）；
+    // 段内混合工具名不聚（跨工具合并组语义模糊保守不聚——Issue #89 边界声明）。
     const appendNodes: HTMLElement[] = [];
     let run: ToolCardView[] = [];
+    let runTool: string | null = null;
     const flushRun = (): void => {
       if (run.length >= TOOL_GROUP_MIN_RUN) {
         appendNodes.push(this.buildToolGroup(run));
@@ -880,50 +980,82 @@ export class MessageView {
         for (const view of run) appendNodes.push(view.root);
       }
       run = [];
+      runTool = null;
     };
     message.blocks.forEach((block, index) => {
       const view = views[index];
-      if (
+      const tool = block.type === "toolcall" ? block.tool : null;
+      const groupable =
         view instanceof ToolCardView &&
+        tool !== null &&
         block.type === "toolcall" &&
         block.status === "success" &&
-        ROUTINE_TOOL_NAMES.has(block.tool) &&
-        !expandedToolCallIds.has(block.id)
-      ) {
+        !expandedToolCallIds.has(block.id);
+      if (groupable && (run.length === 0 || runTool === tool)) {
         run.push(view);
+        runTool = tool;
         return;
       }
       flushRun();
+      if (groupable) {
+        run.push(view);
+        runTool = tool;
+        return;
+      }
       if (view) appendNodes.push(view.root);
     });
     flushRun();
     for (const node of appendNodes) this.bodyEl.appendChild(node);
     if (message.aborted) {
-      this.bodyEl.appendChild(el("div", "aborted-marker", "⏹ 已中止"));
+      // Issue #96（U-05）：停止图标 SVG 化（STOP_ICON_D，随 .status-aborted 同系降调色）。
+      const marker = el("div", "aborted-marker");
+      marker.appendChild(svgIcon(STOP_ICON_D));
+      marker.appendChild(document.createTextNode("已中止"));
+      this.bodyEl.appendChild(marker);
     }
     if (message.errorMessage) {
-      this.bodyEl.appendChild(el("div", "message-error", `⚠ ${message.errorMessage}`));
+      // Issue #96（U-05）：警示图标 SVG 化（WARNING_ICON_D，随 .message-error 错误色 currentColor）。
+      const errorRow = el("div", "message-error");
+      errorRow.appendChild(svgIcon(WARNING_ICON_D));
+      errorRow.appendChild(document.createTextNode(message.errorMessage));
+      this.bodyEl.appendChild(errorRow);
     }
     this.root.classList.toggle("message-aborted", message.aborted === true);
     this.root.classList.toggle("message-error-message", Boolean(message.errorMessage));
   }
 
-  /** Issue #53 阶段二活动分组：一行组卡「读取 × N · 展开」（details 折叠；展开平铺成员卡，
-   *  头部文案随 open 态切换展开/收起）。routine 族只读语义统一记「读取」。 */
+  /** Issue #89 聚合升级组头信息密度（对齐成熟组卡形态，原「读取 × N · 展开/收起」纯文字
+   *  组头升级）：名称×N（字面工具名，与 .toolcard-name 同源——「bash × 2」）+ 计数徽标
+   *  （N 着色徽标，status 色系——组员恒 success）+ 总耗时（成员定格耗时求和，无计时成员
+   *  不计入；全员无时源零显示）+ 首成员摘要预览（ellipsis 摘要位）+ 展开/收起切换段
+   *  （toggle 事件驱动，#53 阶段二交互零改动）；组头图标 = 成员工具图标集合（#88 注册表
+   *  同源，前 3 去重并列——同名段恒 1 枚）。展开仍 details 平铺成员卡（既有交互零改动）。 */
   private buildToolGroup(members: ToolCardView[]): HTMLElement {
+    const toolName = members[0].memberToolName; // 同名连续段恒单工具名（混合段不聚）
     const wrap = el("div", "blk blk-toolcall-group");
     const details = el("details", "toolcard-group");
     const head = el("summary", "toolcard-group-head");
-    const icon = el("span", "toolcard-icon");
-    icon.appendChild(svgIcon(WRENCH_ICON_D));
-    const label = el("span", "toolcard-group-label");
-    const setLabel = (): void => {
-      label.textContent = `读取 × ${members.length} · ${details.open ? "收起" : "展开"}`;
+    const icons = el("span", "toolcard-group-icons");
+    for (const d of toolGroupIconDs(members.map((m) => m.memberToolName))) {
+      const icon = el("span", "toolcard-icon");
+      icon.appendChild(svgIcon(d));
+      icons.appendChild(icon);
+    }
+    head.appendChild(icons);
+    head.appendChild(el("span", "toolcard-group-label", `${toolName} × ${members.length}`));
+    head.appendChild(el("span", "toolcard-group-count status-success", String(members.length)));
+    head.appendChild(el("span", "toolcard-group-summary", members[0].memberSummary));
+    const frozenMs = members.map((m) => m.memberFrozenMs).filter((v): v is number => v !== null);
+    const elapsedEl = el("span", "toolcard-group-elapsed");
+    if (frozenMs.length > 0) elapsedEl.textContent = formatElapsed(frozenMs.reduce((a, b) => a + b, 0));
+    head.appendChild(elapsedEl);
+    const toggle = el("span", "toolcard-group-toggle");
+    const setToggle = (): void => {
+      toggle.textContent = details.open ? "收起" : "展开";
     };
-    details.addEventListener("toggle", setLabel);
-    setLabel();
-    head.appendChild(icon);
-    head.appendChild(label);
+    details.addEventListener("toggle", setToggle);
+    setToggle();
+    head.appendChild(toggle);
     const body = el("div", "toolcard-group-body");
     for (const member of members) body.appendChild(member.root);
     details.appendChild(head);

@@ -340,6 +340,31 @@ describe("C-⑩ 输出卡：等宽 + exit 状态色三档 + 超时/无法执行�
     expect(cssRules(css, ".shell-result-ok")).toMatch(/color:\s*var\(--sd-success\)/);
     expect(cssRules(css, ".shell-result-fail")).toMatch(/color:\s*var\(--sd-error\)/);
   });
+
+  it("Issue #88（C-⑩ 联动）输出卡头部终端图标：与 bash 工具卡同源身份（D-path 测试侧字面量锚 + #47 规格）", () => {
+    // TASK-056（#88）：shell 输出卡头部补终端图标（svgIcon(TERMINAL_ICON_D) 单源——与
+    // TOOL_ICONS.bash 同值；测试侧字面量 = TERMINAL 形，实现换形即红）。头部结构其余零改动。
+    resetShellFixtures();
+    sendShellResult({ id: "shell-88", command: "echo hi", exitCode: 0, output: "hi" });
+    const card = messagesEl().querySelector(".shell-result-card") as HTMLElement;
+    const icon = card.querySelector(".shell-result-icon") as HTMLElement;
+    expect(icon).not.toBeNull();
+    // 头部首个子节点（$ 命令行之前——与 bash 工具卡「图标在头」同构位）
+    expect(card.querySelector(".shell-result-head")?.firstElementChild).toBe(icon);
+    const svg = icon.querySelector("svg") as SVGSVGElement;
+    expect(svg.getAttribute("viewBox")).toBe("0 0 16 16");
+    expect(svg.getAttribute("fill")).toBe("none");
+    expect((svg.querySelector("path") as SVGPathElement).getAttribute("stroke")).toBe("currentColor");
+    expect((svg.querySelector("path") as SVGPathElement).getAttribute("stroke-width")).toBe("1.7");
+    // 终端提示符形（>_：两个 M 段；与 bash 工具卡同源单值）
+    expect((svg.querySelector("path") as SVGPathElement).getAttribute("d")).toBe(
+      "M2.5 4.5 7 8l-4.5 3.5M9 11.5h4.5"
+    );
+    // 既有头部结构零回归：$ cmd + 状态 + 耗时段仍在
+    expect(card.querySelector(".shell-result-cmd")?.textContent).toBe("$ echo hi");
+    expect(card.querySelector(".shell-result-status")?.textContent).toBe("exit 0");
+    expect(card.querySelector(".shell-result-meta")?.textContent).toBe("0.0s");
+  });
 });
 
 // ---------- ④ 标记块组成 + 「不发送」零泄漏 ----------

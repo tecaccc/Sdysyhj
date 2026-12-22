@@ -452,7 +452,9 @@ body {
 }
 
 /* Issue #47：🔧 emoji → 内联 SVG 扳手（currentColor stroke，主题自适应）；容器 inline-flex
-   垂直居中 13×13 图标（发送按钮先例同视觉语言）。状态图标（⏳✔✘⊘）与 #D-10 定宽布局不动。 */
+   垂直居中 13×13 图标（发送按钮先例同视觉语言）。#88：扳手降为兑底，按 toolName 分派
+   （bash 终端/read 文档/edit 笔/write 新建/grep·find 放大镜/ls 文件夹）。状态图标与
+   #D-10 定宽布局不动（状态图标 #96 SVG 化见 .toolcard-status）。 */
 .toolcard-icon {
   display: inline-flex;
   align-items: center;
@@ -468,9 +470,26 @@ body {
   font-family: var(--sd-font-mono);
 }
 
+/* Issue #96（U-05）状态图标 SVG 化：图标段（statusIcon：running 旋转盘/对勾/叉/停止）
+   + 文案段行内排布（gap 代偿原字面空格，xs 档 token）；色随 .status-* 色系 currentColor（主题自适应）。 */
 .toolcard-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sd-space-xs);
   flex-shrink: 0;
   font-size: var(--sd-font-sm);
+}
+
+/* Issue #96（U-05）：running 旋转盘动画（1s 线性匀速）；reduced-motion 降级见下方
+   输入区 reduce 块（#48 口径——静态圆盘轮廓 + 「进行中」文案仍自述语义）。 */
+@keyframes sd-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.sd-spin {
+  animation: sd-spin 1s linear infinite;
 }
 
 .status-running {
@@ -594,13 +613,20 @@ body {
   user-select: none;
 }
 
+/* Issue #96（U-05）：消息级标记行图标 + 文案行内排布（停止/警示 SVG，随既有色系 currentColor）。 */
 .aborted-marker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   opacity: 0.75;
   font-size: var(--sd-font-md);
   margin-top: var(--sd-space-xs);
 }
 
 .message-error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   color: var(--sd-error);
   font-size: var(--sd-font-md);
   margin-top: var(--sd-space-xs);
@@ -622,6 +648,13 @@ body {
   padding: 6px 26px 6px var(--sd-space-sm);
   margin: var(--sd-space-xs) 0;
   font-size: var(--sd-font-md);
+}
+
+/* Issue #96（U-05）：错误卡标题行——警示 SVG + 文案行内排布（随 .error-card 错误色 currentColor）。 */
+.error-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .error-hint {
@@ -659,6 +692,13 @@ body {
   padding: 6px var(--sd-space-sm);
   margin: var(--sd-space-xs) 0;
   font-size: var(--sd-font-md);
+}
+
+/* Issue #96（U-05）：横幅文本段——警示 SVG + 文案行内排布（随横幅警示色 currentColor）。 */
+.banner-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .banner button {
@@ -842,6 +882,12 @@ body {
   /* Issue #53 阶段三:全部流式动效降级静态(reduce 口径先例 #48) */
   .stream-cursor,
   .stream-pulse-dots {
+    animation: none;
+  }
+
+  /* Issue #96（U-05）：工具卡状态图标旋转盘降级静态（#48 口径——圆盘轮廓 + 「进行中」
+     文案仍自述运行语义，零动画残留）。 */
+  .sd-spin {
     animation: none;
   }
 
@@ -1706,7 +1752,7 @@ pre code.hljs {
   opacity: 0.8;
 }
 
-/* 活动分组：一行组卡（连续 routine 卡 ≥3 折叠；details 默认关） */
+/* 聚合（Issue #89 聚合升级）：一行组卡（连续同名工具卡 ≥2 折叠；details 默认关） */
 .blk-toolcall-group {
   margin: var(--sd-space-xs) 0;
 }
@@ -1729,8 +1775,58 @@ pre code.hljs {
   user-select: none;
 }
 
+/* Issue #89 聚合升级：一行组卡（连续同名工具卡 ≥2 折叠，任意工具；details 默认关）。
+   组头信息密度四要素：图标集合（#88 成员工具图标前 3 去重并列，同名段恒 1 枚）+
+   名称×N + 计数徽标（status 色系）+ 总耗时求和 + 首摘要预览 + 展开/收起切换段。 */
+.toolcard-group-icons {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sd-space-xs);
+  flex-shrink: 0;
+}
+
 .toolcard-group-label {
   opacity: 0.85;
+  flex-shrink: 0;
+  font-family: var(--sd-font-mono);
+}
+
+/* 计数徽标：色由同挂 .status-success 既有规则承担（本规则零 color 声明，exit 徽标同口径）。 */
+.toolcard-group-count {
+  flex-shrink: 0;
+  font-size: var(--sd-font-xs);
+  border-radius: 999px;
+  padding: 0 var(--sd-space-sm);
+  background: var(--sd-code-bg);
+}
+
+/* 首成员摘要预览（截断机制对齐 .toolcard-summary：定宽列内 ellipsis）。 */
+.toolcard-group-summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.8;
+  font-family: var(--sd-font-mono);
+}
+
+/* 总耗时求和（成员定格耗时求和；无时源空态零占位——.toolcard-elapsed 同口径）。 */
+.toolcard-group-elapsed {
+  flex-shrink: 0;
+  font-size: var(--sd-font-sm);
+  font-family: var(--sd-font-mono);
+  opacity: 0.75;
+}
+
+.toolcard-group-elapsed:empty {
+  display: none;
+}
+
+.toolcard-group-toggle {
+  flex-shrink: 0;
+  font-size: var(--sd-font-sm);
+  opacity: 0.7;
 }
 
 .toolcard-group-body {
@@ -2087,6 +2183,13 @@ pre code.hljs {
   width: 100%;
 }
 
+/* Issue #88（C-⑩ 联动）：头部终端图标（与 bash 工具卡同源身份；baseline 行内居中）。 */
+.shell-result-icon {
+  display: inline-flex;
+  align-self: center;
+  flex-shrink: 0;
+}
+
 .shell-result-cmd {
   font-family: var(--sd-font-mono);
   font-weight: var(--sd-font-semibold);
@@ -2262,7 +2365,11 @@ pre code.hljs {
   color: var(--sd-fg-muted);
 }
 
+/* Issue #96（U-05）：错误态镜像行（设置屏）——警示 SVG + 文案行内排布；非错误态零图标零占位。 */
 .settings-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: var(--sd-font-sm);
   color: var(--sd-fg-muted);
 }

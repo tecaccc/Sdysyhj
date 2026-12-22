@@ -165,13 +165,14 @@ describe("Issue #70 ② space/radius 全量采用（清零哨兵 + 算术自洽�
     expect(componentRules).not.toMatch(/border-radius:\s*\d+px(?!)/);
     const pills = componentRules.match(/border-radius:\s*999px/g) ?? [];
     const circles = componentRules.match(/border-radius:\s*50%/g) ?? [];
-    expect(pills.length).toBe(13);
+    // TASK-056（#89）：组头计数徽标 .toolcard-group-count 新增 999px pill +1（13→14）。
+    expect(pills.length).toBe(14);
     expect(circles.length).toBe(1); // .sidebar-dot（#74 三钮出列后余唯一）
   });
 
-  it("算术自洽：space 四档消费 73/34/1/1 + 三档圆角 32/1/3 = 109 + 36 全量引用（#78 chip 组 gap/padding xs +2 + 信息卡标题 gap sm +1；#78 chip/#79 信息卡 radius-sm +2）", () => {
-    expect(consumption("--sd-space-xs")).toBe(73);
-    expect(consumption("--sd-space-sm")).toBe(34);
+  it("算术自洽：space 四档消费 75/35/1/1 + 三档圆角 32/1/3 = 112 + 36 全量引用（#78 chip 组 gap/padding xs +2 + 信息卡标题 gap sm +1；#78 chip/#79 信息卡 radius-sm +2；TASK-056 #96/#89：状态段与组头图标集 gap xs +2 + 徽标 padding sm +1）", () => {
+    expect(consumption("--sd-space-xs")).toBe(75);
+    expect(consumption("--sd-space-sm")).toBe(35);
     expect(consumption("--sd-space-md")).toBe(1);
     expect(consumption("--sd-space-lg")).toBe(1);
     expect(consumption("--sd-radius-sm")).toBe(32);
@@ -189,9 +190,12 @@ describe("Issue #70 ② space/radius 全量采用（清零哨兵 + 算术自洽�
     // 新增 xs 消费 +2（71→73）+ .model-item-main gap sm 消费 +1（33→34）；
     // .model-item-chip / .usage-card 新增 radius-sm 消费 +2（30→32）；信息卡密度面走
     // 6px/10px 字面域（.sidebar-item 同口径）零新增 space 档值。
-    const spaceSum = [73, 34, 1, 1].reduce((a, b) => a + b, 0);
+    // TASK-056（#96/#89，批次 C）：#96 状态段 .toolcard-status gap 收编 xs 档（值不变）+
+    // #89 组头图标集 .toolcard-group-icons gap xs +2（73→75）；#89 计数徽标
+    // .toolcard-group-count padding sm +1（34→35）；999px pill 属形态白名单非档值。
+    const spaceSum = [75, 35, 1, 1].reduce((a, b) => a + b, 0);
     const radiusSum = [32, 1, 3].reduce((a, b) => a + b, 0);
-    expect(spaceSum).toBe(109);
+    expect(spaceSum).toBe(112);
     expect(radiusSum).toBe(36);
   });
 });
