@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.36 — 屎山阈值治理重构(#113,纯内部重构)
+
+- **main.ts 凝聚域拆分**:3488→2623 行(< 3000 阈值线)——设置屏域 625 行 + 会话下拉域 280 行纯搬运提取至 webview/main/{settingsScreen,sessionsMenu}.ts;守恒算术闭合;逐字节等价独立核验亲证(接线白名单外零差异);运行时等价(ui-golden-dom 重建 bundle 10/10)
+- **拆分等价性锚门禁**:webview-split-guard 3 例(行数守恒/域单驻/模块存在性)——后续域演进防漂移防线
+- 零用户可见变化(纯内部结构重构);styles.css/chatPanel 豁免裁决留档(未越线)
+- 追溯:任务单 TASK-066(重构批);核验 report-batch113-t113 PASS(r21 干净检出;守恒自算闭合;基线三段 unified diff 全量亲读;变异 5 轮红含两自创)
+
 ## 0.1.35 — 新反馈批收官 G4(#109/#110)
 
 - **用量圆形进度指示器**(#109):线性条+微文本对退役 → 28×28 SVG 双环(底环 muted + 进度环 dashoffset 整数直算;三档描边色 75/90;空态 title 双语义;reduced-motion 随迁)——#81 hover title 数值面零丢失
