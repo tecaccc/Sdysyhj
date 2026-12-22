@@ -29,6 +29,11 @@
   --sd-font-medium: 500;
   --sd-letter-spacing: 0.01em;
   --sd-line-height-body: 1.7;
+  /* ---------- Issue #87 ④排版舒适度：UI 行高分档两 token（字面值锚定 = 断言面唯一被测源） ----------
+     成熟体系三层：控件/菜单行 1.4（紧凑）；列表条目 1.45（紧凑列表）；正文 1.7（#69 既有档
+     保持不动）。两档均为行内控件/列表面新增，正文与描述文本不消费（层级靠行距差非全加高）。 */
+  --sd-leading-ui: 1.4;
+  --sd-leading-compact: 1.45;
 
   /* ---------- Issue #70 ③间距与圆角韵律：space 五档 + 圆角三档 token（字面值锚定 = 断言面 ① 唯一被测源） ----------
      space 五档（4/8/12/20/32）承载块级韵律间距；组件内密度字面值（气泡 10px 14px、卡头
@@ -96,15 +101,15 @@
   --sd-disc-fg: var(--sd-bg);
 
   /* ---------- Issue #71 ④动效体系：缓动与过渡时长 token（字面值锚定 = 断言面 ① 唯一被测源） ----------
-     三 token：--sd-ease-out 单一缓动（swift-out，控制点 .22/1/.36/1 字面锚定，后调须走新 Issue）；
-     两档过渡时长语义分派——fast 60ms = 悬停/焦点反馈档（.usage-bar-fill
-     宽度 / 交互族 fill 渐变），move 160ms = 面板/浮层展开档（#session-sidebar 折叠宽，原 120ms
-     散写按面板展开语义归位）。归位口径：既有零散过渡时长全量归位 token（组件规则域
-     grep 1[0-9]{2}ms 零残留，本 :root 为唯一合法出现区）；pulse 工作指示器（1.4s/1.6s/1s）
-     为 #71 边界明示保留原样不收编；reduce 降级块逐选择器继承在位（#48 口径）。 */
+     token：--sd-ease-out 单一缓动（swift-out，控制点 .22/1/.36/1 字面锚定，后调须走新 Issue）；
+     过渡时长语义分派——fast 60ms = 悬停/焦点反馈档（.usage-bar-fill 宽度 / 交互族 fill 渐变）。
+     【Issue #86 退役注记】move 160ms 档（面板/浮层展开档）随 #session-sidebar 折叠宽唯一
+     消费面整体退役（侧栏形态退役 + 弹层族 hidden 即时显隐零过渡面）——token 同步退役，
+     复活时须走新 Issue。归位口径：既有零散过渡时长全量归位 token（组件规则域 grep
+     1[0-9]{2}ms 零残留，本 :root 为唯一合法出现区）；pulse 工作指示器（1.4s/1.6s/1s）为
+     #71 边界明示保留原样不收编；reduce 降级块逐选择器继承在位（#48 口径）。 */
   --sd-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --sd-transition-fast: 60ms var(--sd-ease-out);
-  --sd-transition-move: 160ms var(--sd-ease-out);
 
   /* 映射层补全：69 处散写全量收敛的其余宿主变量（同「一处 fallback」口径） */
   --sd-input-bg: var(--vscode-input-background, rgba(128, 128, 128, 0.15));
@@ -166,11 +171,19 @@
 body {
   font-family: var(--sd-font);
   font-size: var(--sd-font-size);
+  /* Issue #87 ①：跨平台 x-height 归一（全仓零 → 全站口径；三平台同字号视觉大小漂移的
+     最大隐形项）；0.5 起步值 = 常见 UI sans 字体 x-height/em 均值（三平台实测微调值任务单
+     留痕）。继承拦截：mono 载体逐规则显式复位 none（代码区不参与归一——等宽字体无此
+     问题，宿主 editor 字号口径保持，见各 font-family: var(--sd-font-mono) 规则内复位）。 */
+  font-size-adjust: 0.5;
+  /* Issue #87 ②：禁合成字重/斜体——字体缺 500/600 字重时浏览器算法描边加粗观感廉价毛糙，
+     宁可渲染 400 也不用合成（缺字重时 font-weight 声明回退自然档）。 */
+  font-synthesis: none;
   color: var(--sd-fg);
   margin: 0;
   padding: 0;
-  /* Issue #53 阶段四：布局容器移交 #app-shell（行布局：侧栏 + #chat-main；旧列布局由
-     #chat-main 承接，原 #header/#messages/#errors/#input-area 节点结构零改动仅包裹） */
+  /* Issue #86：单列回归——#session-sidebar 侧栏退役后 #app-shell 行布局退役（#chat-main
+     独占壳层，原节点结构零改动）；body 直接子节点旧列布局由 #app-shell 承接语义保持。 */
   display: block;
   height: 100vh;
   overflow: hidden;
@@ -213,6 +226,9 @@ body {
   display: inline-flex;
   align-items: center;
   gap: var(--sd-space-xs);
+  /* Issue #86：弹层定位祖先（#sessions-menu 头部向下锚定的 containing block——
+     #input-bottom 对 #model-menu/#send-mode-menu 同构口径）。 */
+  position: relative;
 }
 
 .session-name {
@@ -258,6 +274,8 @@ body {
    通道保留）。cursor:pointer 与 hover 下划线随交互面退役；refreshStatusLine 拼段零改动。 */
 .status-line {
   font-size: var(--sd-font-sm);
+  /* Issue #87 ③：小字号标签面字距收紧（状态行面）。 */
+  letter-spacing: var(--sd-letter-spacing);
   opacity: 0.85;
   cursor: default;
   overflow: hidden;
@@ -295,6 +313,8 @@ body {
 
 .message-time {
   font-size: var(--sd-font-sm);
+  /* Issue #87 ③：小字号标签面字距收紧（时间戳面）。 */
+  letter-spacing: var(--sd-letter-spacing);
   opacity: 0.6;
   margin-bottom: 2px;
 }
@@ -364,6 +384,7 @@ body {
   padding: 6px var(--sd-space-sm);
   overflow-x: auto;
   font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
   font-size: var(--sd-font-md);
   white-space: pre-wrap;
   word-break: break-word;
@@ -372,6 +393,7 @@ body {
 
 .md code {
   font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
   background: var(--sd-code-bg);
   border-radius: var(--sd-radius-sm);
   padding: 1px var(--sd-space-xs);
@@ -470,6 +492,7 @@ body {
 .toolcard-name {
   font-weight: var(--sd-font-semibold);
   font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
 }
 
 /* Issue #47：🔧 emoji → 内联 SVG 扳手（currentColor stroke，主题自适应）；容器 inline-flex
@@ -489,11 +512,14 @@ body {
   white-space: nowrap;
   flex: 1;
   font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
 }
 
 /* Issue #96（U-05）状态图标 SVG 化：图标段（statusIcon：running 旋转盘/对勾/叉/停止）
    + 文案段行内排布（gap 代偿原字面空格，xs 档 token）；色随 .status-* 色系 currentColor（主题自适应）。 */
 .toolcard-status {
+  /* Issue #87 ③：小字号标签面字距收紧（卡头 status 面）。 */
+  letter-spacing: var(--sd-letter-spacing);
   display: inline-flex;
   align-items: center;
   gap: var(--sd-space-xs);
@@ -536,6 +562,8 @@ body {
 
 .toolcard-section-label {
   font-size: var(--sd-font-xs);
+  /* Issue #87 ③：小字号标签面字距收紧（节标签面）。 */
+  letter-spacing: var(--sd-letter-spacing);
   opacity: 0.65;
   text-transform: uppercase;
   margin-top: var(--sd-space-xs);
@@ -597,6 +625,10 @@ body {
 }
 
 .att-chip {
+  /* Issue #87 ④：控件 chip 行高 UI 档（1.4）。 */
+  line-height: var(--sd-leading-ui);
+  /* Issue #87 ⑤：chip 文本 UI 字重 500（与正文 400 形成层级）。 */
+  font-weight: var(--sd-font-medium);
   display: inline-flex;
   align-items: center;
   gap: var(--sd-space-xs);
@@ -620,6 +652,8 @@ body {
 
 /* Issue #53 阶段三:粘贴折叠徽标(阈值 sdysyhj.pasteBadgeThreshold,默认 15,0=关闭) */
 .paste-badge {
+  /* Issue #87 ③：小字号标签面字距收紧（徽标面）。 */
+  letter-spacing: var(--sd-letter-spacing);
   display: inline-flex;
   align-items: center;
   gap: var(--sd-space-xs);
@@ -785,6 +819,8 @@ body {
   resize: none;
   font-family: var(--sd-font);
   font-size: var(--sd-font-size);
+  /* Issue #87 ①：输入与正文一致（body 同值显式锚——输入面 x-height 归一与正文同口径）。 */
+  font-size-adjust: 0.5;
 }
 
 #input:focus {
@@ -912,8 +948,10 @@ body {
     animation: none;
   }
 
-  /* Issue #53 阶段四:运行中脉动点降级静态(常亮) */
-  .sidebar-dot-running {
+  /* Issue #53 阶段四:运行中脉动点降级静态(常亮)——Issue #86 随侧栏迁头部下拉（行点+钮
+     徽标点同帧降级，本块与新下拉节 reduce 块双面同口径） */
+  .session-dot-running,
+  .session-badge-running {
     animation: none;
   }
 
@@ -942,6 +980,8 @@ body {
 }
 
 .cmd-item {
+  /* Issue #87 ④：菜单行行高 UI 档（1.4）。 */
+  line-height: var(--sd-leading-ui);
   display: flex;
   align-items: baseline;
   gap: var(--sd-space-sm);
@@ -963,6 +1003,7 @@ body {
 
 .cmd-name {
   font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
   font-weight: var(--sd-font-semibold);
   flex-shrink: 0;
 }
@@ -987,6 +1028,10 @@ body {
 }
 
 .model-selector {
+  /* Issue #87 ④：按钮文本行高 UI 档（1.4）。 */
+  line-height: var(--sd-leading-ui);
+  /* Issue #87 ⑤：按钮文本 UI 字重 500。 */
+  font-weight: var(--sd-font-medium);
   display: inline-flex;
   align-items: center;
   gap: var(--sd-space-xs);
@@ -1021,6 +1066,8 @@ body {
 
 .usage-line {
   opacity: 0.8;
+  /* Issue #87 ③：小字号标签面字距收紧（计量行面）。 */
+  letter-spacing: var(--sd-letter-spacing);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1046,6 +1093,10 @@ body {
    原样在位）；零 display 覆盖：hidden 属性的 UA display:none 保持生效（#82 全局守卫）。 */
 
 .steer-chip {
+  /* Issue #87 ④：控件 chip 行高 UI 档（1.4）。 */
+  line-height: var(--sd-leading-ui);
+  /* Issue #87 ⑤：chip 文本 UI 字重 500。 */
+  font-weight: var(--sd-font-medium);
   appearance: none;
   display: inline-flex;
   align-items: center;
@@ -1070,7 +1121,7 @@ body {
    --sd-shadow / 锚 bottom: calc(100% + 4px)（model-menu 同口径，横向锚 right:0——chip 居
    底部行右半，left:0 的右半镜像）/ border-strong 描边 / #82 [hidden] 守卫自然生效。
    行 = 侧栏条目同构（label + desc 两行；密度字面 6px/10px + 行内 gap 1px——#70 密度域零
-   新增档值）；hover/键盘高亮 = selection 选中态（.cmd-item/.sidebar-item-active 同口径）；
+   新增档值）；hover/键盘高亮 = selection 选中态（.cmd-item/.session-item-active 同口径）；
    当前项 ✓ 复用 .model-item-check（model-menu 家族标记规格）。 */
 
 .send-mode-menu {
@@ -1087,6 +1138,8 @@ body {
 }
 
 .send-mode-item {
+  /* Issue #87 ④：菜单行行高 UI 档（1.4）。 */
+  line-height: var(--sd-leading-ui);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -1109,6 +1162,8 @@ body {
 }
 
 .send-mode-item-label {
+  /* Issue #87 ⑤：菜单行名 UI 字重 500。 */
+  font-weight: var(--sd-font-medium);
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1136,6 +1191,8 @@ body {
 }
 
 .model-item {
+  /* Issue #87 ④：菜单行行高 UI 档（1.4）。 */
+  line-height: var(--sd-leading-ui);
   /* Issue #78：三区重排——主行（名/勾选 + 元信息 chip 组）与 provider 次行（flex-wrap +
      desc 整行占位）；space-between 语义由 .model-item-chips（主行尾部）承接 */
   display: flex;
@@ -1180,6 +1237,7 @@ body {
    全名兜底由 buildItem 的 title 承载（main.ts）。 */
 .model-item-name {
   font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
   font-weight: var(--sd-font-semibold);
   white-space: nowrap;
   overflow: hidden;
@@ -1203,12 +1261,15 @@ body {
 }
 
 .model-item-chip {
+  /* Issue #87 ③：小字号标签面字距收紧（元信息徽标面）。 */
+  letter-spacing: var(--sd-letter-spacing);
   background: var(--sd-chip-bg);
   color: var(--sd-chip-fg);
   border: 1px solid var(--sd-chip-border);
   border-radius: var(--sd-radius-sm);
   font-size: var(--sd-font-xs);
   font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
   padding: 0 var(--sd-space-xs);
   white-space: nowrap;
 }
@@ -1217,7 +1278,7 @@ body {
 .model-item-chip-vision {
   display: inline-flex;
   align-items: center;
-  padding: 0 1px; /* 行内极窄 1px（chip 内图标贴排，sidebar-item-main gap 同口径） */
+  padding: 0 1px; /* 行内极窄 1px（chip 内图标贴排，session-item-main gap 同口径） */
   cursor: help;
 }
 
@@ -1345,7 +1406,7 @@ body {
    同口径弹层锚；行式明细 label+value 两列，缺省静默不渲染——不闪 0 不占位）。
    卡宽度自适应：max-width 100% 不溢出（300px 窄面板同口径）；token 全走 --sd-*（零裸色）；
    字号继承 #input-bottom sm 档（零新增 font-size 档值消费）；密度面 6px/10px 字面域
-   （.sidebar-item 同口径）。
+   （.session-item 同口径）。
    【Issue #84 裁决注记】投影面：原「B-⑧ 弹层投影计数 2 冻结——卡以 border-strong 分层」
    例外随弹层家族口径统一取消（Issue #84 正文明确裁决：四弹层统一 --sd-shadow，
    「弹层脱离锚定元素浮起，投影是分层的主要线索」；投影面计数 2 → 4）——B-⑧ 冻结面
@@ -1385,6 +1446,7 @@ body {
 
 .usage-detail-value {
   font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
   text-align: right;
   min-width: 0;
 }
@@ -1413,6 +1475,8 @@ body {
 }
 
 .queue-item {
+  /* Issue #87 ④：队列条目行高紧凑档（1.45——列表面分档）。 */
+  line-height: var(--sd-leading-compact);
   display: inline-flex;
   align-items: center;
   gap: var(--sd-space-xs);
@@ -1429,6 +1493,8 @@ body {
 }
 
 .queue-item-text {
+  /* Issue #87 ⑤：队列条目文本 UI 字重 500。 */
+  font-weight: var(--sd-font-medium);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1483,6 +1549,10 @@ body {
   flex: 1;
   min-width: 0;
   font-size: var(--sd-font-sm);
+  /* Issue #87 ④：草稿条目行高紧凑档（1.45——列表面分档）。 */
+  line-height: var(--sd-leading-compact);
+  /* Issue #87 ⑤：草稿条目文本 UI 字重 500。 */
+  font-weight: var(--sd-font-medium);
   color: var(--sd-fg);
   background: var(--sd-hover-fill);
   border: 1px solid var(--sd-border-subtle);
@@ -1700,6 +1770,9 @@ pre code.hljs {
   flex-shrink: 0;
   font-size: var(--sd-font-sm);
   font-family: var(--sd-font-mono);
+  /* Issue #87 ③：小字号标签面字距收紧（卡头耗时面）。 */
+  letter-spacing: var(--sd-letter-spacing);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
   opacity: 0.75;
 }
 
@@ -1720,6 +1793,7 @@ pre code.hljs {
 
 .toolcard-bash-command {
   font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
   white-space: pre-wrap;
   word-break: break-all;
 }
@@ -1736,6 +1810,7 @@ pre code.hljs {
   margin-top: var(--sd-space-xs);
   font-size: var(--sd-font-sm);
   font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
 }
 
 /* 输入域 chip 行（路径 chip + 行数/命中徽标） */
@@ -1754,6 +1829,7 @@ pre code.hljs {
   border: 1px solid var(--sd-chip-border);
   border-radius: 999px;
   font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
   font-size: var(--sd-font-sm);
   padding: 1px var(--sd-space-sm);
   max-width: 60%;
@@ -1806,6 +1882,7 @@ pre code.hljs {
   border-radius: var(--sd-radius-sm);
   overflow-x: auto;
   font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
   font-size: var(--sd-font-md);
   margin: var(--sd-space-xs) 0;
   padding: var(--sd-space-xs) 0;
@@ -1884,12 +1961,15 @@ pre code.hljs {
   opacity: 0.85;
   flex-shrink: 0;
   font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
 }
 
 /* 计数徽标：色由同挂 .status-success 既有规则承担（本规则零 color 声明，exit 徽标同口径）。 */
 .toolcard-group-count {
   flex-shrink: 0;
   font-size: var(--sd-font-xs);
+  /* Issue #87 ③：小字号标签面字距收紧（计数徽标面）。 */
+  letter-spacing: var(--sd-letter-spacing);
   border-radius: 999px;
   padding: 0 var(--sd-space-sm);
   background: var(--sd-code-bg);
@@ -1904,6 +1984,7 @@ pre code.hljs {
   white-space: nowrap;
   opacity: 0.8;
   font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
 }
 
 /* 总耗时求和（成员定格耗时求和；无时源空态零占位——.toolcard-elapsed 同口径）。 */
@@ -1911,6 +1992,7 @@ pre code.hljs {
   flex-shrink: 0;
   font-size: var(--sd-font-sm);
   font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
   opacity: 0.75;
 }
 
@@ -1928,14 +2010,19 @@ pre code.hljs {
   padding: var(--sd-space-xs) var(--sd-space-sm);
 }
 
-/* ---------- 会话侧栏（Issue #53 阶段四；#53 方案节「阶段四」规格） ----------
-   chatView 内左侧可折叠列表：展开 220px / 折叠为图标条 30px；条目 = 名称 + 相对时间 + 状态点
-   （运行中=脉动点 / 完成未读=实心点）；运行中会话置顶分组。全部着色走 --sd-* token。 */
+/* ---------- 会话头部下拉（Issue #86：#session-sidebar 侧栏整体退役，导航收敛头部） ----------
+   形态学迭代：窄宿主（300px 级）220px 侧栏占比过高，人类实际使用否决——侧栏/折叠图标条/
+   420px 断点种子全退役，#app-shell 单列回归（#chat-main 独占）。会话导航 = 头部会话钮 +
+   #sessions-menu 弹层（弹层家族规格：--sd-popover-bg 实色 / --sd-shadow 投影 / 头部向下
+   锚 top: calc(100%+4px)——底部弹层 bottom 锚的镜像变体 / #82 [hidden] 守卫）；条目 =
+   名称 + 相对时间 + 状态点（运行中脉动/完成未读实心）+ 当前态 ✓；运行中置顶分组 + 新建
+   入口殿后。会话钮徽标点 = 侧栏常驻状态点的可见性补偿（运行中脉动/未读实心，计数入
+   aria-label——main.ts 联动）。全部着色走 --sd-* token。 */
 
 #app-shell {
   display: flex;
-  flex-direction: row;
-  align-items: stretch;
+  /* Issue #86：单列回归——侧栏列退役，#chat-main 独占壳层（原节点结构零改动）。 */
+  flex-direction: column;
   height: 100vh;
   overflow: hidden;
 }
@@ -1950,68 +2037,47 @@ pre code.hljs {
   flex-direction: column;
 }
 
-#session-sidebar {
-  width: 220px;
-  flex-shrink: 0;
-  border-right: 1px solid var(--sd-border);
-  background: var(--sd-bg);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  /* Issue #71 ④过渡 token 化：120ms 散写归位 move 档（侧栏折叠 = 面板展开语义，160ms） */
-  transition: width var(--sd-transition-move);
+/* Issue #86：会话钮（#73 图标钮规格成员——.header-actions button 28×28 共用规则承载外观；
+   此处仅定位上下文：徽标点绝对定位于钮右上角）。 */
+#btn-sessions {
+  position: relative;
 }
 
-/* 折叠态（类由 JS applySidebarCollapsed 切换）：图标条形态 */
-#session-sidebar.collapsed {
-  width: 30px;
+/* 会话钮徽标点（Issue #86 状态点可见性补偿）：6px 圆点，右上角 3px 偏移；运行中脉动
+   （--sd-warning）/ 完成未读实心（--sd-accent），运行优先单点呈现（计数入 aria-label）。 */
+.session-badge {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--sd-accent);
+  pointer-events: none;
 }
 
-#session-sidebar-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sd-space-xs);
-  padding: var(--sd-space-xs) 6px;
-  border-bottom: 1px solid var(--sd-border-subtle);
-  min-height: 28px;
+.session-badge-running {
+  background: var(--sd-warning);
+  animation: session-dot-pulse 1.4s ease-in-out infinite;
 }
 
-#session-sidebar-title {
-  font-size: var(--sd-font-sm);
-  font-weight: var(--sd-font-semibold);
-  color: var(--sd-fg-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-#session-sidebar.collapsed #session-sidebar-title {
-  display: none;
-}
-
-#session-sidebar-toggle {
-  background: transparent;
-  border: none;
-  color: var(--sd-fg);
-  cursor: pointer;
-  font-size: var(--sd-font-md);
-  padding: var(--sd-space-xs) var(--sd-space-xs);
-  border-radius: var(--sd-radius-sm);
-  flex-shrink: 0;
-}
-
-#session-sidebar-toggle:hover {
-  background: var(--sd-hover-fill);
-}
-
-#session-sidebar-list {
-  flex: 1;
+/* 会话列表面板（弹层家族第五成员——#84 单一真源消费面；头部向下锚定变体）。 */
+.sessions-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  min-width: 240px;
+  max-width: 100%;
+  max-height: 320px;
   overflow-y: auto;
-  padding: var(--sd-space-xs) 0;
+  background: var(--sd-popover-bg);
+  border: 1px solid var(--sd-border-strong);
+  border-radius: var(--sd-radius-sm);
+  box-shadow: var(--sd-shadow);
+  z-index: 20;
 }
 
-.sidebar-item {
+.session-item {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -2021,21 +2087,25 @@ pre code.hljs {
   border: none;
   color: var(--sd-fg);
   cursor: pointer;
-  /* Issue #70 ③密度重调：侧栏条目 4px 8px → 6px 10px */
+  /* Issue #70 ③密度重调（侧栏时代口径随迁移保持）：条目 6px 10px */
   padding: 6px 10px;
   font-size: var(--sd-font-md);
+  /* Issue #87 ④：列表条目紧凑档行高（1.45——列表面分档）。 */
+  line-height: var(--sd-leading-compact);
 }
 
-.sidebar-item:hover {
-  background: var(--sd-hover-fill);
-}
-
-.sidebar-item-active {
+.session-item:hover,
+.session-item-highlight {
   background: var(--sd-selection-bg);
   color: var(--sd-selection-fg);
 }
 
-.sidebar-item-main {
+.session-item-active {
+  background: var(--sd-selection-bg);
+  color: var(--sd-selection-fg);
+}
+
+.session-item-main {
   flex: 1;
   min-width: 0;
   display: flex;
@@ -2043,30 +2113,36 @@ pre code.hljs {
   gap: 1px;
 }
 
-.sidebar-item-title {
+.session-item-title {
+  /* Issue #87 ⑤：列表条目名 UI 字重 500（与正文 400 形成层级）。 */
+  font-weight: var(--sd-font-medium);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.sidebar-item-meta {
+.session-item-meta {
   font-size: var(--sd-font-xs);
   color: var(--sd-fg-muted);
   white-space: nowrap;
+  /* Issue #87 ③：小字号标签面字距收紧（时间戳面）。 */
+  letter-spacing: var(--sd-letter-spacing);
 }
 
-/* 折叠态条目收缩为状态点列：名称/时间隐、点居中 */
-#session-sidebar.collapsed .sidebar-item {
-  justify-content: center;
-  padding: 6px 0;
+/* 新建入口（Issue #86：面板内新建——殿后分隔位，#btn-new 同源 click 路径）。 */
+.session-new-row {
+  border-top: 1px solid var(--sd-border-subtle);
+  /* Issue #87 ④：菜单行动作行 UI 档行高（1.4）。 */
+  line-height: var(--sd-leading-ui);
 }
 
-#session-sidebar.collapsed .sidebar-item-main {
-  display: none;
+.session-new-label {
+  /* Issue #87 ⑤：菜单行名 UI 字重 500。 */
+  font-weight: var(--sd-font-medium);
 }
 
 /* 状态点：默认空心环；运行中脉动；完成未读实心 */
-.sidebar-dot {
+.session-dot {
   width: 8px;
   height: 8px;
   flex-shrink: 0;
@@ -2075,13 +2151,13 @@ pre code.hljs {
   border: 1px solid var(--sd-fg-faint);
 }
 
-.sidebar-dot-running {
+.session-dot-running {
   border: none;
   background: var(--sd-warning);
-  animation: sidebar-dot-pulse 1.4s ease-in-out infinite;
+  animation: session-dot-pulse 1.4s ease-in-out infinite;
 }
 
-@keyframes sidebar-dot-pulse {
+@keyframes session-dot-pulse {
   0%,
   100% {
     opacity: 0.35;
@@ -2092,27 +2168,30 @@ pre code.hljs {
   }
 }
 
-.sidebar-dot-unread {
+.session-dot-unread {
   border: none;
   background: var(--sd-accent);
 }
 
-.sidebar-group-label {
+.session-group-label {
   font-size: var(--sd-font-xs);
   color: var(--sd-fg-muted);
   padding: var(--sd-space-xs) var(--sd-space-sm) var(--sd-space-xs);
   user-select: none;
+  /* Issue #87 ③：小字号标签面字距收紧（节标签面）。 */
+  letter-spacing: var(--sd-letter-spacing);
 }
 
-.sidebar-empty {
+.session-empty {
   padding: var(--sd-space-sm);
   font-size: var(--sd-font-sm);
   color: var(--sd-fg-muted);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #session-sidebar {
-    transition: none;
+  .session-dot-running,
+  .session-badge-running {
+    animation: none;
   }
 }
 
@@ -2164,9 +2243,11 @@ pre code.hljs {
   border-color: var(--sd-accent);
 }
 
-/* B-⑨ 置顶/全部分组标签（.sidebar-group-label 同口径）。 */
+/* B-⑨ 置顶/全部分组标签（.session-group-label 同口径）。 */
 .model-group-label {
   font-size: var(--sd-font-xs);
+  /* Issue #87 ③：小字号标签面字距收紧（节标签面）。 */
+  letter-spacing: var(--sd-letter-spacing);
   color: var(--sd-fg-faint);
   padding: var(--sd-space-xs) var(--sd-space-sm) var(--sd-space-xs);
   user-select: none;
@@ -2185,6 +2266,7 @@ pre code.hljs {
    绘制于覆盖层之上）；行首让位 = gutter 弹性占位（非 padding——几何随流式布局自恰）。 */
 .input-shell.shell-active #input {
   font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
   color: transparent;
   caret-color: var(--sd-input-fg);
   position: relative;
@@ -2203,6 +2285,7 @@ pre code.hljs {
   flex-shrink: 0;
   padding: var(--sd-space-xs) var(--sd-space-xs) 0 var(--sd-space-xs);
   font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
   font-size: var(--sd-font-size);
   color: var(--sd-warning);
   user-select: none;
@@ -2218,6 +2301,7 @@ pre code.hljs {
   overflow: hidden;
   pointer-events: none;
   font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
   font-size: var(--sd-font-size);
   line-height: normal;
   padding: var(--sd-space-xs) var(--sd-space-xs);
@@ -2287,6 +2371,7 @@ pre code.hljs {
 
 .shell-result-cmd {
   font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
   font-weight: var(--sd-font-semibold);
   word-break: break-all;
 }
@@ -2317,6 +2402,7 @@ pre code.hljs {
   padding: 6px var(--sd-space-sm);
   overflow-x: auto;
   font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
   font-size: var(--sd-font-md);
   white-space: pre-wrap;
   word-break: break-word;
@@ -2504,6 +2590,8 @@ pre code.hljs {
 
 .settings-scope-badge {
   font-size: var(--sd-font-xs);
+  /* Issue #87 ③：小字号标签面字距收紧（scope 徽标面）。 */
+  letter-spacing: var(--sd-letter-spacing);
   color: var(--sd-fg-muted);
   border: 1px solid var(--sd-border-subtle);
   border-radius: 999px;
@@ -2552,6 +2640,7 @@ pre code.hljs {
 
 .settings-control-area {
   font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
   resize: vertical;
 }
 
@@ -2629,6 +2718,7 @@ pre code.hljs {
   color: var(--sd-btn-secondary-fg);
   border: none;
   font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
   font-size: var(--sd-font-md);
   width: 26px;
   cursor: pointer;
@@ -2651,6 +2741,7 @@ pre code.hljs {
   border-left: 1px solid var(--sd-border-subtle);
   border-right: 1px solid var(--sd-border-subtle);
   font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
   font-size: var(--sd-font-md);
   padding: var(--sd-space-xs) 6px;
   text-align: center;
@@ -2722,8 +2813,7 @@ pre code.hljs {
 .queue-btn,
 .draft-item-text,
 .draft-btn,
-#session-sidebar-toggle,
-.sidebar-item,
+.session-item,
 #btn-compact,
 .shell-include-toggle,
 .shell-output-clear,
@@ -2744,8 +2834,7 @@ pre code.hljs {
 .queue-btn:active,
 .draft-item-text:active,
 .draft-btn:active,
-#session-sidebar-toggle:active,
-.sidebar-item:active,
+.session-item:active,
 #btn-compact:not(:disabled):active,
 .shell-include-toggle:active,
 .shell-output-clear:active,
@@ -2761,8 +2850,7 @@ pre code.hljs {
 #btn-aside:not(:disabled):focus-visible,
 .queue-btn:focus-visible,
 .draft-btn:focus-visible,
-#session-sidebar-toggle:focus-visible,
-.sidebar-item:focus-visible,
+.session-item:focus-visible,
 #btn-compact:not(:disabled):focus-visible,
 .shell-include-toggle:focus-visible,
 .shell-output-clear:focus-visible,
@@ -2799,8 +2887,7 @@ pre code.hljs {
   .queue-btn,
   .draft-item-text,
   .draft-btn,
-  #session-sidebar-toggle,
-  .sidebar-item,
+    .session-item,
   #btn-compact,
   .shell-include-toggle,
   .shell-output-clear,

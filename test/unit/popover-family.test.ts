@@ -2,13 +2,14 @@
 //   ① token 锚——--sd-popover-bg 定义于 :root 恰一处 + fallback 实色链（主值 editorWidget-
 //     background 延续 --sd-surface 既有 popover 口径；fallback 链 --sd-bg 实色，不再
 //     transparent——浅色/部分主题下弹层浮于消息流无遮挡感的根源修）；
-//   ② 四弹层归位锚——.model-menu/.usage-card/.cmd-menu（含 #file-menu 载体复用）/
-//     .send-mode-menu（#85 入族第五消费面）background 统一引用 --sd-popover-bg；
-//     四规则 --sd-surface 引用清零（transparent 兜底回归即红）；
+//   ② 弹层归位锚——.model-menu/.usage-card/.cmd-menu（含 #file-menu 载体复用）/
+//     .send-mode-menu（#85 入族第五消费面）+ .sessions-menu（【#86】入族第六消费面）background
+//     统一引用 --sd-popover-bg；全规则 --sd-surface 引用清零（transparent 兜底回归即红）；
 //   ③ 投影口径锚——弹层家族 box-shadow 统一 var(--sd-shadow)（usage-card 补投影：B-⑧
 //     「投影面不发——卡以 border-strong 分层」冻结例外随 Issue #84 裁决取消；投影面计数
 //     口径 2 → 4，重锚归因 design-tokens.test.ts / file-menu.test.ts 双面）；
-//   ④ 边界锚——弹层定位/锚定逻辑零触碰（bottom calc(100%+4px) 家族口径 + z-index 20 保持）；
+//   ④ 边界锚——弹层定位/锚定逻辑零触碰（bottom calc(100%+4px) 家族口径 + z-index 20 保持；
+//     【#86】.sessions-menu 头部向下锚定 top calc(100%+4px) 变体入族——Issue #86 正文规格）；
 //     --sd-surface 本体保留（.settings-row 既有消费不动——token 不孤儿化）。
 // 断言方法学：css/源码文本为唯一被测输入（#D-10 静态源断言口径——判据字面独立锚定，
 // 不 import 实现导出常量，R-40 判据解耦；jsdom 无布局/渲染引擎，实色性以 token 链静态判）。
@@ -36,8 +37,12 @@ function cssRule(selector: string): string {
   return m ? m[0] : "";
 }
 
-/** 弹层家族四规则清单（#file-menu 复用 .cmd-menu 不单列——载体断言见 ② 末用例）。 */
-const POPOVER_RULES = [".cmd-menu", ".model-menu", ".usage-card", ".send-mode-menu"] as const;
+/** 弹层家族规则清单（#file-menu 复用 .cmd-menu 不单列——载体断言见 ② 末用例）。
+ * 【#86 重锚】四 → 五：.sessions-menu 入族（会话头部下拉——头部向下锚定 top calc(100%+4px)
+ * 变体：底部弹层 bottom 锚的镜像，背景/投影/border-strong/z-index 家族口径全量复用）。 */
+const POPOVER_RULES = [".cmd-menu", ".model-menu", ".usage-card", ".send-mode-menu", ".sessions-menu"] as const;
+/** 底部锚定子集（输入区向上展开四弹层——头部向下锚定的 .sessions-menu 除外）。 */
+const BOTTOM_ANCHORED = [".cmd-menu", ".model-menu", ".usage-card", ".send-mode-menu"] as const;
 
 describe("Issue #84 ① --sd-popover-bg token 锚（定义恰一处 + fallback 实色链）", () => {
   it("定义于 :root 恰一处（重复定义 = 后值静默覆盖风险——design-tokens 同口径）", () => {
@@ -59,8 +64,8 @@ describe("Issue #84 ① --sd-popover-bg token 锚（定义恰一处 + fallback �
   });
 });
 
-describe("Issue #84 ② 四弹层归位（background 统一 --sd-popover-bg；--sd-surface 引用清零）", () => {
-  it("四弹层规则 background 均引 --sd-popover-bg（家族一致且永不透明）", () => {
+describe("Issue #84 ② 弹层归位（background 统一 --sd-popover-bg；--sd-surface 引用清零）", () => {
+  it("五弹层规则 background 均引 --sd-popover-bg（家族一致且永不透明；【#86】.sessions-menu 入族第五面）", () => {
     for (const selector of POPOVER_RULES) {
       const rule = cssRule(selector);
       expect(rule, `${selector} 规则缺失`).not.toBe("");
@@ -68,7 +73,7 @@ describe("Issue #84 ② 四弹层归位（background 统一 --sd-popover-bg；--
     }
   });
 
-  it("四弹层规则 --sd-surface 引用清零（transparent 兜底回退即红）", () => {
+  it("五弹层规则 --sd-surface 引用清零（transparent 兜底回退即红）", () => {
     for (const selector of POPOVER_RULES) {
       expect(cssRule(selector), `${selector} 弹层不得回退 --sd-surface（transparent 兜底根因面）`).not.toMatch(
         /var\(--sd-surface\)/,
@@ -84,13 +89,13 @@ describe("Issue #84 ② 四弹层归位（background 统一 --sd-popover-bg；--
 });
 
 describe("Issue #84 ③ 投影口径锚（弹层家族统一 --sd-shadow；B-⑧ 冻结例外取消）", () => {
-  it("四弹层规则 box-shadow 统一 var(--sd-shadow)（含 usage-card 补投影——border-strong 分层例外退役）", () => {
+  it("五弹层规则 box-shadow 统一 var(--sd-shadow)（含 usage-card 补投影——border-strong 分层例外退役）", () => {
     for (const selector of POPOVER_RULES) {
       expect(cssRule(selector), `${selector} 投影未统一 --sd-shadow`).toMatch(/box-shadow:\s*var\(--sd-shadow\)/);
     }
-    // 家族计数：四规则载体（#file-menu 复用 .cmd-menu 不新增）——design-tokens 同锚双面
+    // 家族计数：【#86 重锚】4 → 5（.sessions-menu 入族；#file-menu 复用 .cmd-menu 不新增）
     const shadows = css.match(/box-shadow:\s*var\(--sd-shadow\)/g) ?? [];
-    expect(shadows.length).toBe(4);
+    expect(shadows.length).toBe(5);
   });
 
   it("弹层投影零硬编码回退（组件规则域 box-shadow 裸值清零——design-tokens 同口径双锄）", () => {
@@ -100,12 +105,20 @@ describe("Issue #84 ③ 投影口径锚（弹层家族统一 --sd-shadow；B-⑧
 });
 
 describe("Issue #84 ④ 边界锚（定位/锚定零触碰 + --sd-surface 本体保留）", () => {
-  it("弹层锚定家族口径保持：bottom calc(100%+4px) + z-index 20（Issue 边界「不改弹层定位/锚定逻辑」）", () => {
-    for (const selector of POPOVER_RULES) {
+  it("弹层锚定家族口径保持：底部四弹层 bottom calc(100%+4px) + z-index 20（Issue 边界「不改弹层定位/锚定逻辑」；#86 头部变体见下用例）", () => {
+    for (const selector of BOTTOM_ANCHORED) {
       const rule = cssRule(selector);
       expect(rule, `${selector} 弹层锚缺失`).toMatch(/bottom:\s*calc\(100% \+ 4px\)/);
       expect(rule, `${selector} z-index 缺失`).toMatch(/z-index:\s*20/);
     }
+  });
+
+  it("【#86 新锚】头部向下锚定变体：.sessions-menu top calc(100%+4px)（头部会话钮向下展开——底部 bottom 锚镜像）+ z-index 20", () => {
+    const rule = cssRule(".sessions-menu");
+    expect(rule, ".sessions-menu 头部向下锚缺失").toMatch(/top:\s*calc\(100% \+ 4px\)/);
+    expect(rule).toMatch(/z-index:\s*20/);
+    // 锚定上下文在位：.header-actions position:relative（弹层定位祖先——.input-bottom 同构）
+    expect(cssRule(".header-actions")).toMatch(/position:\s*relative/);
   });
 
   it("--sd-surface 本体保留 + 既有非弹层消费不动（token 不孤儿化——.settings-row 既有面）", () => {

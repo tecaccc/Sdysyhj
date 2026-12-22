@@ -543,10 +543,12 @@ describe("Issue #48 ④ CSS 契约：输入壳 / textarea / chip / 溢出守卫"
 // 图标几何与 CSS 图标钮规格在静态源面断言（jsdom 无布局引擎，#D-10 同口径）。
 
 describe("Issue #73 头部钮收敛：结构 + 通道 + 图标钮规格", () => {
-  it("头部钮结构：恰两钮（新建/设置）+ #btn-history 退役（DOM 零存在）+ 去文字性（单 SVG 无字面）", () => {
+  it("头部钮结构：三钮（会话/新建/设置）+ #btn-history 退役（DOM 零存在）+ 去文字性（单 SVG 无字面）", () => {
     const actions = document.querySelector(".header-actions")!;
     const buttons = [...actions.querySelectorAll("button")];
-    expect(buttons.map((b) => b.id)).toEqual(["btn-new", "btn-settings"]);
+    // 【#86 重锚】恰两钮 → 三钮：会话钮（btn-sessions）入首位（头部全局导航区——会话/新建/设置）；
+    // 会话钮徽标点 span 非文字载体（textContent 仍空——去文字性口径不破）。
+    expect(buttons.map((b) => b.id)).toEqual(["btn-sessions", "btn-new", "btn-settings"]);
     expect(document.getElementById("btn-history")).toBeNull();
     // 图标钮口径（FR-CHAT-10③ 同源）：每钮恰一 SVG + 零文字字面（去字符钮 emoji/字符残留）
     for (const btn of buttons) {
@@ -554,8 +556,9 @@ describe("Issue #73 头部钮收敛：结构 + 通道 + 图标钮规格", () => 
       expect(btn.textContent?.trim()).toBe("");
     }
     // aria 承载语义（图标无文字 → 读屏语义走 aria-label）
-    expect(buttons[0].getAttribute("aria-label")).toBe("新建会话");
-    expect(buttons[1].getAttribute("aria-label")).toBe("设置");
+    expect(buttons[0].getAttribute("aria-label")).toBe("会话列表");
+    expect(buttons[1].getAttribute("aria-label")).toBe("新建会话");
+    expect(buttons[2].getAttribute("aria-label")).toBe("设置");
   });
 
   it("两钮 SVG 规格：16 视框 + 13×13 渲染 + currentColor 描边 + 零 emoji 字面（＋/⚙/🕘 全清）", () => {

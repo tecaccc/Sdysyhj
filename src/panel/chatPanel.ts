@@ -647,24 +647,28 @@ export class ChatPanel implements vscode.WebviewViewProvider {
 </head>
 <body>
   <div id="app-shell">
-    <aside id="session-sidebar" aria-label="会话列表">
-      <div id="session-sidebar-head">
-        <span id="session-sidebar-title">会话</span>
-        <button id="session-sidebar-toggle" aria-label="折叠会话列表" title="折叠/展开会话列表">☰</button>
-      </div>
-      <nav id="session-sidebar-list" role="listbox" aria-label="历史会话"></nav>
-    </aside>
     <div id="chat-main">
       <header id="header">
     <div class="header-row">
       <span id="session-name" class="session-name" title="点击重命名">未命名会话</span>
       <span class="header-actions">
+        <!-- Issue #86：会话导航收敛头部下拉——#session-sidebar 侧栏整体退役（窄宿主 220px
+             占比过高，人类实际使用否决形态）；会话钮 = 头部全局导航三钮之首（会话/新建/
+             设置同排），点击向下展开 #sessions-menu（弹层家族规格）；#session-badge 徽标点 =
+             侧栏常驻状态点可见性补偿（运行中脉动/未读实心，计数入 aria-label，main.ts 联动）。 -->
+        <button id="btn-sessions" title="会话列表" aria-label="会话列表" aria-haspopup="listbox" aria-expanded="false">
+          <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false"><path d="M2.5 4.25h7M2.5 8h7M2.5 11.75h5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" /><path d="M10.9 9.1l2 2 2-2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          <span id="session-badge" class="session-badge" aria-hidden="true" hidden></span>
+        </button>
         <button id="btn-new" title="新建会话" aria-label="新建会话">
           <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" /></svg>
         </button>
         <button id="btn-settings" title="设置" aria-label="设置">
           <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false"><path d="M8.15 1.33h-.29a1.33 1.33 0 0 0-1.33 1.33v.12a1.33 1.33 0 0 1-.67 1.15l-.29.17a1.33 1.33 0 0 1-1.33 0l-.1-.05a1.33 1.33 0 0 0-1.82.49l-.15.25a1.33 1.33 0 0 0 .49 1.82l.1.07a1.33 1.33 0 0 1 .67 1.15v.34a1.33 1.33 0 0 1-.67 1.16l-.1.06a1.33 1.33 0 0 0-.49 1.82l.15.25a1.33 1.33 0 0 0 1.82.49l.1-.05a1.33 1.33 0 0 1 1.33 0l.29.17a1.33 1.33 0 0 1 .67 1.15V13.33a1.33 1.33 0 0 0 1.33 1.33h.29a1.33 1.33 0 0 0 1.33-1.33v-.12a1.33 1.33 0 0 1 .67-1.15l.29-.17a1.33 1.33 0 0 1 1.33 0l.1.05a1.33 1.33 0 0 0 1.82-.49l.15-.26a1.33 1.33 0 0 0-.49-1.82l-.1-.05a1.33 1.33 0 0 1-.67-1.16v-.33a1.33 1.33 0 0 1 .67-1.16l.1-.06a1.33 1.33 0 0 0 .49-1.82l-.15-.25a1.33 1.33 0 0 0-1.82-.49l-.1.05a1.33 1.33 0 0 1-1.33 0l-.29-.17a1.33 1.33 0 0 1-.67-1.15V2.67a1.33 1.33 0 0 0-1.33-1.33z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" /><circle cx="8" cy="8" r="2" fill="none" stroke="currentColor" stroke-width="1.3" /></svg>
         </button>
+        <!-- Issue #86：会话列表面板（弹层殿后——绝对定位不参与行内序，#model-menu/
+             #send-mode-menu 同口径；行内容 = 会话行 + 新建入口，由 main.ts 渲染） -->
+        <div id="sessions-menu" class="sessions-menu" role="listbox" aria-label="历史会话" hidden></div>
       </span>
     </div>
     <div class="header-row">

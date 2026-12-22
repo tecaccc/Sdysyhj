@@ -213,9 +213,9 @@ describe("Issue #83 ④ 行盒 28px 校准（.header-row 行盒 = 按钮高；�
     const rule = cssRule(css, ".header-actions button");
     expect(rule).toMatch(/width:\s*28px/);
     expect(rule).toMatch(/height:\s*28px/);
-    // 挂载 DOM 双钮在位（header-convergence 同锚——恰两钮：新建/设置）
+    // 挂载 DOM 三钮在位（header-convergence 同锚——【#86 重锚】两钮 → 三钮：会话钮入首位）
     const buttons = [...document.querySelectorAll(".header-actions button")];
-    expect(buttons.map((b) => b.id)).toEqual(["btn-new", "btn-settings"]);
+    expect(buttons.map((b) => b.id)).toEqual(["btn-sessions", "btn-new", "btn-settings"]); // 【#86 重锚】会话钮入首位（头部全局导航三钮）
   });
 
   it(".header-actions 显式行向容器：inline-flex + align-items center + gap xs（display:grid 钮块级堆叠根因修——双钮恒水平并列）", () => {

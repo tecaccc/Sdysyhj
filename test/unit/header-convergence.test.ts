@@ -97,10 +97,10 @@ afterAll(() => {
 // ---------- ① #btn-history 退役 ----------
 
 describe("Issue #73 ① #btn-history 退役（双点零命中；QuickPick 通道四面锚零改动）", () => {
-  it("DOM 零存在 + 头部恰两钮（新建/设置，序 = 新建 → 设置）", () => {
+  it("DOM 零存在 + 头部三钮（会话/新建/设置，序 = 会话 → 新建 → 设置；【#86 重锚】两钮 → 三钮：会话钮入首位的头部全局导航区）", () => {
     expect(document.getElementById("btn-history")).toBeNull();
     const buttons = [...document.querySelectorAll(".header-actions button")];
-    expect(buttons.map((b) => b.id)).toEqual(["btn-new", "btn-settings"]);
+    expect(buttons.map((b) => b.id)).toEqual(["btn-sessions", "btn-new", "btn-settings"]);
   });
 
   it("webview/main.ts 引用同步移除：getElementById/点击监听双点零命中（无死引用悬空面）", () => {

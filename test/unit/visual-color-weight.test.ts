@@ -9,7 +9,8 @@
 //     工具卡头（.toolcard-head + .toolcard-group-head）tool-surface / .toolcard 边框 border-subtle。
 //   ③ 20 处重色分派：组件规则域 --sd-surface-hover 引用清零（18 按钮条目 → hover-fill + 2 工具卡头
 //     → tool-surface = 20 全量分派）；--sd-input-bg 消费收敛至设置控件族 2 处（气泡/输入壳已迁出）。
-//   ④ 大块列表选中保留白名单 + 基础映射 token 不动：cmd/model/sidebar/segment/scope 五处选中态
+//   ④ 大块列表选中保留白名单 + 基础映射 token 不动：cmd/model/session/segment/scope 五处选中态
+//     （【#86 重锚】sidebar → session 随迁改名；会话行 hover/键盘高亮走菜单族 selection 口径）
 //     --sd-selection-bg 原值在位（分派不劫持选中语义）；:root 基础映射层 surface-hover/input-bg/
 //     border 三 token 定义原值在位（重定向非删除，基础层零改动）。
 // P-10 变异自证红点锚定（/tmp 演练 + git checkout 回退，零仓库污染，结果留痕
@@ -53,8 +54,10 @@ const DERIVED_TOKENS = [
   "--sd-tool-surface",
 ] as const;
 
-/** 21 处 surface-hover 分派落点：19 按钮/条目 → hover-fill（选择器字面清单，Issue #68 交付物 ②
- *  + Issue #79/TASK-051 计量表 +1）。 */
+/** 17 处 surface-hover 分派落点：17 按钮/条目 → hover-fill（选择器字面清单，Issue #68 交付物 ②
+ *  + Issue #79/TASK-051 计量表 +1。【#86 重锚】19→17：#session-sidebar-toggle:hover 与
+ *  .sidebar-item:hover 两面随侧栏退役——会话行迁头部下拉后 hover/键盘高亮走 selection 选中
+ *  态（.cmd-item/.model-item 菜单族口径，见 ④ 白名单），不再占 hover-fill 面）。 */
 const HOVER_FILL_SELECTORS = [
   ".header-actions button:hover",
   ".att-chip",
@@ -66,8 +69,6 @@ const HOVER_FILL_SELECTORS = [
   ".queue-btn:hover",
   ".draft-item-text",
   ".draft-btn:hover",
-  "#session-sidebar-toggle:hover",
-  ".sidebar-item:hover",
   "#btn-compact:hover:not(:disabled)",
   ".shell-include-toggle:hover",
   ".shell-output-clear:hover",
@@ -131,8 +132,8 @@ describe("Issue #68 ② 角色重定向（组件规则引用派生 token）", ()
     expect(cssRule(".toolcard")).toMatch(/border:\s*1px solid var\(--sd-border-subtle\)/);
   });
 
-  it("19 按钮/条目分派落点逐选择器走 hover-fill（21 处分派的非卡头面）", () => {
-    expect(HOVER_FILL_SELECTORS.length).toBe(19);
+  it("17 按钮/条目分派落点逐选择器走 hover-fill（【#86 重锚】19→17：侧栏两 hover 面退役，会话行走菜单族 selection 口径）", () => {
+    expect(HOVER_FILL_SELECTORS.length).toBe(17);
     for (const selector of HOVER_FILL_SELECTORS) {
       const rule = cssRule(selector);
       expect(rule, `${selector} 规则缺失`).not.toBe("");
@@ -146,10 +147,10 @@ describe("Issue #68 ③ 21 处重色分派收口（组件规则域哨兵）", ()
     expect(componentRules).not.toMatch(/var\(--sd-surface-hover\)/);
   });
 
-  it("hover-fill 组件消费恰 19 处（19 按钮/条目 + 2 工具卡头 = 21 分派自洽；#79 计量表 +1）", () => {
+  it("hover-fill 组件消费恰 17 处（【#86 重锚】19→17：侧栏折叠钮与条目两 hover 声明退役——迁移面会话行 hover/highlight 走 selection 选中态；工具卡头 2 处不动）", () => {
     const fills = componentRules.match(/background:\s*var\(--sd-hover-fill\)/g) ?? [];
     const heads = componentRules.match(/background:\s*var\(--sd-tool-surface\)/g) ?? [];
-    expect(fills.length).toBe(19);
+    expect(fills.length).toBe(17); // 【#86 重锚】19→17（-2 = 侧栏折叠钮/条目 hover 声明退役）
     expect(heads.length).toBe(2);
   });
 
@@ -165,7 +166,10 @@ describe("Issue #68 ④ 大块列表选中保留白名单 + 基础映射 token �
       /\.cmd-item:hover,\s*\n\.cmd-item-active\s*\{[^}]*background:\s*var\(--sd-selection-bg\)/,
     );
     expect(cssRule(".model-item:hover")).toMatch(/background:\s*var\(--sd-selection-bg\)/);
-    expect(cssRule(".sidebar-item-active")).toMatch(/background:\s*var\(--sd-selection-bg\)/);
+    // 【#86 重锚】.sidebar-item-active → .session-item-active（随迁改名）；会话行 hover/
+    // 键盘高亮同入菜单族 selection 口径（.cmd-item:hover,.cmd-item-active 合并块同构）。
+    expect(css.match(/\.session-item:hover,\s*\n\.session-item-highlight\s*\{[^}]*background:\s*var\(--sd-selection-bg\)/)).toBeTruthy();
+    expect(cssRule(".session-item-active")).toMatch(/background:\s*var\(--sd-selection-bg\)/);
     expect(cssRule('.settings-segment[aria-checked="true"]')).toMatch(
       /background:\s*var\(--sd-selection-bg\)/,
     );

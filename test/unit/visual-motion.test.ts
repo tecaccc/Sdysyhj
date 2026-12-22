@@ -58,7 +58,9 @@ const stripComments = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g
 const componentRules = stripComments(tokenZones.reduce((acc, zone) => acc.replace(zone, ""), css));
 
 /** Issue #71 动效 token 清单（权威 = Issue #71 交付物 ② 字面名：缓动 + 两档过渡）。 */
-const MOTION_TOKENS = ["--sd-ease-out", "--sd-transition-fast", "--sd-transition-move"] as const;
+/** Issue #71 动效 token 清单。【#86 重锚】--sd-transition-move 随 #session-sidebar 唯一消费面
+ * 退役（侧栏形态退役 + 弹层族 hidden 即时显隐零过渡面）——清单 3 → 2，复活须走新 Issue。 */
+const MOTION_TOKENS = ["--sd-ease-out", "--sd-transition-fast"] as const;
 
 /** 18 交互族选择器（权威 = #68 hover-fill 分派同族清单，#71 :active 梯度消费面；
  *  与 CSS 书写同构含 :not(:disabled) 守卫——disabled 面不参与按压反馈）。 */
@@ -73,8 +75,7 @@ const ACTIVE_SELECTORS = [
   ".queue-btn:active",
   ".draft-item-text:active",
   ".draft-btn:active",
-  "#session-sidebar-toggle:active",
-  ".sidebar-item:active",
+  ".session-item:active", // 【#86 重锚】.sidebar-item 随侧栏迁头部下拉改名；折叠钮 :active 面随钮退役（18→17）
   "#btn-compact:not(:disabled):active",
   ".shell-include-toggle:active",
   ".shell-output-clear:active",
@@ -93,8 +94,7 @@ const FOCUSABLE_SELECTORS = [
   "#btn-aside:not(:disabled)",
   ".queue-btn",
   ".draft-btn",
-  "#session-sidebar-toggle",
-  ".sidebar-item",
+  ".session-item", // 【#86 重锚】.sidebar-item 随迁改名；#session-sidebar-toggle 焦点面随钮退役（22→21；#btn-sessions 焦点面由 .header-actions button 家族选择器承载）
   "#btn-compact:not(:disabled)",
   ".shell-include-toggle",
   ".shell-output-clear",
@@ -146,9 +146,11 @@ describe("Issue #71 ① 动效 token 定义存在 + 字面量锚定（R-40 判�
     );
   });
 
-  it("两档过渡时长字面锚：fast 60ms / move 160ms + 双档同引 --sd-ease-out", () => {
+  it("过渡时长字面锚：fast 60ms 同引 --sd-ease-out + 【#86 重锚】move 160ms 档退役（token 零定义）", () => {
     expect(rootBlock).toMatch(/--sd-transition-fast:\s*60ms var\(--sd-ease-out\)/);
-    expect(rootBlock).toMatch(/--sd-transition-move:\s*160ms var\(--sd-ease-out\)/);
+    // Issue #86：--sd-transition-move 随侧栏唯一消费面退役——:root 零定义（复活须走新 Issue）
+    expect(rootBlock).not.toMatch(/--sd-transition-move:/);
+    expect(css.match(/var\(--sd-transition-move\)/g) ?? []).toHaveLength(0); // 零悬空引用
   });
 });
 
@@ -172,8 +174,8 @@ describe("Issue #71 ② 过渡 token 化收敛（三处散写归位 + 组件域�
     expect(fillRule).toMatch(/transition:\s*width var\(--sd-transition-fast\)/);
   });
 
-  it("#session-sidebar → move（120→160 面板展开档）：width 单属性 token 引用形", () => {
-    expect(cssRule("#session-sidebar")).toMatch(/transition:\s*width var\(--sd-transition-move\)/);
+  it("【#86 重锚】#session-sidebar width 过渡随侧栏整体退役：规则零定义（move 档消费面清零）", () => {
+    expect(css.match(/#session-sidebar\s*\{/g) ?? []).toHaveLength(0);
   });
 
   it("组件规则域零裸百位 ms 残留（grep 1[0-9]{2}ms 哨兵；#71 验收②原文锚）", () => {
@@ -182,15 +184,15 @@ describe("Issue #71 ② 过渡 token 化收敛（三处散写归位 + 组件域�
     expect(componentRules).not.toMatch(/transition:[^;{}]*\b1[0-9]{2}ms\b/);
   });
 
-  it("过渡 token 组件消费算术自洽：fast 3 + move 1（#77 #btn-stop 双属性退役 → 5→3）", () => {
+  it("过渡 token 组件消费算术自洽：fast 3 + 【#86 重锚】move 0（#77 #btn-stop 双属性退役 → 5→3；#86 侧栏唯一消费面退役 → move 1→0/token 同步退役）", () => {
     const fastRefs = componentRules.match(/var\(--sd-transition-fast\)/g) ?? [];
     const moveRefs = componentRules.match(/var\(--sd-transition-move\)/g) ?? [];
     // fast：.usage-bar-fill ×1 + 交互族合并块背景/前景双属性 ×2 = 3；
-    // move：#session-sidebar ×1（侧栏折叠 = 面板展开档唯一消费面）。
+    // move：#session-sidebar ×1 随侧栏退役（#86）——token 同步退役，零悬空引用。
     // Issue #77：#btn-stop 双属性（opacity/background-color）×2 随钮整体退役 5→3
     // （#btn-send 双态切换不新设过渡，display 二选一零渐变面）。
     expect(fastRefs.length).toBe(3);
-    expect(moveRefs.length).toBe(1);
+    expect(moveRefs.length).toBe(0);
   });
 });
 
@@ -244,8 +246,8 @@ describe("Issue #71 ③ 消息入场动画（sd-msg-enter + is-entering 挂载�
 });
 
 describe("Issue #71 ④ 悬停质感：交互态梯度消费（hover→pressed→focus fill 三档）", () => {
-  it("pressed-fill 消费：18 交互选择器 :active 全量（#68 分派同族清单，含 :not 守卫同构）", () => {
-    expect(ACTIVE_SELECTORS.length).toBe(18);
+  it("pressed-fill 消费：17 交互选择器 :active 全量（#68 分派同族清单，含 :not 守卫同构；【#86 重锚】18→17：折叠钮退役，.sidebar-item 改名 .session-item）", () => {
+    expect(ACTIVE_SELECTORS.length).toBe(17);
     for (const selector of ACTIVE_SELECTORS) {
       // :active 块以选择器族合并形态书写（逗号分隔单规则），逐名锚定存在。
       const active = cssRule(selector);
@@ -256,8 +258,8 @@ describe("Issue #71 ④ 悬停质感：交互态梯度消费（hover→pressed�
     );
   });
 
-  it("focus-fill 消费：22 焦点可达面 :focus-visible（【#100/U-09 重锚】14 → 22：主操作钮/计量表/设置屏三钮/工具卡双钮/错误消除钮补齐）", () => {
-    expect(FOCUSABLE_SELECTORS.length).toBe(22);
+  it("focus-fill 消费：21 焦点可达面 :focus-visible（【#100/U-09 重锚】14 → 22：主操作钮/计量表/设置屏三钮/工具卡双钮/错误消除钮补齐；【#86 重锚】22→21：折叠钮随侧栏退役，.sidebar-item 改名 .session-item——#btn-sessions 焦点面由 .header-actions button 家族选择器承载）", () => {
+    expect(FOCUSABLE_SELECTORS.length).toBe(21);
     for (const selector of FOCUSABLE_SELECTORS) {
       const focus = cssRule(`${selector}:focus-visible`);
       expect(focus, `${selector}:focus-visible 规则缺失`).not.toBe("");
@@ -281,7 +283,7 @@ describe("Issue #71 ④ 悬停质感：交互态梯度消费（hover→pressed�
     expect(chatPanel).toContain('id="btn-send"'); // #btn-send 模板在位（主操作钮）
   });
 
-  it("交互族过渡统一：18 选择器合并块 background-color/color 双属性 fast 引用（60ms 手感一致）", () => {
+  it("交互族过渡统一：17 选择器合并块 background-color/color 双属性 fast 引用（60ms 手感一致；【#86 重锚】18→17：折叠钮退役，.sidebar-item 改名 .session-item）", () => {
     const block = (css.match(
       /\.header-actions button,\s*\n\.att-chip,[\s\S]*?\.settings-segment\s*\{[^}]*\}/,
     ) ?? [""])[0];
@@ -305,7 +307,7 @@ describe("Issue #71 ⑤ reduced-motion 全降级（#48 口径）", () => {
     expect(reduced).toMatch(/\.message\.is-entering\s*\{[^}]*animation:\s*none/);
   });
 
-  it("交互族过渡降级：18 选择器合并块 transition:none（#71 新面集中降级）", () => {
+  it("交互族过渡降级：17 选择器合并块 transition:none（#71 新面集中降级；【#86 重锚】18→17：折叠钮退役，.sidebar-item 改名 .session-item）", () => {
     const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
     expect(reduced).toMatch(
       /\.header-actions button,\s*\n\.att-chip,\s*\n\.paste-badge,[\s\S]*?\.settings-segment\s*\{[^}]*transition:\s*none/,
@@ -319,7 +321,8 @@ describe("Issue #71 ⑤ reduced-motion 全降级（#48 口径）", () => {
     expect(reduced.match(/#btn-stop\s*\{/g) ?? []).toHaveLength(0);
     expect(reduced).not.toMatch(/transition:\s*none[\s\S]*#btn-stop\s*\{/);
     expect(reduced).toMatch(/\.usage-bar-fill\s*\{[\s\S]*?transition:\s*none/);
-    expect(reduced).toMatch(/#session-sidebar\s*\{[\s\S]*?transition:\s*none/);
+    // 【#86 重锚】#session-sidebar width 过渡降级块随规则整体退役（负锚：块清零）
+    expect(reduced).not.toMatch(/#session-sidebar\s*\{/);
   });
 
   it("流式工作指示器与脉动点降级块在位不动（既有面零触碰亲证；#77 停止呼吸随迁降级）", () => {
@@ -328,6 +331,8 @@ describe("Issue #71 ⑤ reduced-motion 全降级（#48 口径）", () => {
     // 后置胜出；原 #btn-stop 降级规则比特异性低一档的隐性失效随迁移修正）。
     expect(reduced).toMatch(/#btn-send\.running:not\(:disabled\) svg\s*\{[\s\S]*?animation:\s*none/);
     expect(reduced).toMatch(/\.stream-cursor,\s*\n\s*\.stream-pulse-dots\s*\{[\s\S]*?animation:\s*none/);
-    expect(reduced).toMatch(/\.sidebar-dot-running\s*\{[\s\S]*?animation:\s*none/);
+    // 【#86 重锚】.sidebar-dot-running → .session-dot-running（随侧栏迁头部下拉改名；
+    // 新建会话钮徽标点 .session-badge-running 同帧降级——合并选择器形态）
+    expect(reduced).toMatch(/\.session-dot-running,\s*\n\s*\.session-badge-running\s*\{[\s\S]*?animation:\s*none/);
   });
 });

@@ -150,7 +150,7 @@ describe("Issue #70 ② space/radius 全量采用（清零哨兵 + 算术自洽�
       expect(rule).toMatch(r.prop);
     }
     // 1px = chip 药丸垂直内距等形态最小值（处置条款「1px 非间距域保留」）。
-    expect(cssRule(".sidebar-item-main")).toMatch(/gap:\s*1px/);
+    expect(cssRule(".session-item-main")).toMatch(/gap:\s*1px/); // 【#86 重锚】.sidebar-item-main → .session-item-main（随侧栏迁头部下拉改名，值不变）
     // Issue §3 密度字面值（5/10/14px 组件内密度域，不进档系）。
     expect(cssRule(".att-chip")).toMatch(/padding:\s*1px var\(--sd-space-sm\)/);
   });
@@ -167,11 +167,13 @@ describe("Issue #70 ② space/radius 全量采用（清零哨兵 + 算术自洽�
     const circles = componentRules.match(/border-radius:\s*50%/g) ?? [];
     // TASK-056（#89）：组头计数徽标 .toolcard-group-count 新增 999px pill +1（13→14）。
     expect(pills.length).toBe(14);
-    expect(circles.length).toBe(1); // .sidebar-dot（#74 三钮出列后余唯一）
+    // 【#86 重锚】1 → 2：.session-dot（.sidebar-dot 随迁改名）+ .session-badge（会话钮
+    // 徽标点——Issue #86 状态点可见性补偿新增 50% 圆）。
+    expect(circles.length).toBe(2);
   });
 
-  it("算术自洽：space 四档消费 77/35/1/1 + 三档圆角 33/1/3 = 114 + 37 全量引用（#78 chip 组 gap/padding xs +2 + 信息卡标题 gap sm +1；#78 chip/#79 信息卡 radius-sm +2；TASK-056 #96/#89：状态段与组头图标集 gap xs +2 + 徽标 padding sm +1；TASK-057：#83 .header-actions gap xs +1 + #85 .steer-chip gap xs +1 + .send-mode-menu radius-sm +1）", () => {
-    expect(consumption("--sd-space-xs")).toBe(77);
+  it("算术自洽：space 四档消费 72/35/1/1 + 三档圆角 33/1/3 = 109 + 37 全量引用（#78 chip 组 gap/padding xs +2 + 信息卡标题 gap sm +1；#78 chip/#79 信息卡 radius-sm +2；TASK-056 #96/#89：状态段与组头图标集 gap xs +2 + 徽标 padding sm +1；TASK-057：#83 .header-actions gap xs +1 + #85 .steer-chip gap xs +1 + .send-mode-menu radius-sm +1；【#86 重锚】侧栏退役 xs -5（77→72：head gap/padding + 折叠钮 padding×2 + list padding + 分组标签 padding×2 全随侧栏规则退役；.sessions-menu radius-sm +1 与 #session-sidebar-toggle radius-sm -1 相抵）、50% 圆 +1 见上用例）", () => {
+    expect(consumption("--sd-space-xs")).toBe(72);
     expect(consumption("--sd-space-sm")).toBe(35);
     expect(consumption("--sd-space-md")).toBe(1);
     expect(consumption("--sd-space-lg")).toBe(1);
@@ -197,9 +199,9 @@ describe("Issue #70 ② space/radius 全量采用（清零哨兵 + 算术自洽�
     // （75→76，双钮水平排布分离度）；#85 .steer-chip combobox 触发钮 gap xs +1（76→77，
     // label/caret 分离度）+ .send-mode-menu 弹层壳 radius-sm +1（32→33，弹层家族口径）；
     // #85 行密度面走 6px/10px/1px 字面域（.sidebar-item 同口径）零新增 space 档值。
-    const spaceSum = [77, 35, 1, 1].reduce((a, b) => a + b, 0);
+    const spaceSum = [72, 35, 1, 1].reduce((a, b) => a + b, 0);
     const radiusSum = [33, 1, 3].reduce((a, b) => a + b, 0);
-    expect(spaceSum).toBe(114);
+    expect(spaceSum).toBe(109);
     expect(radiusSum).toBe(37);
   });
 });
@@ -232,8 +234,8 @@ describe("Issue #70 ③ 密度重调字面锚（气泡/卡头/卡内距/设置�
     expect(cssRule(".settings-col")).toMatch(/gap:\s*var\(--sd-space-lg\)/);
   });
 
-  it("侧栏条目 4px 8px → 6px 10px", () => {
-    expect(cssRule(".sidebar-item")).toMatch(/padding:\s*6px 10px/);
+  it("会话行条目密度 6px 10px（【#86 重锚】.sidebar-item → .session-item 随侧栏迁头部下拉改名，#70 密度值不变）", () => {
+    expect(cssRule(".session-item")).toMatch(/padding:\s*6px 10px/);
   });
 
   it("消息垂直韵律 12px → 10px 0（#69 行高 1.7 联调点；.shell-result-card 同角色同值）", () => {
@@ -262,10 +264,12 @@ describe("Issue #70 ④ FR-CHAT-10② 冻结值收编 + 既有几何耦合面对
     );
   });
 
-  it("形态值白名单原值在位：999px 药 pill / 50% 圆（.sidebar-dot） / stop-gutter 让位几何随 #77 退役（非档系域）", () => {
+  it("形态值白名单原值在位：999px 药 pill / 50% 圆（.session-dot + 【#86 新增】.session-badge）/ stop-gutter 让位几何随 #77 退役（非档系域）", () => {
     expect(cssRule(".steer-chip")).toMatch(/border-radius:\s*999px/);
-    // Issue #74 三钮 24×24 --sd-radius-sm 化：50% 圆余唯一 = .sidebar-dot 状态点。
-    expect(cssRule(".sidebar-dot")).toMatch(/border-radius:\s*50%/);
+    // Issue #74 三钮 24×24 --sd-radius-sm 化：50% 圆 = 状态点（.sidebar-dot 随 #86 迁头部
+    // 下拉改名 .session-dot）+ 会话钮徽标点（.session-badge，#86 可见性补偿新增）。
+    expect(cssRule(".session-dot")).toMatch(/border-radius:\s*50%/);
+    expect(cssRule(".session-badge")).toMatch(/border-radius:\s*50%/);
     // Issue #77 合并单钮：停止钮出壳 → stop-gutter 34px 让位 + data-stop-alignment +
     // 让位魔法数（right 46 / margin 38 / padding 44）全套退役——壳内零操作钮，无让位面。
     expect(cssRule(".input-shell.stop-active #input")).toBe("");

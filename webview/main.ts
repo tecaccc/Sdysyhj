@@ -175,17 +175,13 @@ draftRow.hidden = true;
 inputCol.insertBefore(queueRow, inputShell);
 inputCol.insertBefore(draftRow, queueRow.nextSibling);
 
-// ---------- 会话侧栏（Issue #53 阶段四） ----------
+// ---------- 会话头部下拉（Issue #86：#session-sidebar 侧栏退役，导航收敛头部） ----------
 
-const sidebarEl = document.getElementById("session-sidebar") as HTMLElement;
-const sidebarToggleEl = document.getElementById("session-sidebar-toggle") as HTMLButtonElement;
-const sidebarListEl = document.getElementById("session-sidebar-list") as HTMLElement;
+/** 会话钮（触发钮）+ 会话面板（弹层）+ 徽标点（侧栏常驻状态点可见性补偿，main.ts 联动计数入 aria-label）。 */
+const sessionsBtnEl = document.getElementById("btn-sessions") as HTMLButtonElement;
+const sessionsMenuEl = document.getElementById("sessions-menu") as HTMLElement;
+const sessionBadgeEl = document.getElementById("session-badge") as HTMLElement;
 
-/** 窄面板断点（折叠种子）：300px 窄面板 + 余量；jsdom 无 matchMedia → typeof 守卫，测试注入 stub。 */
-const SIDEBAR_NARROW_QUERY = "(max-width: 420px)";
-/** 用户已显式点击折叠钮（优先于种子断点，会话内锁定；不持久化——FR-CHAT-09 跟随态先例）。 */
-let sidebarUserToggled = false;
-let sidebarCollapsed = false;
 /** 上帧快照（完成未读差分基准；首帧基线不整列标未读）。 */
 let lastSessionsFrame: Map<string, number> | null = null;
 /** 已知未读会话 id 集（点击切换即清除；宿主新帧不携带未读域，本地维护）。 */
@@ -2874,32 +2870,56 @@ document.addEventListener("keydown", (event) => {
 
 applySettingsScopeSelector(); // 初值（可用性待首次 settings_state 权威校正）
 
-// ---------- 会话侧栏：渲染与交互（Issue #53 阶段四） ----------
+// ---------- 会话头部下拉：渲染与交互（Issue #86：侧栏形态退役，弹层族 + #97 键盘协议） ----------
+// 弹层家族规格全量复用（#84 归位后单一真源）：--sd-popover-bg 实色背景 + --sd-shadow 投影
+// + 头部向下锚定 top: calc(100%+4px)（底部弹层 bottom 锚的镜像变体）+ #82 [hidden] 守卫；
+// 键盘协议 = CommandMenuState 复用（#97 先例第五实例：#85 send-mode-menu 同构——触发钮
+// 焦点保持型 ↑/↓ 环绕高亮 / Enter 选中 / Esc 收起；pinned-query 契约恒 "/" 空过滤）。
+// 数据面零改动：sessions_list/switch_session/new_session 协议与 SessionFileWatcher 原样。
 
 /** 当前快照缓存（run_state 翻转/点击时重渲染用）。 */
 let sessionsCache: SessionSidebarItem[] = [];
 
-/** 折叠态应用：类 + 按钮语义/文案（折叠态条目收缩为状态点列，仍可点击切换）。 */
-function applySidebarCollapsed(): void {
-  sidebarEl.classList.toggle("collapsed", sidebarCollapsed);
-  sidebarToggleEl.textContent = sidebarCollapsed ? "»" : "«";
-  sidebarToggleEl.title = sidebarCollapsed ? "展开会话列表" : "折叠会话列表";
-  sidebarToggleEl.setAttribute("aria-label", sidebarCollapsed ? "展开会话列表" : "折叠会话列表");
-  sidebarToggleEl.setAttribute("aria-expanded", String(!sidebarCollapsed));
+/** 新建入口行命令哨兵（CommandMenuState 条目 name 域；会话 id 域之外的合成键，双下划线隔离）。 */
+const SESSION_NEW_COMMAND = "__new__";
+
+/** #97 键盘状态机第五实例（cmd/file/model/send-mode 同源复用；开菜单即估，高亮默认首项）。 */
+const sessionsMenu = new CommandMenuState();
+
+/** 键盘导航面同步（model-menu syncModelMenuEntries 同构）：空集复位归零后重估（重开/数据
+ *  刷新后高亮重置首项）；行 name = 会话 id + 新建哨兵（与 renderSessions 行序同源对齐）。 */
+function syncSessionsMenuEntries(): void {
+  sessionsMenu.onInput("/");
+  sessionsMenu.setCommands([]);
+  sessionsMenu.setCommands([...orderedSessions().map((s) => ({ name: s.id })), { name: SESSION_NEW_COMMAND }]);
 }
 
-sidebarToggleEl.addEventListener("click", () => {
-  sidebarUserToggled = true; // 用户显式选择锁定（不再随断点种子重估）
-  sidebarCollapsed = !sidebarCollapsed;
-  applySidebarCollapsed();
-});
-
-// 载入种子：窄面板（≤420px，300px 级窄面板含余量）默认折叠为图标条；matchMedia 缺席（jsdom）
-// → 宽面板展开口径；不持久化（FR-CHAT-09 跟随态先例：会话内瞬时 UI 状态）
-if (typeof window.matchMedia === "function" && window.matchMedia(SIDEBAR_NARROW_QUERY).matches) {
-  sidebarCollapsed = true;
+/** 运行中置顶排序（单活动会话 FR-SESS-06：当前会话且运行态置顶；渲染与键盘条目同源）。 */
+function orderedSessions(): SessionSidebarItem[] {
+  const items = sessionsCache;
+  if (isRunning() && activeSessionId !== null) {
+    const idx = items.findIndex((s) => s.id === activeSessionId);
+    if (idx > 0) return [items[idx], ...items.slice(0, idx), ...items.slice(idx + 1)];
+  }
+  return items;
 }
-applySidebarCollapsed();
+
+/** 徽标点补偿（Issue #86）：运行中脉动 / 完成未读实心（运行优先）；计数入 aria-label
+ *  （「会话列表（1 运行中，2 未读）」口径）——不打开面板也能感知多会话状态。 */
+function updateSessionsBadge(): void {
+  const running = isRunning() && activeSessionId !== null;
+  const unread = unreadSessionIds.size;
+  sessionBadgeEl.hidden = !running && unread === 0;
+  sessionBadgeEl.className = running
+    ? "session-badge session-badge-running"
+    : unread > 0
+      ? "session-badge session-badge-unread"
+      : "session-badge";
+  const parts: string[] = [];
+  if (running) parts.push("1 运行中");
+  if (unread > 0) parts.push(`${unread} 未读`);
+  sessionsBtnEl.setAttribute("aria-label", parts.length > 0 ? `会话列表（${parts.join("，")}）` : "会话列表");
+}
 
 /** 相对时间（条目第二段）：刚刚 / N 分钟前 / N 小时前 / N 天前 / 日期。 */
 function formatRelativeTime(modifiedAt: number, now: number): string {
@@ -2912,64 +2932,164 @@ function formatRelativeTime(modifiedAt: number, now: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-/** 单条目构建：名称 + 相对时间 + 状态点；点击发既有 switch_session 消息（宿主路由 bridge.switchSession）。 */
+/** 选中单源（click 与键盘 Enter 同路径）：切会话发既有 switch_session + 收起；新建入口
+ *  复用 #btn-new 同一 click 路径（disabled 守卫/反馈/派发单源，零旁路）。 */
+function selectSessionRow(name: string): void {
+  closeSessionsMenu();
+  sessionsBtnEl.focus(); // 焦点归位会话钮（#97 Esc 还焦同构——selectSendMode 同款）
+  if (name === SESSION_NEW_COMMAND) {
+    newBtn.click(); // 单源派发：newBtn click 监听体（beginNewSessionFeedback + post new_session）
+    return;
+  }
+  const item = sessionsCache.find((s) => s.id === name);
+  if (!item) return; // 快照已刷新的晚到选中（防御性丢弃）
+  unreadSessionIds.delete(item.id); // 切换即清除未读（点击意向即时生效；权威清除随切换后快照）
+  post({ kind: "switch_session", sessionPath: item.path });
+  renderSessions();
+}
+
+/** 收起（幂等）；键盘态随关复位（高亮清零——highlightedItem 关态恒 null）。 */
+function closeSessionsMenu(): void {
+  if (sessionsMenuEl.hidden) return;
+  sessionsMenuEl.hidden = true;
+  sessionsMenuEl.innerHTML = "";
+  sessionsBtnEl.setAttribute("aria-expanded", "false");
+  sessionsMenu.close();
+}
+
+/** 单条目构建：名称 + 相对时间 + 状态点 + 当前态勾选（model-menu 家族 ✓ 标记）+ 键盘高亮行
+ *  （#97：↑/↓ 环绕位——selection 视觉档，与 :hover 同块）；点击发既有 switch_session 消息。 */
 function buildSessionRow(item: SessionSidebarItem): HTMLButtonElement {
   const isActive = item.id === activeSessionId;
   const running = isActive && isRunning();
   const unread = !isActive && unreadSessionIds.has(item.id);
   const row = document.createElement("button");
   row.type = "button";
-  row.className = isActive ? "sidebar-item sidebar-item-active" : "sidebar-item";
+  row.className = isActive
+    ? "session-item session-item-active"
+    : "session-item";
   row.setAttribute("role", "option");
+  row.setAttribute("aria-selected", isActive ? "true" : "false");
   row.title = item.messageCount > 0 ? `${item.title} · ${item.messageCount} 条消息` : item.title;
   const dot = document.createElement("span");
-  dot.className = running ? "sidebar-dot sidebar-dot-running" : unread ? "sidebar-dot sidebar-dot-unread" : "sidebar-dot";
+  dot.className = running ? "session-dot session-dot-running" : unread ? "session-dot session-dot-unread" : "session-dot";
   if (running) dot.title = "运行中";
   else if (unread) dot.title = "完成未读（点击切换后清除）";
+  if (sessionsMenu.highlightedItem?.name === item.id) row.classList.add("session-item-highlight");
   row.appendChild(dot);
   const main = document.createElement("span");
-  main.className = "sidebar-item-main";
+  main.className = "session-item-main";
   const titleEl = document.createElement("span");
-  titleEl.className = "sidebar-item-title";
+  titleEl.className = "session-item-title";
   titleEl.textContent = item.title;
   const metaEl = document.createElement("span");
-  metaEl.className = "sidebar-item-meta";
+  metaEl.className = "session-item-meta";
   metaEl.textContent = formatRelativeTime(item.modifiedAt, Date.now());
   main.appendChild(titleEl);
   main.appendChild(metaEl);
   row.appendChild(main);
-  row.addEventListener("click", () => {
-    unreadSessionIds.delete(item.id); // 切换即清除未读（点击意向即时生效；权威清除随切换后快照）
-    post({ kind: "switch_session", sessionPath: item.path });
-    renderSessions();
-  });
+  if (isActive) {
+    // 当前会话勾选标记（Issue #86：当前态勾选——model-menu 家族标记规格复用）
+    const check = document.createElement("span");
+    check.className = "model-item-check";
+    check.setAttribute("aria-hidden", "true");
+    check.textContent = "✓";
+    row.appendChild(check);
+  }
+  row.addEventListener("click", () => selectSessionRow(item.id));
   return row;
 }
 
-/** 全量重建（列表小，确定性高——renderCommandMenu 同口径）。 */
-function renderSessions(): void {
-  sidebarListEl.innerHTML = "";
+/** 行全量重建（列表小，确定性高——renderCommandMenu 同口径）；纯视觉面——不触碰键盘
+ *  导航条目集（↑/↓ 移动后重渲染保持高亮位，model-menu renderModelMenu 同构）。 */
+function renderSessionRows(): void {
+  sessionsMenuEl.innerHTML = "";
   const items = sessionsCache;
   if (items.length === 0) {
     const empty = document.createElement("div");
-    empty.className = "sidebar-empty";
+    empty.className = "session-empty";
     empty.textContent = "暂无历史会话";
-    sidebarListEl.appendChild(empty);
-    return;
+    sessionsMenuEl.appendChild(empty);
+  } else {
+    // 运行中会话置顶分组：单活动会话（FR-SESS-06）下 = 当前会话且运行态；置顶重排 + 「运行中」分组标签
+    if (isRunning() && activeSessionId !== null) {
+      const label = document.createElement("div");
+      label.className = "session-group-label";
+      label.textContent = "运行中";
+      sessionsMenuEl.appendChild(label);
+    }
+    for (const item of orderedSessions()) sessionsMenuEl.appendChild(buildSessionRow(item));
   }
-  // 运行中会话置顶分组：单活动会话（FR-SESS-06）下 = 当前会话且运行态；置顶重排 + 「运行中」分组标签
-  if (isRunning() && activeSessionId !== null) {
-    const idx = items.findIndex((s) => s.id === activeSessionId);
-    const ordered = idx > 0 ? [items[idx], ...items.slice(0, idx), ...items.slice(idx + 1)] : items;
-    const label = document.createElement("div");
-    label.className = "sidebar-group-label";
-    label.textContent = "运行中";
-    sidebarListEl.appendChild(label);
-    for (const item of ordered) sidebarListEl.appendChild(buildSessionRow(item));
-    return;
-  }
-  for (const item of items) sidebarListEl.appendChild(buildSessionRow(item));
+  // 新建入口（Issue #86：面板内新建——#btn-new 同源 click 路径；分隔线殿后位）
+  const newRow = document.createElement("button");
+  newRow.type = "button";
+  newRow.className = "session-item session-new-row";
+  newRow.setAttribute("role", "option");
+  newRow.setAttribute("aria-selected", "false");
+  newRow.title = "新建会话";
+  if (sessionsMenu.highlightedItem?.name === SESSION_NEW_COMMAND) newRow.classList.add("session-item-highlight");
+  const newLabel = document.createElement("span");
+  newLabel.className = "session-new-label";
+  newLabel.textContent = "新建会话";
+  newRow.appendChild(newLabel);
+  newRow.addEventListener("click", () => selectSessionRow(SESSION_NEW_COMMAND));
+  sessionsMenuEl.appendChild(newRow);
 }
+
+function openSessionsMenu(): void {
+  sessionsMenuEl.hidden = false;
+  sessionsBtnEl.setAttribute("aria-expanded", "true");
+  syncSessionsMenuEntries(); // 开菜单即重估键盘导航面（高亮默认首项——model-menu 同口径）
+  renderSessionRows();
+}
+
+/** 数据刷新挂点（sessions_list 快照 / run_state 翻转两挂点）：开态同步键盘条目集（高亮重置
+ *  首项——models_list 晚到同构）+ 重渲染；关态仅徽标点联动（面板内容开时全量重建）。 */
+function renderSessions(): void {
+  updateSessionsBadge();
+  if (sessionsMenuEl.hidden) return;
+  syncSessionsMenuEntries();
+  renderSessionRows();
+}
+
+// 触发钮开合（点击切换；焦点本在钮上——键盘链起点）
+sessionsBtnEl.addEventListener("click", () => {
+  if (sessionsMenuEl.hidden) openSessionsMenu();
+  else closeSessionsMenu();
+});
+
+// 键盘协议（#85 send-mode-menu 同构，焦点保持在触发钮）：↑/↓ 环绕高亮 / Enter 选中（止默认
+// 防钮原生 click 再开合）/ Esc 就地收起；收态零拦截（Enter/Space 走原生 click 开菜单）。
+sessionsBtnEl.addEventListener("keydown", (event) => {
+  if (sessionsMenuEl.hidden) return;
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    if (event.key === "ArrowDown") sessionsMenu.moveDown();
+    else sessionsMenu.moveUp();
+    renderSessionRows();
+    return;
+  }
+  if (event.key === "Escape") {
+    event.preventDefault();
+    closeSessionsMenu(); // 焦点原在触发钮——收起零迁移（还焦面天然在位）
+    return;
+  }
+  if (event.key === "Enter" && !event.isComposing) {
+    event.preventDefault();
+    const picked = sessionsMenu.highlightedItem;
+    if (picked !== null) selectSessionRow(picked.name);
+  }
+});
+
+// 外点收起（send-mode-menu dismiss 同构：菜单与触发钮外任一点收起）
+function handleSessionsMenuDismiss(target: EventTarget | null): void {
+  if (sessionsMenuEl.hidden) return;
+  if (target instanceof Node && !sessionsMenuEl.contains(target) && !sessionsBtnEl.contains(target)) {
+    closeSessionsMenu();
+  }
+}
+
+document.addEventListener("click", (event) => handleSessionsMenuDismiss(event.target));
 
 /**
  * sessions_list 快照接入（阶段四数据流终点）：
