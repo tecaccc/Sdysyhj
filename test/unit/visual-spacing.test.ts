@@ -170,15 +170,15 @@ describe("Issue #70 ② space/radius 全量采用（清零哨兵 + 算术自洽�
     expect(circles.length).toBe(1); // .sidebar-dot（#74 三钮出列后余唯一）
   });
 
-  it("算术自洽：space 四档消费 75/35/1/1 + 三档圆角 32/1/3 = 112 + 36 全量引用（#78 chip 组 gap/padding xs +2 + 信息卡标题 gap sm +1；#78 chip/#79 信息卡 radius-sm +2；TASK-056 #96/#89：状态段与组头图标集 gap xs +2 + 徽标 padding sm +1）", () => {
-    expect(consumption("--sd-space-xs")).toBe(75);
+  it("算术自洽：space 四档消费 77/35/1/1 + 三档圆角 33/1/3 = 114 + 37 全量引用（#78 chip 组 gap/padding xs +2 + 信息卡标题 gap sm +1；#78 chip/#79 信息卡 radius-sm +2；TASK-056 #96/#89：状态段与组头图标集 gap xs +2 + 徽标 padding sm +1；TASK-057：#83 .header-actions gap xs +1 + #85 .steer-chip gap xs +1 + .send-mode-menu radius-sm +1）", () => {
+    expect(consumption("--sd-space-xs")).toBe(77);
     expect(consumption("--sd-space-sm")).toBe(35);
     expect(consumption("--sd-space-md")).toBe(1);
     expect(consumption("--sd-space-lg")).toBe(1);
-    expect(consumption("--sd-radius-sm")).toBe(32);
+    expect(consumption("--sd-radius-sm")).toBe(33);
     expect(consumption("--sd-radius")).toBe(1);
     expect(consumption("--sd-radius-lg")).toBe(3);
-    // 总量对读：107 处 spacing 档值引用 + 36 处圆角档值引用（xl 0 处完备面另计）；
+    // 总量对读：109 处 spacing 档值引用 + 37 处圆角档值引用（xl 0 处完备面另计）；
     // Issue #73：.header-actions button 去文字性（padding 字面退役一处），xs 消费 72→71、
     // 总量 107→106——#70 收敛为历史口径，回退散写哨兵（同文件上一用例）不受影响。
     // Issue #74：#btn-send/#btn-stop/#btn-aside 30px 50% 圆 → 24px --sd-radius-sm 档（三处
@@ -193,10 +193,14 @@ describe("Issue #70 ② space/radius 全量采用（清零哨兵 + 算术自洽�
     // TASK-056（#96/#89，批次 C）：#96 状态段 .toolcard-status gap 收编 xs 档（值不变）+
     // #89 组头图标集 .toolcard-group-icons gap xs +2（73→75）；#89 计数徽标
     // .toolcard-group-count padding sm +1（34→35）；999px pill 属形态白名单非档值。
-    const spaceSum = [75, 35, 1, 1].reduce((a, b) => a + b, 0);
-    const radiusSum = [32, 1, 3].reduce((a, b) => a + b, 0);
-    expect(spaceSum).toBe(112);
-    expect(radiusSum).toBe(36);
+    // TASK-057（#83/#85，批次 D）：#83 .header-actions 显式 inline-flex 容器 gap xs +1
+    // （75→76，双钮水平排布分离度）；#85 .steer-chip combobox 触发钮 gap xs +1（76→77，
+    // label/caret 分离度）+ .send-mode-menu 弹层壳 radius-sm +1（32→33，弹层家族口径）；
+    // #85 行密度面走 6px/10px/1px 字面域（.sidebar-item 同口径）零新增 space 档值。
+    const spaceSum = [77, 35, 1, 1].reduce((a, b) => a + b, 0);
+    const radiusSum = [33, 1, 3].reduce((a, b) => a + b, 0);
+    expect(spaceSum).toBe(114);
+    expect(radiusSum).toBe(37);
   });
 });
 

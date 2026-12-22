@@ -46,6 +46,8 @@ const TOKEN_LIST = [
   "--sd-border-subtle",
   "--sd-fg-faint",
   "--sd-shadow",
+  // Issue #84：弹层专用背景 token（弹层家族实色化单一真源，#85 亦入消费面）
+  "--sd-popover-bg",
 ] as const;
 
 /** token 定义区 = :root 块 + 两套 hljs 调色板块（body.vscode-dark / body.vscode-high-contrast；
@@ -131,7 +133,11 @@ describe("Issue #53 阶段一 ② 组件规则引用 token 而非裸 --vscode-*�
   it("组件规则域零硬编码投影（:544/:667 两处收敛为 --sd-shadow）", () => {
     expect(componentRules).not.toMatch(/box-shadow:\s*0 2px 8px/);
     const shadows = css.match(/box-shadow:\s*var\(--sd-shadow\)/g) ?? [];
-    expect(shadows.length).toBe(2); // .cmd-menu / .model-menu 弹层各一
+    // 【TASK-057 重锄归因】#84 弹层投影家族统一：usage-card 补投影（B-⑧ 冻结面 2 取消——
+    // 「卡以 border-strong 分层」例外随 Issue #84 裁决退役）+ #85 send-mode-menu 入族，
+    // 投影计数 2 → 4（四规则载体五弹层：#file-menu 复用 .cmd-menu 不新增）。归因注记
+    // docs/tasks/TASK-057-batchD-paradigm.md。
+    expect(shadows.length).toBe(4); // .cmd-menu（含 #file-menu 载体复用）/ .model-menu / .usage-card / .send-mode-menu
   });
 
   it("状态色三类走 token（status-running 黄既有口径收敛）", () => {

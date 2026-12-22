@@ -8,6 +8,10 @@
 // Issue #76：showFilePicker（QuickPick）退役——@ 触发改走 #file-menu 行内弹层（webview 侧）；
 // 本层新增 file_list 供给（打开组 visibleTextEditors + 工作区组 findFiles 既有口径）与
 // resolveDroppedPath（拖拽投放宿主解析：工作区内相对化 / 外 null → toast）。
+// Issue #83：showModelPicker/showThinkingPicker 的 webview 派发源（状态行 click/dblclick →
+// switch_model/switch_thinking 消息路由）随状态行转纯展示退役（chatPanel case 分支删除）；
+// 两 QuickPick 成员本体保留——命令面板 sdysyhj.switchModel/switchThinking 为唯一调用面
+// （#73 btn-history 口径同族：UI 派发退役、命令通道保留，成员零改动）。
 
 import * as path from "path";
 import * as vscode from "vscode";

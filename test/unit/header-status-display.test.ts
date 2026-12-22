@@ -1,0 +1,232 @@
+// Issue #83 头部状态行纯展示单测（TASK-057 批次 D：范式统一三连之①）：
+//   ① 状态行零监听——click/dblclick 零派发亲测（jsdom 事件驱动 + postMessage 捕获计数）+
+//     源码锚（main.ts 可执行源零 statusLine 监听）；
+//   ② 纯展示锚——title 语义更新（「点击切换模型」退役 → 状态语义说明）+ CSS 纯展示面
+//     （cursor 归位 default、:hover 下划线规则退役）+ 状态内容功能保持（refreshStatusLine
+//     拼段随 run_state 联动——运行状态 · 模型文本在位）；
+//   ③ 命令通道保留锚——sdysyhj.switchModel/switchThinking 命令（package.json contributes +
+//     extension.ts 注册面）+ hostActions showModelPicker/showThinkingPicker QuickPick 实现 +
+//     chatPanel 委托成员；宿主消息路由退役锚（chatPanel case 分支删除——协议成员保留作
+//     兼容窗口，#73 历史钮退役口径同族：UI 派发退役、命令通道保留）；
+//   ④ 行盒 28px 校准——.header-row min-height 28px（#73 图标钮 28×28 行盒重校）+ 双钮
+//     28×28 恒等（静态断言）+ .header-actions 显式 inline-flex/align-items center（双钮
+//     水平排布——display:grid 钮无容器规则时纵向堆叠的根因修）+ .session-name line-height
+//     28px（13px 文字与 28px 行盒视觉中线共线）。
+// 挂载口径：ChatPanel.getHtml 真实模板（resolveWebviewView 提取，vscode 模块经 vitest alias 桩）
+// → jsdom body → 动态 import webview/main.ts（冻结入口源码直载，header-convergence 同链路）。
+// P-10 变异自证红点锚定（/tmp 备份→变异→定向跑→还原，逐轮 sha256 核证，留痕
+//   docs/tasks/TASK-057-batchD-paradigm.md §4）：
+//   变异 1「监听复活」= main.ts 恢复 statusLine click 派发 → ① 零派发计数用例红；
+//   变异 2「行盒回退」= styles.css .header-row min-height 28px → 24px → ④ 静态锚红。
+
+// @vitest-environment jsdom
+
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { ChatPanel } from "../../src/panel/chatPanel";
+import type { PiBridge } from "../../src/bridge/piBridge";
+import { DEFAULT_CONFIG, type SdysyhjConfig } from "../../src/util/config";
+import { MemoryLogger } from "../../src/util/log";
+
+// jsdom 环境内 URL 构造器按 document base 解析、Node fileURLToPath 品牌检查不兼容——对
+// import.meta.url（file://）做字符串归一（先例 = test/unit/input-area.test.ts 同口径）。
+function fileUrlToDir(u: string): string {
+  let p = decodeURIComponent(u.replace(/^file:\/\//, ""));
+  if (/^\/[A-Za-z]:\//.test(p)) p = p.slice(1);
+  return p.replace(/\/[^/]*$/, "");
+}
+const root = path.join(fileUrlToDir(import.meta.url), "..", "..");
+const read = (rel: string): string => fs.readFileSync(path.join(root, rel), "utf8");
+/** 去注释可执行源（注释性提及不计——design-tokens 同口径；退役注记含旧派发字面不计）。 */
+const execSource = (rel: string): string =>
+  read(rel).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+
+/** 提取单条 CSS 规则块（选择器声明域 {...}；本文件断言面的选择器均单次出现）。 */
+function cssRule(css: string, selector: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const m = css.match(new RegExp(`${escaped}\\s*\\{[^}]*\\}`));
+  return m ? m[0] : "";
+}
+
+// ---------- 挂载：真实 getHtml 模板 + 冻结入口源码直载（header-convergence 同链路） ----------
+
+const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "sdysyhj-header-status-"));
+/** webview → 宿主协议消息（acquireVsCodeApi stub 捕获——零派发计数判据） */
+const sent: unknown[] = [];
+let panel: ChatPanel | null = null;
+
+beforeAll(async () => {
+  const fakeWebview = {
+    cspSource: "https://test.vscode-cdn.net",
+    asWebviewUri: (u: { path: string }) => ({ toString: () => `vscode-webview-resource://test${u.path}` }),
+    options: {},
+    html: "",
+    postMessage: (): Promise<boolean> => Promise.resolve(true),
+    onDidReceiveMessage: (): { dispose(): void } => ({ dispose(): void {} }),
+  };
+  // 桩桥仅供给构造面（onAny 事件转发注册）；本测试不路由宿主侧操作，零子进程
+  const bridge = { onAny: (): (() => void) => () => {} } as unknown as PiBridge;
+  panel = new ChatPanel(
+    { extensionUri: { fsPath: workDir, path: workDir } } as never,
+    bridge,
+    new MemoryLogger(),
+    (): SdysyhjConfig => ({ ...DEFAULT_CONFIG }),
+    workDir,
+    false,
+    undefined,
+    () => null
+  );
+  panel.resolveWebviewView({ webview: fakeWebview } as never);
+
+  const bodyHtml = fakeWebview.html
+    .slice(fakeWebview.html.indexOf("<body"), fakeWebview.html.indexOf("</body>"))
+    .replace(/<script[\s\S]*?<\/script>/g, "")
+    .replace(/^<body[^>]*>/, "");
+  document.body.innerHTML = bodyHtml;
+
+  (window as unknown as Record<string, unknown>).requestAnimationFrame = (cb: (t: number) => void) =>
+    setTimeout(() => cb(Date.now()), 0);
+  (window as unknown as Record<string, unknown>).acquireVsCodeApi = () => ({
+    postMessage: (m: unknown): void => {
+      sent.push(structuredClone(m));
+    },
+    getState: (): undefined => undefined,
+    setState: (): void => {},
+  });
+
+  await import("../../webview/main");
+});
+
+afterAll(() => {
+  panel?.dispose();
+  fs.rmSync(workDir, { recursive: true, force: true });
+});
+
+// ---------- DOM 引用与驱动 ----------
+
+const statusLineEl = (): HTMLElement => document.getElementById("status-line") as HTMLElement;
+
+/** 宿主 → webview run_state 投递（生产 postMessage 通道同构）。 */
+function setRunState(state: string): void {
+  window.dispatchEvent(new MessageEvent("message", { data: { kind: "run_state", state } }));
+}
+
+// ---------- ① 状态行零监听（零派发亲测） ----------
+
+describe("Issue #83 ① 状态行转纯展示：click/dblclick 零监听零派发", () => {
+  it("click/dblclick 亲测零派发（postMessage 计数零——无 QuickPick 触发链；#48 时代 click→switch_model/dblclick→switch_thinking 双残留退役）", () => {
+    sent.length = 0;
+    setRunState("idle"); // 事件驱动前先稳定态（ready 后 run_state 联动不误计——计数归零在投递后）
+    sent.length = 0;
+    statusLineEl().click();
+    statusLineEl().dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    expect(sent).toHaveLength(0); // 零派发（任一协议消息均不应产生）
+    setRunState("idle");
+  });
+
+  it("webview/main.ts 可执行源零 statusLine 监听（无死接线悬空面；注释退役注记不计）", () => {
+    const src = execSource("webview/main.ts");
+    expect(src).not.toMatch(/statusLine\.addEventListener/);
+    // 派发字面零命中（switch_model/switch_thinking 全仓 webview 侧退役——见 ③ 协议兼容窗）
+    expect(src).not.toContain('post({ kind: "switch_model" })');
+    expect(src).not.toContain('post({ kind: "switch_thinking" })');
+  });
+});
+
+// ---------- ② 纯展示锚（title 语义 + CSS 纯展示面 + 内容功能保持） ----------
+
+describe("Issue #83 ② 纯展示锚：title 语义更新 + CSS 交互面退役 + 状态内容功能保持", () => {
+  it("title 语义更新：点击切换语义退役 → 状态语义说明（运行状态 · 模型 · 速度）", () => {
+    const title = statusLineEl().getAttribute("title") ?? "";
+    expect(title).not.toContain("点击"); // 交互语义字面退役
+    expect(title).toContain("会话状态");
+    // 模板源码锚（宿主模板写域——title 字面唯一合法源）
+    expect(read("src/panel/chatPanel.ts")).not.toContain('title="点击切换模型"');
+    expect(read("src/panel/chatPanel.ts")).toContain('title="会话状态');
+  });
+
+  it("CSS 纯展示面：cursor 归位 default + .status-line:hover 下划线规则退役（源码锚）", () => {
+    const css = read("webview/styles/styles.css");
+    const rule = cssRule(css, ".status-line");
+    expect(rule).toMatch(/cursor:\s*default/);
+    expect(rule).not.toMatch(/cursor:\s*pointer/);
+    expect(css).not.toMatch(/\.status-line:hover\s*\{/); // hover 交互规则整体退役
+  });
+
+  it("状态内容功能保持（refreshStatusLine 零改动）：run_state 联动拼段在位（模型 · thinking · 运行状态）", () => {
+    setRunState("streaming");
+    expect(statusLineEl().textContent).toContain("运行中");
+    setRunState("aborted");
+    expect(statusLineEl().textContent).toContain("已中止");
+    setRunState("idle");
+  });
+});
+
+// ---------- ③ 命令通道保留锚（QuickPick 通道不删） ----------
+
+describe("Issue #83 ③ 命令通道保留（sdysyhj.switchModel/switchThinking；#73 历史钮退役口径同族）", () => {
+  it("命令面三锚：package.json contributes + extension.ts 注册 + chatPanel 委托成员", () => {
+    const pkg = read("package.json");
+    expect(pkg).toContain("sdysyhj.switchModel");
+    expect(pkg).toContain("sdysyhj.switchThinking");
+    const extension = read("src/extension.ts");
+    expect(extension).toContain('vscode.commands.registerCommand("sdysyhj.switchModel", () => panel.showModelPicker())');
+    expect(extension).toContain('vscode.commands.registerCommand("sdysyhj.switchThinking", () => panel.showThinkingPicker())');
+    const chatPanelSrc = read("src/panel/chatPanel.ts");
+    expect(chatPanelSrc).toContain("async showModelPicker(): Promise<void>");
+    expect(chatPanelSrc).toContain("async showThinkingPicker(): Promise<void>");
+  });
+
+  it("hostActions QuickPick 实现保留（函数本体零改动——命令面板唯一调用面）", () => {
+    const hostActions = execSource("src/panel/hostActions.ts");
+    expect(hostActions).toContain("async showModelPicker(): Promise<void>");
+    expect(hostActions).toContain("async showThinkingPicker(): Promise<void>");
+    expect(hostActions).toContain("showQuickPick"); // QuickPick 载体在位（函数级保留，边界「不删」）
+  });
+
+  it("宿主消息路由退役锚：chatPanel case 分支删除 + 协议成员保留作兼容窗口（禁改协议）", () => {
+    const chatPanelExec = execSource("src/panel/chatPanel.ts");
+    expect(chatPanelExec).not.toContain('case "switch_model"');
+    expect(chatPanelExec).not.toContain('case "switch_thinking"');
+    // 协议成员（WebviewToHost 联合成员在位——零路由命中即 default 静默忽略）
+    const messages = read("src/panel/messages.ts");
+    expect(messages).toContain('| { kind: "switch_model" }');
+    expect(messages).toContain('| { kind: "switch_thinking" }');
+  });
+});
+
+// ---------- ④ 行盒 28px 校准（双钮水平对齐） ----------
+
+describe("Issue #83 ④ 行盒 28px 校准（.header-row 行盒 = 按钮高；双钮水平排布 + 中线共线）", () => {
+  const css = read("webview/styles/styles.css");
+
+  it(".header-row min-height 28px（24px 字符钮时代遗留值重校——行盒/按钮高度差消除）", () => {
+    const rule = cssRule(css, ".header-row");
+    expect(rule).toMatch(/min-height:\s*28px/);
+    expect(rule).not.toMatch(/min-height:\s*24px/);
+    expect(rule).toMatch(/align-items:\s*center/); // 行盒居中口径（既有保持）
+  });
+
+  it("双钮 28×28 恒等（#73 图标钮规格——.header-actions button 单规则双钮同几何）", () => {
+    const rule = cssRule(css, ".header-actions button");
+    expect(rule).toMatch(/width:\s*28px/);
+    expect(rule).toMatch(/height:\s*28px/);
+    // 挂载 DOM 双钮在位（header-convergence 同锚——恰两钮：新建/设置）
+    const buttons = [...document.querySelectorAll(".header-actions button")];
+    expect(buttons.map((b) => b.id)).toEqual(["btn-new", "btn-settings"]);
+  });
+
+  it(".header-actions 显式行向容器：inline-flex + align-items center + gap xs（display:grid 钮块级堆叠根因修——双钮恒水平并列）", () => {
+    const rule = cssRule(css, ".header-actions");
+    expect(rule).toMatch(/display:\s*inline-flex/);
+    expect(rule).toMatch(/align-items:\s*center/);
+    expect(rule).toMatch(/gap:\s*var\(--sd-space-xs\)/);
+  });
+
+  it(".session-name line-height 28px 校准（13px/600 行内文字与 28px 行盒/按钮中线视觉共线）", () => {
+    const rule = cssRule(css, ".session-name");
+    expect(rule).toMatch(/line-height:\s*28px/);
+  });
+});

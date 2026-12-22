@@ -51,6 +51,13 @@
   --sd-bg: var(--vscode-sideBar-background, var(--vscode-editor-background));
   --sd-surface: var(--vscode-editorWidget-background, transparent);
   --sd-surface-hover: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.12));
+  /* ---------- Issue #84：弹层专用背景 token（弹层家族实色化单一真源） ----------
+     口径：主值 = --vscode-editorWidget-background（--sd-surface 既有 popover 主值口径延续，
+     深浅主题下通常在位）；fallback 链 = --sd-bg（sideBar-background → editor-background
+     实色链）——不再 fallback transparent（--sd-surface 的 transparent 兜底是模型菜单
+     浮于消息流上无遮挡感的根源）。四弹层消费面：.cmd-menu（含 #file-menu 载体复用）/
+     .model-menu/.usage-card（#84 归位）+ .send-mode-menu（#85 入族）。 */
+  --sd-popover-bg: var(--vscode-editorWidget-background, var(--sd-bg));
   --sd-fg: var(--vscode-foreground);
   --sd-fg-muted: var(--vscode-descriptionForeground, rgba(128, 128, 128, 0.82));
   --sd-border: var(--vscode-panel-border, rgba(128, 128, 128, 0.35));
@@ -193,11 +200,26 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: var(--sd-gap);
-  min-height: 24px;
+  /* Issue #83：行盒 28px 校准——#73 图标钮 28×28 落地后行盒未重校（24px 字符钮时代遗留值）；
+     容纳按钮高，消除行盒/按钮高度差（双行 header-row 共用同口径，行韵律一致）。 */
+  min-height: 28px;
+}
+
+/* Issue #83：双钮水平排布显式化——.header-actions button 的 display:grid 为块级外观，
+   容器无规则时按钮在块化的 span 内纵向堆叠（人类报障「保持水平」）；显式 inline-flex 行向
+   容器 + 居中对齐，双钮 28×28 恒水平并列且与行盒中线共线（gap 走 xs 档——钮间分离度
+   与#73 前字符钮 padding 间距观感同档）。 */
+.header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sd-space-xs);
 }
 
 .session-name {
   font-weight: var(--sd-font-semibold);
+  /* Issue #83：行高 28px 校准——13px/600 行内文字与 28px 行盒/按钮中线视觉共线
+     （ellipsis 截断不受影响——单行 line-box 高度即行盒）。 */
+  line-height: 28px;
   cursor: pointer;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -231,17 +253,16 @@ body {
   background: var(--sd-hover-fill);
 }
 
+/* Issue #83：状态行转纯展示——click→switch_model/dblclick→switch_thinking 双监听退役
+   （模型切换行内唯一入口 = 底部模型菜单 #78 域；命令面板 sdysyhj.switchModel/switchThinking
+   通道保留）。cursor:pointer 与 hover 下划线随交互面退役；refreshStatusLine 拼段零改动。 */
 .status-line {
   font-size: var(--sd-font-sm);
   opacity: 0.85;
-  cursor: pointer;
+  cursor: default;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.status-line:hover {
-  text-decoration: underline;
 }
 
 /* ---------- 消息流 ---------- */
@@ -911,7 +932,9 @@ body {
   right: 0;
   max-height: 240px;
   overflow-y: auto;
-  background: var(--sd-surface);
+  /* Issue #84：弹层家族实色化——--sd-surface（transparent 兑底）归位 --sd-popover-bg
+     （fallback 实色链，永不透明）；投影两代口径统一为 --sd-shadow（B-⑧ 冻结面 2 → 4）。 */
+  background: var(--sd-popover-bg);
   border: 1px solid var(--sd-border-strong);
   border-radius: var(--sd-radius-sm);
   box-shadow: var(--sd-shadow);
@@ -1012,22 +1035,88 @@ body {
   flex: 1;
 }
 
-/* Issue #48：插话模式条件 chip（仅 running 显示，hidden 属性由 setRunState 控制）——
-   药丸 999px + hover；#send-mode 本体即 chip（仍为 <select>，FR-CHAT-06 change 路径不变）。
-   零 display 覆盖：hidden 属性的 UA display:none 保持生效。 */
+/* Issue #48：插话模式条件 chip（仅 running 显示，hidden 属性由 setRunState 控制）。
+   【Issue #85 载体替换】#send-mode 由裸 <select> 改 combobox 触发钮（+自绘 #send-mode-menu
+   弹层，见下方 .send-mode-menu 节）：appearance:none 归零原生外观（button 无系统下拉面，
+   语义随替换消亡——原根因「裸 select 系统箭头叠加药丸皮肤」不复存在）；自绘 ▾ 走
+   .model-caret 同规格（model-selector 同族）；display:inline-flex 居中排布 label/caret；
+   button UA 字体不继承页面字体 → 显式 font-family 对齐（select 时代文字观感保持）；
+   FR-CHAT-06 change 路径零改动（sendModeEl value/change 语义原样，main.ts 选中后同源派发）。
+   hover/:active/:focus-visible 与过渡走 #68/#71/#100 既有单色交互族清单（.steer-chip 选择器
+   原样在位）；零 display 覆盖：hidden 属性的 UA display:none 保持生效（#82 全局守卫）。 */
 
 .steer-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sd-space-xs);
   background: var(--sd-chip-bg);
   color: var(--sd-chip-fg);
   border: 1px solid var(--sd-chip-border);
   border-radius: 999px;
+  font-family: var(--sd-font);
   font-size: var(--sd-font-sm);
   padding: 1px var(--sd-space-sm);
   flex-shrink: 0;
+  cursor: pointer;
 }
 
 .steer-chip:hover {
   background: var(--sd-hover-fill);
+}
+
+/* ---------- Issue #85：插话模式自绘弹层（#send-mode-menu——combobox 面板入弹层族） ----------
+   弹层家族规格全量复用（#84 归位后单一真源）：背景 --sd-popover-bg 实色链 / 投影
+   --sd-shadow / 锚 bottom: calc(100% + 4px)（model-menu 同口径，横向锚 right:0——chip 居
+   底部行右半，left:0 的右半镜像）/ border-strong 描边 / #82 [hidden] 守卫自然生效。
+   行 = 侧栏条目同构（label + desc 两行；密度字面 6px/10px + 行内 gap 1px——#70 密度域零
+   新增档值）；hover/键盘高亮 = selection 选中态（.cmd-item/.sidebar-item-active 同口径）；
+   当前项 ✓ 复用 .model-item-check（model-menu 家族标记规格）。 */
+
+.send-mode-menu {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  right: 0;
+  min-width: 220px;
+  max-width: 100%;
+  background: var(--sd-popover-bg);
+  border: 1px solid var(--sd-border-strong);
+  border-radius: var(--sd-radius-sm);
+  box-shadow: var(--sd-shadow);
+  z-index: 20;
+}
+
+.send-mode-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  color: var(--sd-fg);
+  cursor: pointer;
+  padding: 6px 10px;
+  font-size: var(--sd-font-md);
+  font-family: var(--sd-font);
+}
+
+.send-mode-item:hover,
+.send-mode-item-active {
+  background: var(--sd-selection-bg);
+  color: var(--sd-selection-fg);
+}
+
+.send-mode-item-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.send-mode-item-desc {
+  font-size: var(--sd-font-xs);
+  color: var(--sd-fg-muted);
 }
 
 .model-menu {
@@ -1038,7 +1127,8 @@ body {
   max-width: 100%;
   max-height: 260px;
   overflow-y: auto;
-  background: var(--sd-surface);
+  /* Issue #84：弹层家族实色化归位（背景/投影家族口径见 .cmd-menu 注记）。 */
+  background: var(--sd-popover-bg);
   border: 1px solid var(--sd-border-strong);
   border-radius: var(--sd-radius-sm);
   box-shadow: var(--sd-shadow);
@@ -1255,7 +1345,11 @@ body {
    同口径弹层锚；行式明细 label+value 两列，缺省静默不渲染——不闪 0 不占位）。
    卡宽度自适应：max-width 100% 不溢出（300px 窄面板同口径）；token 全走 --sd-*（零裸色）；
    字号继承 #input-bottom sm 档（零新增 font-size 档值消费）；密度面 6px/10px 字面域
-   （.sidebar-item 同口径）；投影面不发（B-⑧ 弹层投影计数 2 冻结——卡以 border-strong 分层）。 */
+   （.sidebar-item 同口径）。
+   【Issue #84 裁决注记】投影面：原「B-⑧ 弹层投影计数 2 冻结——卡以 border-strong 分层」
+   例外随弹层家族口径统一取消（Issue #84 正文明确裁决：四弹层统一 --sd-shadow，
+   「弹层脱离锚定元素浮起，投影是分层的主要线索」；投影面计数 2 → 4）——B-⑧ 冻结面
+   系计数口径非投影排除原则，重锚归因见 design-tokens.test.ts / file-menu.test.ts。 */
 .usage-card {
   position: absolute;
   bottom: calc(100% + 4px);
@@ -1265,9 +1359,10 @@ body {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  background: var(--sd-surface);
+  background: var(--sd-popover-bg);
   border: 1px solid var(--sd-border-strong);
   border-radius: var(--sd-radius-sm);
+  box-shadow: var(--sd-shadow);
   padding: 6px 10px;
   z-index: 20;
 }

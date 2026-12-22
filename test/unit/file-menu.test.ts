@@ -515,11 +515,14 @@ describe("Issue #76 ⑥ 协议改造（追加式恰两条新成员 + QuickPick �
   });
 
   it("⑥-4 #file-menu 弹层载体复用：.cmd-menu 类照搬 + 壳锚（光标锚定降级注记）", () => {
-    // 载体 = cmd-menu 既有弹层规则整域复用（零新增弹层规则——design-tokens 投影计数 2 不变）
+    // 载体 = cmd-menu 既有弹层规则整域复用（零新增弹层规则——#file-menu 弹层规则面仍零新增）
     expect(fileMenuEl().className).toBe("cmd-menu");
     const css = read("webview/styles/styles.css");
     const shadows = css.match(/box-shadow:\s*var\(--sd-shadow\)/g) ?? [];
-    expect(shadows.length).toBe(2); // .cmd-menu / .model-menu（#file-menu 复用 .cmd-menu 不新增）
+    // 【TASK-057 重锄归因】#84 弹层投影家族统一：usage-card 补投影 + #85 send-mode-menu
+    // 入族，投影计数 2 → 4（#file-menu 复用 .cmd-menu 不新增——本断言的载体零新增语义不变，
+    // 弹层家族计数面由 design-tokens.test.ts / popover-family.test.ts 双锄）。
+    expect(shadows.length).toBe(4); // .cmd-menu（含 #file-menu 复用）/ .model-menu / .usage-card / .send-mode-menu
     // 壳锚（降级注记面）：弹层贴壳（#file-menu 在 #input-shell 内）
     expect(fileMenuEl().parentElement?.id).toBe("input-shell");
     expect(document.querySelector("#input-bottom #file-menu")).toBeNull();

@@ -41,7 +41,12 @@ const newBtn = document.getElementById("btn-new") as HTMLButtonElement;
 const settingsBtn = document.getElementById("btn-settings") as HTMLButtonElement;
 const statusLine = document.getElementById("status-line") as HTMLElement;
 const sessionNameEl = document.getElementById("session-name") as HTMLElement;
-const sendModeEl = document.getElementById("send-mode") as HTMLSelectElement;
+// Issue #85：#send-mode 裸 <select> → combobox 触发钮（value 属性承载当前模式，初值 steer =
+// 旧 select 首选项默认面；config 载荷/行选中两挂点赋值——FR-CHAT-06 读值面零改动）。
+const sendModeEl = document.getElementById("send-mode") as HTMLButtonElement;
+/** Issue #85：插话模式自绘弹层与触发钮标签（模板字面在位——chatPanel 写域授权面，#81 先例同族）。 */
+const sendModeMenuEl = document.getElementById("send-mode-menu") as HTMLElement;
+const sendModeLabelEl = document.getElementById("send-mode-label") as HTMLElement;
 // Issue #53 阶段三:粘贴徽标阈值(宿主 config 消息传入;默认 15,0=关闭)
 let pasteBadgeThreshold = 15;
 // Issue #53 阶段三:附件 chip 列表(@文件 → 可删 chip;发送时展开为正文文本)
@@ -755,9 +760,12 @@ function setRunState(state: RunState): void {
   if (usageCardOpen) renderUsageCard();
   // Issue #58 B-⑧：压缩钮随运行态联动（running 禁用；压缩在途优先）
   refreshCompactBtn();
-  // Issue #48：插话模式降级为底部行右侧条件 chip（仅 running 显示，idle 零恒显行；
-  // #send-mode 本体即 chip 载体，仍为 <select>，change 路径与 FR-CHAT-06 语义不变）
+  // Issue #48：插话模式降级为底部行右侧条件 chip（仅 running 显示，idle 零恒显行）；
+  // Issue #85：载体改 combobox 触发钮（裸 select 退役）——显隐语义原样（hidden 属性），
+  // 触发钮随运行态收隐时自绘弹层一并收起（防孤儿浮层：#82 守卫隐藏触发钮后弹层不可再
+  // 关闭，故收隐即收起）。
   sendModeEl.hidden = !running;
+  if (!running) closeSendModeMenu();
   // C-⑩：shell 变身在位时占位符保持 shell 语义（refreshShellMode 单源分派；运行态翻转不打断变身教学）
   refreshShellMode();
   // A-⑥ 队列状态机：正常收敛（running→idle）即时投递；新一轮 starting 时补投（停止后保留的条目随新轮投递）。
@@ -1307,9 +1315,146 @@ settingsBtn.addEventListener("click", () => {
   else enterSettingsRoute();
 });
 sessionNameEl.addEventListener("click", () => post({ kind: "rename_session" }));
-statusLine.addEventListener("click", () => post({ kind: "switch_model" }));
-statusLine.addEventListener("dblclick", () => post({ kind: "switch_thinking" }));
-sendModeEl.addEventListener("change", () => setRunState(runState));
+// Issue #83：状态行转纯展示——click→switch_model / dblclick→switch_thinking 双监听退役
+// （宿主 QuickPick 路由同步删除，chatPanel case 分支见彼处注记；模型切换行内唯一入口 =
+// 底部模型菜单，命令面板 sdysyhj.switchModel/switchThinking 通道保留——#73 历史钮退役口径同族）。
+sendModeEl.addEventListener("change", () => {
+  // Issue #85：UI 载体文案同步（select 载体的 option 文字原生同步面随载体替换显式化——
+  // value → 按钮标签/菜单当前项）；FR-CHAT-06 语义零改动：setRunState 回调体原样保留
+  // （占位符/发送模式读值面均经 sendModeEl.value，与 select 时代同源）。行选中同源派发
+  // 见 selectSendMode（change 事件同链，非旁路）。
+  refreshSendModeLabel();
+  setRunState(runState);
+});
+
+// ---------- Issue #85：插话模式自绘下拉（#send-mode combobox → #send-mode-menu 弹层族） ----------
+// 裸 <select> 退役（原生下拉面板/系统箭头与自绘弹层族观感割裂的根因）；触发钮
+// （role=combobox + aria-haspopup/aria-expanded）+ 自绘两行面板（steer/follow-up 各配语义
+// 说明小字）。弹层家族规格全量复用（#84 归位后单一真源）：--sd-popover-bg 实色背景 +
+// --sd-shadow 投影 + bottom calc(100%+4px) 锚 + #82 [hidden] 守卫；键盘协议 =
+// CommandMenuState 复用（#97 先例第四实例：pinned-query 契约恒 "/" 空过滤 + 两行前置全集，
+// model-menu 键盘处理器同构——↑/↓ 环绕高亮 / Enter 选中 / Esc 收起，焦点保持触发钮）。
+// FR-CHAT-06 change 路径零改动：行选中 → value 赋值 + change 事件同源派发（上邻监听体
+// 原样承接，非旁路直调）；插话语义（steer/followUp 协议）零触碰。
+
+/** 两 option 行全集（顺序 = 菜单行序；值域与协议成员一致）。 */
+const SEND_MODES: ReadonlyArray<"steer" | "followUp"> = ["steer", "followUp"];
+
+/** 模式展示文案（触发钮标签与菜单行共用单源；followUp 展示为 follow-up——#48 chip 文案口径）。 */
+function sendModeLabelText(mode: string): string {
+  return `插话 · ${mode === "followUp" ? "follow-up" : "steer"}`;
+}
+
+/** Issue #85：触发钮标签同步（config 载荷与行选中两挂点同源调用的兑底面）。 */
+function refreshSendModeLabel(): void {
+  sendModeLabelEl.textContent = sendModeLabelText(sendModeEl.value);
+}
+
+/** #97 键盘状态机第四实例（cmd/file/model 同源复用；开菜单即估，高亮默认首项）。 */
+const sendModeMenu = new CommandMenuState();
+
+function syncSendModeMenuEntries(): void {
+  sendModeMenu.onInput("/");
+  // 高亮归零（重开/数据刷新后重置首项——cmd-menu ③ / file-menu syncFileMenuEntries 同构口径）：
+  // 状态机 reevaluate 空面必归 0（highlighted >= 0 恒真），先空集复位再实集重估——防重开菜单
+  // 后旧高亮位（仍在界内）残留误选。
+  sendModeMenu.setCommands([]);
+  sendModeMenu.setCommands(SEND_MODES.map((mode) => ({ name: mode })));
+}
+
+/** 选中单源（click 与键盘 Enter 同路径）：value 赋值 + change 同源派发 + 收起 + 还焦触发钮。 */
+function selectSendMode(mode: "steer" | "followUp"): void {
+  closeSendModeMenu();
+  sendModeEl.value = mode;
+  sendModeEl.dispatchEvent(new Event("change", { bubbles: true })); // 同源派发：上邻 change 监听体（FR-CHAT-06 语义零改动）
+  sendModeEl.focus(); // 焦点归位 chip（#97 Esc 还焦同构）
+}
+
+/** 收起（幂等——setRunState 收隐路径高频调用）；键盘态随关复位（高亮清零）。 */
+function closeSendModeMenu(): void {
+  if (sendModeMenuEl.hidden) return;
+  sendModeMenuEl.hidden = true;
+  sendModeMenuEl.innerHTML = "";
+  sendModeEl.setAttribute("aria-expanded", "false");
+  sendModeMenu.close();
+}
+
+/** 行渲染（开菜单/高亮移动全量重建——两行零性能面；model-menu renderModelMenu 同构）。 */
+function renderSendModeMenu(): void {
+  sendModeMenuEl.innerHTML = "";
+  for (const mode of SEND_MODES) {
+    const option = document.createElement("button");
+    option.type = "button";
+    const isCurrent = sendModeEl.value === mode;
+    const isHighlighted = sendModeMenu.highlightedItem?.name === mode;
+    option.className = `send-mode-item${isHighlighted ? " send-mode-item-active" : ""}`;
+    option.setAttribute("role", "option");
+    option.setAttribute("aria-selected", isCurrent ? "true" : "false");
+    const label = document.createElement("span");
+    label.className = "send-mode-item-label";
+    label.textContent = sendModeLabelText(mode);
+    if (isCurrent) {
+      const check = document.createElement("span");
+      check.className = "model-item-check"; // model-menu 家族当前项标记规格复用
+      check.setAttribute("aria-hidden", "true");
+      check.textContent = "✓";
+      label.appendChild(check);
+    }
+    option.appendChild(label);
+    const desc = document.createElement("span");
+    desc.className = "send-mode-item-desc";
+    desc.textContent = mode === "followUp" ? "本轮结束后作为下一条消息处理" : "运行中插话，本轮立即送达";
+    option.appendChild(desc);
+    option.addEventListener("click", () => selectSendMode(mode));
+    sendModeMenuEl.appendChild(option);
+  }
+}
+
+function openSendModeMenu(): void {
+  sendModeMenuEl.hidden = false;
+  sendModeEl.setAttribute("aria-expanded", "true");
+  syncSendModeMenuEntries(); // 开菜单即估键盘导航面（默认高亮首项——model-menu 同口径）
+  renderSendModeMenu();
+}
+
+// 触发钮开合（点击切换；焦点本在钮上——键盘链起点）
+sendModeEl.addEventListener("click", () => {
+  if (sendModeMenuEl.hidden) openSendModeMenu();
+  else closeSendModeMenu();
+});
+
+// 键盘协议（model-menu 键盘处理器同构，焦点保持在触发钮）：↑/↓ 环绕高亮 / Enter 选中
+// （止默认防钮原生 click 再开合）/ Esc 就地收起；收态零拦截（Enter/Space 走原生 click 开菜单）。
+sendModeEl.addEventListener("keydown", (event) => {
+  if (sendModeMenuEl.hidden) return;
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    if (event.key === "ArrowDown") sendModeMenu.moveDown();
+    else sendModeMenu.moveUp();
+    renderSendModeMenu();
+    return;
+  }
+  if (event.key === "Escape") {
+    event.preventDefault();
+    closeSendModeMenu(); // 焦点原在触发钮——收起零迁移（还焦面天然在位）
+    return;
+  }
+  if (event.key === "Enter" && !event.isComposing) {
+    event.preventDefault();
+    const picked = sendModeMenu.highlightedItem;
+    if (picked !== null) selectSendMode(picked.name as "steer" | "followUp");
+  }
+});
+
+// 外点收起（model-menu dismiss 同构：菜单与触发钮外任一点收起）
+function handleSendModeMenuDismiss(target: EventTarget | null): void {
+  if (sendModeMenuEl.hidden) return;
+  if (target instanceof Node && !sendModeMenuEl.contains(target) && !sendModeEl.contains(target)) {
+    closeSendModeMenu();
+  }
+}
+
+document.addEventListener("click", (event) => handleSendModeMenuDismiss(event.target));
 
 inputEl.addEventListener("keydown", (event) => {
   // Issue #76：#file-menu 键盘导航（cmd-menu 同构：↑/↓ 环绕、Enter 选中、Esc 关闭；
@@ -2860,6 +3005,7 @@ function handleHostMessage(raw: unknown): void {
   switch (msg.kind) {
     case "config": {
       sendModeEl.value = msg.sendMode;
+      refreshSendModeLabel(); // Issue #85：载体标签同步（config 权威快照 → 按钮文案；#48 时代由 select option 原生承接）
       // Issue #53 阶段三:粘贴徽标阈值(宿主传入;旧 host 不发 → 默认 15)
       if (typeof msg.pasteBadgeThreshold === "number") pasteBadgeThreshold = msg.pasteBadgeThreshold;
       // Issue #58 B-⑨ 预置 pin：宿主 config 载荷传入（阶段三同构）；旧 host 不发 → 缺省空数组 = 无置顶分组

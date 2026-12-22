@@ -270,12 +270,10 @@ export class ChatPanel implements vscode.WebviewViewProvider {
       case "new_session":
         await this.guard(() => this.bridge.newSession(), "新建会话失败");
         break;
-      case "switch_model":
-        await this.showModelPicker();
-        break;
-      case "switch_thinking":
-        await this.showThinkingPicker();
-        break;
+      // Issue #83：switch_model/switch_thinking 消息处理退役——webview 状态行 click/dblclick
+      // 双派发源已删（状态行转纯展示）；协议成员保留作兼容窗口（WebviewToHost 联合成员在位，
+      // 零路由命中即 default 静默忽略，禁改协议）。QuickPick 通道保留：sdysyhj.switchModel/
+      // switchThinking 命令 → showModelPicker/showThinkingPicker（extension.ts 注册面不动）。
       case "rename_session":
         await this.showRenameInput();
         break;
@@ -670,7 +668,9 @@ export class ChatPanel implements vscode.WebviewViewProvider {
       </span>
     </div>
     <div class="header-row">
-      <span id="status-line" class="status-line" title="点击切换模型">—</span>
+      <!-- Issue #83：状态行转纯展示（title 语义更新——原「点击切换模型」随 click/dblclick
+           双监听退役；模型切换行内唯一入口 = 底部模型菜单，命令面板 sdysyhj.switchModel/switchThinking 保留） -->
+      <span id="status-line" class="status-line" title="会话状态（运行状态 · 模型 · 速度）">—</span>
     </div>
   </header>
   <main id="messages" aria-live="polite"><div id="messages-col" class="content-col"></div></main>
@@ -689,10 +689,13 @@ export class ChatPanel implements vscode.WebviewViewProvider {
         </button>
         <span id="usage-line" class="usage-line" title="上下文用量：最近一条助手消息 token / 上下文窗口">—</span>
         <span class="input-bottom-spacer"></span>
-        <select id="send-mode" class="steer-chip" hidden title="运行中插话模式（FR-CHAT-06）：steer = 运行中插话；follow-up = 本轮结束后处理">
-          <option value="steer">插话 · steer</option>
-          <option value="followUp">插话 · follow-up</option>
-        </select>
+        <!-- Issue #85：插话模式自绘下拉入族——#send-mode 裸 <select> 退役，改 combobox 触发钮
+             （role=combobox + aria-haspopup/aria-expanded；FR-CHAT-06 change 路径零改动：value 载体
+             与 change 派发语义原样，行选中后 main.ts 同源派发）；▾ 自绘箭头 = .model-caret 同规格
+             （model-selector 同族）；title 承载完整插话语义（#48 口径保持）。 -->
+        <button id="send-mode" type="button" class="steer-chip" role="combobox" aria-haspopup="listbox" aria-expanded="false" hidden value="steer" title="运行中插话模式（FR-CHAT-06）：steer = 运行中插话；follow-up = 本轮结束后处理">
+          <span id="send-mode-label">插话 · steer</span><span class="model-caret" aria-hidden="true">▾</span>
+        </button>
         <button id="btn-send" aria-label="发送" title="发送" disabled>
           <svg class="btn-send-icon-up" viewBox="0 0 16 16" width="15" height="15" aria-hidden="true" focusable="false">
             <path d="M6.8 12.9V7.1H3.9L8 3.1l4.1 4H9.2v5.8Z" fill="currentColor" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" />
@@ -702,6 +705,9 @@ export class ChatPanel implements vscode.WebviewViewProvider {
           </svg>
         </button>
         <div id="model-menu" class="model-menu" role="listbox" aria-label="可用模型" hidden></div>
+        <!-- Issue #85：插话模式自绘弹层（弹层殿后——绝对定位不参与行内序，model-menu 同口径；
+             行内容（两 option 行 + 语义说明小字）由 main.ts 渲染，并入选中态/键盘高亮） -->
+        <div id="send-mode-menu" class="send-mode-menu" role="listbox" aria-label="插话模式" hidden></div>
       </div>
     </div>
   </footer>

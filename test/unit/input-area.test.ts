@@ -25,6 +25,11 @@
 // 承载（FR-CHAT-06 零改动）。本文件 ②双钮拆分面/④让位对齐面断言随合并改写（
 // #74 反转盘几何断言零回退），#77 新域断言在 merge-send-stop.test.ts。
 
+// 【TASK-057（Issue #85）演进注记】插话模式自绘下拉入族：#send-mode 裸 <select> 退役 →
+// combobox 触发钮（role=combobox + 自绘 #send-mode-menu 弹层）；FR-CHAT-06 change 路径零改动
+// （sendModeEl value/change 语义原样，行选中后同源派发——①chip 载体断言随载体改写为
+// combobox 结构面，②FR-CHAT-06 联动用例与 ④药丸化 CSS 契约随断言语义重锄归因，行为断言零改动）。
+
 // @vitest-environment jsdom
 
 import * as fs from "fs";
@@ -118,7 +123,7 @@ afterAll(() => {
 
 const sendBtn = (): HTMLButtonElement => document.getElementById("btn-send") as HTMLButtonElement;
 const inputEl = (): HTMLTextAreaElement => document.getElementById("input") as HTMLTextAreaElement;
-const sendModeEl = (): HTMLSelectElement => document.getElementById("send-mode") as HTMLSelectElement;
+const sendModeEl = (): HTMLButtonElement => document.getElementById("send-mode") as HTMLButtonElement;
 
 /** 宿主 → webview run_state 投递（生产 postMessage 通道同构）。 */
 function setRunState(state: string): void {
@@ -167,14 +172,22 @@ describe("Issue #48 ① 布局重排：toolbar 恒显行删除 + 插话模式条
     expect(document.querySelector("#input-bottom #btn-send")).not.toBeNull();
   });
 
-  it("chip 载体仍为 <select>：选项值 steer/followUp 不变 + title 完整语义 + 药丸文案「插话 ·」", () => {
+  it("chip 载体 = combobox 触发钮（Issue #85 裸 select 退役）：role/aria + value 初值 + title 完整语义 + 自绘 ▾（model-caret 同规格）+ 弹层殿后", () => {
     const chip = sendModeEl();
-    expect(chip.tagName).toBe("SELECT");
-    expect([...chip.options].map((o) => o.value)).toEqual(["steer", "followUp"]);
-    expect(chip.title).toContain("FR-CHAT-06");
+    expect(chip.tagName).toBe("BUTTON"); // select 退役（select#send-mode 零命中断归 send-mode-combobox.test.ts）
+    expect(chip.getAttribute("role")).toBe("combobox");
+    expect(chip.getAttribute("aria-haspopup")).toBe("listbox");
+    expect(chip.getAttribute("aria-expanded")).toBe("false");
+    expect(chip.value).toBe("steer"); // value 属性初值 = 旧 select 首选项默认面（config 载荷权威覆盖）
+    expect(chip.title).toContain("FR-CHAT-06"); // title 完整插话语义（#48 口径保持）
     expect(chip.title).toContain("steer");
     expect(chip.title).toContain("follow-up");
-    for (const option of [...chip.options]) expect(option.textContent).toContain("插话 ·");
+    expect(chip.querySelector("#send-mode-label")?.textContent).toBe("插话 · steer"); // 药丸文案「插话 ·」保持
+    expect(chip.querySelector(".model-caret")?.getAttribute("aria-hidden")).toBe("true"); // 自绘 ▾ 同规格（model-selector 同族）
+    // 自绘弹层在位（弹层殿后——#input-bottom 末尾，model-menu 同口径；行内容由 send-mode-combobox.test.ts 断言）
+    const menu = document.getElementById("send-mode-menu")!;
+    expect(menu.getAttribute("role")).toBe("listbox");
+    expect((menu as HTMLElement).hidden).toBe(true);
   });
 });
 
@@ -194,7 +207,7 @@ describe("Issue #48 ① chip 条件显隐（仅 running 显示；去显隐变异
     expect(sendModeEl().hidden).toBe(true);
   });
 
-  it("FR-CHAT-06 change 路径不变：chip 内切 follow-up/steer → running 占位符反映当前模式（既有联动）", () => {
+  it("FR-CHAT-06 change 路径不变（Issue #85 载体替换后 value+change 同源）：切 follow-up/steer → running 占位符反映当前模式（既有联动）", () => {
     setRunState("streaming");
     const chip = sendModeEl();
     chip.value = "followUp";
@@ -491,10 +504,15 @@ describe("Issue #48 ④ CSS 契约：输入壳 / textarea / chip / 溢出守卫"
     expect(rule).toMatch(/overflow-y:\s*auto/);
   });
 
-  it("chip 药丸化：.steer-chip 999px + hover；零 display 覆盖（hidden 属性语义保持）", () => {
+  it("chip 药丸化：.steer-chip 999px + hover + inline-flex 触发钮排布（Issue #85 载体替换）；hidden 语义经 #82 全局守卫保持", () => {
     const rule = cssRule(css, ".steer-chip");
     expect(rule).toMatch(/border-radius:\s*999px/);
-    expect(rule).not.toMatch(/display:/); // hidden 属性的 UA display:none 不被类规则覆盖
+    // 【Issue #85 重锄归因】原「零 display 覆盖」断言随载体替换失效：button 触发钮需
+    // display:inline-flex（label/caret 行向排布）；hidden 语义由 #82 全局守卫承接
+    // （[hidden]{display:none!important}——作者域 UA display 覆盖面的制度化解，hidden-guard.test.ts 锚），
+    // 断言语义重锄非放宽：display 锚由「无」改「inline-flex」+ 守卫规则在位双锄。
+    expect(rule).toMatch(/display:\s*inline-flex/);
+    expect(css).toMatch(/\[hidden\]\s*\{\s*display:\s*none\s*!important;\s*\}/);
     const hover = cssRule(css, ".steer-chip:hover");
     // Issue #68 ①色彩重量级：hover 底重色引用 --sd-surface-hover → 派生层 --sd-hover-fill（只换值不换结构）
     expect(hover).toMatch(/background:\s*var\(--sd-hover-fill\)/);

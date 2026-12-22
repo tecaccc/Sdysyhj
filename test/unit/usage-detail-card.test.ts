@@ -252,7 +252,11 @@ describe("Issue #79 ④⑤ CSS 契约 + 键盘开合（Enter/Space）", () => {
     const css = read("webview/styles/styles.css");
     const card = (css.match(/\.usage-card\s*\{[^}]*\}/) ?? [""])[0];
     expect(card).toMatch(/max-width:\s*100%/);
-    expect(card).toMatch(/background:\s*var\(--sd-surface\)/);
+    // 【Issue #84 重锄归因】弹层家族实色化：--sd-surface（transparent 兑底）→ --sd-popover-bg
+    // （fallback 实色链）；投影面 B-⑧ 冻结例外随弹层家族统一取消（+box-shadow，归因注记
+    // styles.css .usage-card 注释 + TASK-057）。断言语义重锄非放宽：背景/投影双重锚。
+    expect(card).toMatch(/background:\s*var\(--sd-popover-bg\)/);
+    expect(card).toMatch(/box-shadow:\s*var\(--sd-shadow\)/);
     expect(card).toMatch(/border:\s*1px solid var\(--sd-border-strong\)/);
     expect(card).toMatch(/position:\s*absolute/);
     expect(card).toMatch(/bottom:\s*calc\(100% \+ 4px\)/); // model-menu 同口径弹层锚
