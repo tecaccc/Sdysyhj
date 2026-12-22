@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.26 — 行为缺陷修正批 A + #82 hidden 守卫(#92~#95)
+
+- **发送钮判据并入 chip 面**(#92,U-01):nothingToCompose 共享判据,发送/搁置单源同读——空正文+chip>0 钮亮可发(点击与 Enter 一致);空且零 chip 仍禁用
+- **@ 选中组帧单载体**(#93,U-02):选中撤 chip 双点(selectFileMenuItem+file_ref 无 source 分支),行内引用恰一份——R-48「chip 与正文不得同串双载」违例归零;粘贴折叠/展开零改动;规格句澄清裁决随批落地(TASK-031 裁决记录)
+- **att-chip 行迁壳之上**(#94,U-03):注入位迁 #input-col 族位(紧邻壳前)+max-width min(280px,50%)——窄面板行向争宽消解
+- **模型行 ellipsis 三件套**(#95,U-04):与同卡 desc 同标 + name title 全名兜底
+- **全局 hidden 守卫**(#82,前置合入):[hidden]{display:none!important} 压过显式 display 覆盖 UA 语义——usage 卡恒展开 bug 族 5 处终结
+- 追溯:任务单 TASK-054(批次 A)+#82 即时修;核验 report-batchA-t92-95 PASS(独立核验 fresh context/r11 干净检出;七向变异红+两自创红;#74/#76/#77/#53 对抗回归 9 文件全绿;src/ 协议零触碰亲证)
+
 ## 0.1.25 — 模型/用量富信息四连:富信息行 + 明细卡 + 运行态守卫 + 用量行重排(#78~#81)
 
 - **模型富信息行**(#78):ModelSummary 协议扩容(contextWindow/输入输出单价/inputs 四可选字段)+行内三区(名/勾选标记/元信息 chip 组+provider 次行,QuickPick 面退役);搜索域扩 image/vision/图片
