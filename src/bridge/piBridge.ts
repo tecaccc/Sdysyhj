@@ -9,6 +9,7 @@ import { SessionFileWatcher } from "../session/sessionStore";
 import { TypedEmitter } from "../util/emitter";
 import type { Logger } from "../util/log";
 import { summarizeToolArgs, truncateToTail, firstLine } from "../util/text";
+import { RpcTimeoutError } from "./rpcClient";
 import type { ResolvedRuntime } from "./rpcTransport";
 import type {
   AgentMessage,
@@ -119,10 +120,38 @@ export interface PiBridgeOptions {
   resumeSessionPath?: string;
   /** 外部修改监视（FR-SESS-07）工厂，测试可注入 */
   createWatcher?: (onExternalChange: () => void) => SessionWatcherLike;
+  /**
+   * Issue #102：超时探针窗口（毫秒），默认 5s；测试注入小窗口换取确定性
+   * （探针超时路径无时钟等待）。
+   */
+  sessionOpProbeTimeoutMs?: number;
 }
 
 /** #D-03（Issue #2）：extension_error 同键（extensionPath+error）toast 去重窗口 */
 const EXTENSION_ERROR_TOAST_DEDUP_MS = 60_000;
+
+/**
+ * Issue #102：会话重建超时后的二次探针窗口（get_state 短超时探活）。探针通 = pi 存活
+ * （慢拆除在途）；探针超时/失败 = wedged（无法证明命令通道存活即不可恢复态，归入 wedged）。
+ * 测试可经 PiBridgeOptions.sessionOpProbeTimeoutMs 注入小窗口（确定性）。
+ */
+const SESSION_OP_PROBE_MS = 5_000;
+
+/**
+ * Issue #102：会话重建类命令超时（含探针分类结论）——携带行动指引（hint），
+ * chatPanel guard 消息面透传到 error 卡（messages.ts error 既有 message/hint 双字段，
+ * 零协议改动；hostActions.guard 结构化提取 hint 字段）。
+ */
+export class SessionOpTimeoutError extends Error {
+  constructor(
+    message: string,
+    /** 行动指引（guard → error 卡 hint 字段） */
+    readonly hint: string
+  ) {
+    super(message);
+    this.name = "SessionOpTimeoutError";
+  }
+}
 
 /** queue_update 快照 diff：返回 next 相对 prev 新增的文本（保留 next 顺序；同文本重复按出现次序一一对应）。 */
 function addedTexts(prev: string[], next: string[]): string[] {
@@ -375,11 +404,8 @@ export class PiBridge extends TypedEmitter<BridgeEventMap> {
       });
       this.emit("toast", { text: "Pi 子进程已自动重启" });
       try {
-        this.detach();
-        this.client = null;
-        await this.spawnClient();
-        await this.refreshState();
-        await this.refreshHistory();
+        // Issue #102：崩溃/wedged 共用重启体（原 handleCrash 内联体提取，行为零变化）
+        await this.restartPiProcess();
         if (wasRunning) {
           // 同口径 A：崩溃致中止为瞬态，最终回 idle（提示经 toast/error 补充）
           this.setRunState("aborted", "子进程崩溃，本次运行已中止");
@@ -399,6 +425,19 @@ export class PiBridge extends TypedEmitter<BridgeEventMap> {
         hint: "请运行 `pi auth` 检查凭证；检查 sdysyhj.piPath 是否指向有效 pi；查看 Output「Sdysyhj」日志中的 stderr 详情。",
       });
     }
+  }
+
+  /**
+   * 崩溃/wedged 共用重启体（Issue #102 复用面）：卸载旧 client → 重拉子进程 →
+   * get_state 校验（refreshState）→ 历史重建（refreshHistory）。
+   * wedged 调用方须先停止旧 client（挂起态子进程防僵尸/泄漏）；崩溃路径子进程已退出无需停止。
+   */
+  private async restartPiProcess(): Promise<void> {
+    this.detach();
+    this.client = null;
+    await this.spawnClient();
+    await this.refreshState();
+    await this.refreshHistory();
   }
 
   // ---------- 对外操作 ----------
@@ -499,7 +538,12 @@ export class PiBridge extends TypedEmitter<BridgeEventMap> {
       const client = await this.requireClient();
       if (!client) return;
       await this.safeAbort();
-      await client.newSession();
+      try {
+        await client.newSession();
+      } catch (err) {
+        // Issue #102：RPC 超时 → 二次探针分类（探活不杀 / wedged 重启），其余错误原样上抛
+        throw await this.classifySessionOpTimeout(err, "新建会话");
+      }
       this.sessionStale = false;
       if (this.options.thinkingDefault && this.options.thinkingDefault.length > 0) {
         // 新会话默认 thinking 等级；枚举由 pi 校验（透传不固化）
@@ -530,7 +574,12 @@ export class PiBridge extends TypedEmitter<BridgeEventMap> {
       const client = await this.requireClient();
       if (!client) return;
       await this.safeAbort();
-      await client.switchSession(sessionPath);
+      try {
+        await client.switchSession(sessionPath);
+      } catch (err) {
+        // Issue #102：同 newSession 分类面（探活不杀 / wedged 重启），其余错误原样上抛
+        throw await this.classifySessionOpTimeout(err, "切换会话");
+      }
       this.sessionStale = false;
       // 同 newSession 保守版②：RPC 失败不清权威快照（视图保持旧消息）
       this.uiMessages = [];
@@ -691,6 +740,89 @@ export class PiBridge extends TypedEmitter<BridgeEventMap> {
   /** Issue #46 防重入：会话重建类操作结束（成功/失败均经 finally 到此）复位在途标志。 */
   private endSessionOp(): void {
     this.sessionOpInFlight = false;
+  }
+
+  /**
+   * Issue #102：会话重建类命令（new_session/switch_session）RPC 超时的二次探针分类。
+   * - 探针（get_state 短超时窗）通 → pi 存活、慢拆除在途（旧会话 teardown + runtime 整体
+   *   重建，用户级远程 MCP 重连实测 10–12.5s 级；健康 pi 实测 new_session 0.1s——超时即
+   *   异常态）→ 不杀进程，返回「请稍候重试」可行动错误（SessionOpTimeoutError.hint 随
+   *   chatPanel guard error 卡透传）。
+   * - 探针也超时（或快速失败——无法证明命令通道存活即不可恢复态）→ wedged → 复用崩溃
+   *   重启路径（restartPiProcess）强制重启：「自动重启一次」预算（crashStreak）与崩溃面
+   *   共用对齐（agent_settled 清零语义不变，防重启循环）；重启后 get_state 校验 +
+   *   「请重试」错误。
+   * - 非超时错误原样返回（分类面零侵入，Issue #46 失败复位语义不变）。
+   */
+  private async classifySessionOpTimeout(err: unknown, op: string): Promise<Error> {
+    if (!(err instanceof RpcTimeoutError)) {
+      return err instanceof Error ? err : new Error(String(err));
+    }
+    const alive = await this.probeRpcAlive();
+    if (alive) {
+      this.options.logger.warn(`${op}超时但探针存活：判定慢拆除在途，不杀进程（${err.message}）`);
+      return new SessionOpTimeoutError(
+        "会话重建超时——pi 仍在处理，请稍候重试",
+        "pi 子进程存活（get_state 探针有响应），旧会话慢拆除仍在途（如远程 MCP 重连）；稍候后再次尝试即可，无需重启插件。"
+      );
+    }
+    // wedged：探针亦无响应 → 复用崩溃重启路径；「自动重启一次」预算与崩溃面共用对齐
+    this.crashStreak += 1;
+    if (this.crashStreak > 1) {
+      this.options.logger.error(`${op}超时且探针无响应：判定 pi wedged，自动重启预算已用尽（crashStreak=${this.crashStreak}）`);
+      return new SessionOpTimeoutError(
+        `pi 无响应（${op}超时后探针仍无响应），自动重启预算已用尽`,
+        "请重载 VS Code 窗口后重试；若反复出现请查看 Output「Sdysyhj」日志（多为上游网络挂起导致 pi 长阻塞所致）。"
+      );
+    }
+    const client = this.client;
+    const wasRunning = this.runState === "starting" || this.runState === "streaming";
+    this.options.logger.error(`${op}超时且探针无响应：判定 pi wedged，强制重启子进程（${err.message}）`);
+    try {
+      // 旧子进程仍在运行（挂起态）→ 有序停止（2s 兜底 SIGKILL），防僵尸/泄漏
+      if (client) {
+        try {
+          await client.stop();
+        } catch {
+          // 旧子进程处置失败不阻断重启
+        }
+      }
+      await this.restartPiProcess();
+      if (wasRunning) {
+        this.setRunState("aborted", "pi 无响应已自动重启，本次运行已中止");
+      }
+      this.setRunState("idle");
+      return new SessionOpTimeoutError(
+        `pi 无响应已自动重启，请重试${op}`,
+        "已判定 pi 卡死（探针无响应）并自动重启子进程，重启后已完成 get_state 校验；请再次尝试。"
+      );
+    } catch (restartErr) {
+      const detail = restartErr instanceof Error ? restartErr.message : String(restartErr);
+      this.setRunState("error", detail);
+      return new SessionOpTimeoutError(
+        `pi 无响应，自动重启失败：${detail}`,
+        "请检查 sdysyhj.piRuntime / sdysyhj.piPath 设置与 pi 安装是否完整，然后重载窗口重试。"
+      );
+    }
+  }
+
+  /**
+   * Issue #102：短超时探针——get_state 在窗口内应答 = pi 命令通道存活。
+   * 探针拒绝（快速失败）同样视为无响应（无法证明存活即不可恢复态）。
+   * race 双臂均已挂接结果回调，探针迟归无未处理拒绝。
+   */
+  private async probeRpcAlive(): Promise<boolean> {
+    const client = this.client;
+    if (!client || !client.isRunning) return false;
+    const probe = client.getState().then(
+      () => true,
+      () => false
+    );
+    const windowMs = this.options.sessionOpProbeTimeoutMs ?? SESSION_OP_PROBE_MS;
+    const deadline = new Promise<boolean>((resolve) => {
+      setTimeout(() => resolve(false), windowMs);
+    });
+    return Promise.race([probe, deadline]);
   }
 
   private async safeAbort(): Promise<void> {

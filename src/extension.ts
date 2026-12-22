@@ -70,6 +70,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         args,
         cwd: clientCwd,
         env: process.env,
+        // Issue #102：会话重建类命令独立超时档（sdysyhj.rpcSessionOpTimeoutMs → RpcClient
+        // options；每次 spawn 重读——激活期与子进程自动重启时按最新设置生效）。
+        sessionOpTimeoutMs: getConfig().rpcSessionOpTimeoutMs,
       }),
     logger,
     tailLines: getConfig().outputTailLines,

@@ -131,6 +131,15 @@ afterAll(() => {
 
 const KEY_ORDER = ["piRuntime", "piPath", "thinkingDefault", "outputTailLines", "pasteBadgeThreshold", "pinnedModels", "sendMode"];
 
+/**
+ * Issue #102/TASK-059（总调度裁决 2026-12-22 选项 A）：高级宿主档旋钮豁免面（具名常量）——
+ * rpcSessionOpTimeoutMs 为宿主技术档（会话重建 RPC 超时），VS Code 原生设置编辑器完整可见可编辑；
+ * 本批 webview UI 域禁改纪律维持（内置设置屏不加第 8 行），后续若需 UI 化走新 Issue。
+ * 政策语义保持收紧：任何新增键必须进 KEY_ORDER（设置屏行）或显式加入本常量，二选一零静默通道
+ * （豁免具名化后，后续键再入豁免须显式改本常量——可审计、可 grep，非一锤子暗门）。
+ */
+const ADVANCED_HOST_ONLY_KEYS: string[] = ["rpcSessionOpTimeoutMs"];
+
 /** 快照断言基线：注入三档形态（workspace 覆盖 / 仅全局 / 全默认）——规则①三面全覆盖。 */
 const SEED = {
   "sdysyhj.piRuntime": { global: "path", workspace: "bundled" },
@@ -325,13 +334,16 @@ describe("Issue #59 协议演进源码锚（settings 读写协议恰四条新成
     }
   });
 
-  it("键清单与 package.json contributes 同源（7 键零漏——设置屏不静默缺行）", () => {
+  it("键清单与 package.json contributes 同源（7 键零漏 + 高级宿主档显式豁免——设置屏不静默缺行）", () => {
     const pkg = JSON.parse(readRepo("package.json")) as { contributes: { configuration: { properties: Record<string, unknown> } } };
     const declared = Object.keys(pkg.contributes.configuration.properties).map((k) => k.replace(/^sdysyhj\./, "")).sort();
-    expect(declared).toEqual([...KEY_ORDER].sort());
+    expect(declared).toEqual([...KEY_ORDER, ...ADVANCED_HOST_ONLY_KEYS].sort());
     const chatPanelSrc = readRepo("src/panel/chatPanel.ts");
     for (const key of KEY_ORDER) {
       expect(chatPanelSrc).toContain(`"${key}"`);
     }
+    // 豁免键不进内置设置屏（webview UI 域本批禁改，#102 裁决选项 A）；
+    // VS Code 原生设置编辑器完整可见可编辑（contributes 声明面）。
+    expect(chatPanelSrc).not.toContain('"rpcSessionOpTimeoutMs"');
   });
 });

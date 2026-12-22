@@ -63,12 +63,26 @@ export function createHostActions(ctx: HostActionsContext): HostActions {
     return rel.split(path.sep).join("/");
   };
 
+  /**
+   * Issue #102：错误行动指引提取——PiRuntimeError 与 piBridge 会话超时错误
+   * （SessionOpTimeoutError 携带 hint 字段）结构性透传到 error 卡
+   * （messages.ts error 既有 message/hint 双字段，零协议改动）。
+   */
+  const errorHint = (err: unknown): string | undefined => {
+    if (err instanceof PiRuntimeError) return err.hint;
+    if (err instanceof Error) {
+      const hint = (err as { hint?: unknown }).hint;
+      if (typeof hint === "string") return hint;
+    }
+    return undefined;
+  };
+
   const guard = async (fn: () => Promise<void> | void, label: string): Promise<void> => {
     try {
       await fn();
     } catch (err) {
       const message = err instanceof PiRuntimeError ? err.message : err instanceof Error ? err.message : String(err);
-      const hint = err instanceof PiRuntimeError ? err.hint : undefined;
+      const hint = errorHint(err);
       ctx.logger.error(`${label}：${message}`);
       ctx.post({ kind: "error", message: `${label}：${message}`, ...(hint ? { hint } : {}) });
       void vscode.window.showErrorMessage(`Sdysyhj：${label}（${firstLine(message, 120)}）`);

@@ -34,9 +34,27 @@ export interface RpcClientOptions {
   env?: NodeJS.ProcessEnv;
   /** 依赖注入：测试可替换 spawn */
   spawnFn?: SpawnFn;
-  /** 普通请求超时（毫秒） */
+  /**
+   * 普通请求超时（毫秒）——全局覆盖档：设置后优先于各命令 per-command 档
+   * （request() ?? 链：requestTimeoutMs ?? timeoutMs ?? 30_000，生产不设置）。
+   */
   requestTimeoutMs?: number;
+  /**
+   * Issue #102：会话重建类命令（new_session/switch_session）独立超时档（毫秒）。
+   * 默认 SESSION_OP_TIMEOUT_MS（90s）——pi 侧 new_session = 旧会话 teardown + runtime
+   * 整体重建（用户级远程 MCP 重连实测 10–12.5s 级），90s 档容忍慢拆除在途；
+   * 普通命令档语义零改动。配置接线面 = sdysyhj.rpcSessionOpTimeoutMs
+   * （extension.ts createClient → 本字段；requestTimeoutMs 从未接线且全局接线会拖平
+   * 全部 per-command 档，故走本独立字段最小面）。
+   */
+  sessionOpTimeoutMs?: number;
 }
+
+/**
+ * Issue #102：会话重建类命令默认超时档（90s）。健康 pi 实测 new_session 0.1s
+ * （总调度取证），超时即异常态（慢拆除/wedged）——宿主侧二次探针分类的触发界。
+ */
+export const SESSION_OP_TIMEOUT_MS = 90_000;
 
 export interface RpcExitInfo {
   code: number | null;
@@ -66,6 +84,23 @@ interface PendingRequest {
 }
 
 export type RpcEventListener = (event: RpcEvent) => void;
+
+/**
+ * Issue #102：RPC 请求超时异常——超时分类探针的判别依据（piBridge instanceof 面）。
+ * 文案面与既有口径逐字一致（`RPC 命令超时（<type>，<N>ms）`）。
+ */
+export class RpcTimeoutError extends Error {
+  constructor(
+    message: string,
+    /** 超时的命令类型 */
+    readonly command: string,
+    /** 生效超时档（毫秒） */
+    readonly timeoutMs: number
+  ) {
+    super(message);
+    this.name = "RpcTimeoutError";
+  }
+}
 
 export class RpcClient {
   private child: ChildProcessWithoutNullStreams | null = null;
@@ -188,14 +223,21 @@ export class RpcClient {
     await this.request({ type: "abort" }, 10_000);
   }
 
+  /** Issue #102：会话重建类命令独立档（sessionOpTimeoutMs 覆盖 → 90s 默认）；普通命令档不动。 */
+  private sessionOpTimeout(): number {
+    return this.options.sessionOpTimeoutMs ?? SESSION_OP_TIMEOUT_MS;
+  }
+
   async newSession(): Promise<{ cancelled: boolean }> {
-    const res = await this.request({ type: "new_session" }, 30_000);
+    // Issue #102：会话重建独立超时档（默认 90s）——慢拆除在途容忍（rpcClient.ts:191 调用点）
+    const res = await this.request({ type: "new_session" }, this.sessionOpTimeout());
     const data = res.data as { cancelled?: boolean } | undefined;
     return { cancelled: data?.cancelled === true };
   }
 
   async switchSession(sessionPath: string): Promise<{ cancelled: boolean }> {
-    const res = await this.request({ type: "switch_session", sessionPath }, 30_000);
+    // Issue #102：同 newSession 独立档（rpcClient.ts:197 调用点）
+    const res = await this.request({ type: "switch_session", sessionPath }, this.sessionOpTimeout());
     const data = res.data as { cancelled?: boolean } | undefined;
     return { cancelled: data?.cancelled === true };
   }
@@ -286,7 +328,8 @@ export class RpcClient {
     return new Promise<RpcResponse>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
-        reject(new Error(`RPC 命令超时（${command.type}，${effectiveTimeout}ms）`));
+        // Issue #102：超时异常类型化（文案不变）——宿主侧判别「超时类」错误并触发探针分类
+        reject(new RpcTimeoutError(`RPC 命令超时（${command.type}，${effectiveTimeout}ms）`, command.type, effectiveTimeout));
       }, effectiveTimeout);
       this.pending.set(id, { resolve, reject, timer, command: command.type });
       try {

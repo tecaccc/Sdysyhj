@@ -26,6 +26,14 @@ export class FakeRpcClient implements PiRpcClient {
   newSessionError: Error | null = null;
   /** Issue #46 防重入单测：非 null 时 switchSession 悬挂至该 Promise resolve（在途窗口注入）。 */
   switchSessionGate: Promise<void> | null = null;
+  /** Issue #102：非 null 时 switchSession 以该错误拒绝（超时分类注入面）。 */
+  switchSessionError: Error | null = null;
+  /** Issue #102：getState 调用计数（探针派发 / 重启后 get_state 校验判据）。 */
+  getStates = 0;
+  /** Issue #102：非 null 时 getState 悬挂至该 Promise resolve（探针超时注入面——悬挂即窗口内无应答）。 */
+  stateGate: Promise<void> | null = null;
+  /** Issue #102：非 null 时 getState 以该错误拒绝（探针快速失败注入面）。 */
+  stateError: Error | null = null;
 
   /** 可配置响应 */
   promptResult: PromptAcceptance = { ok: true, disposition: "started" };
@@ -139,10 +147,14 @@ export class FakeRpcClient implements PiRpcClient {
   async switchSession(sessionPath: string): Promise<{ cancelled: boolean }> {
     this.switchSessions.push(sessionPath);
     if (this.switchSessionGate) await this.switchSessionGate;
+    if (this.switchSessionError) throw this.switchSessionError;
     return { cancelled: false };
   }
 
   async getState(): Promise<RpcSessionState> {
+    this.getStates += 1;
+    if (this.stateGate) await this.stateGate;
+    if (this.stateError) throw this.stateError;
     return this.state;
   }
 

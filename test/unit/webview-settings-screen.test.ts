@@ -234,10 +234,13 @@ describe("Issue #59 路由：⚙ 语义升级（内置设置屏替代跳转系�
   });
 });
 
-// ---------- ② 设置项分组呈现（全部 7 键 + 类型面控件 + 徽标） ----------
+// ---------- ② 设置项分组呈现（UI 行面 7 键 + 类型面控件 + 徽标） ----------
+// Issue #102 注记：package.json contributes 现为 8 键——第 8 键 rpcSessionOpTimeoutMs 为
+// 高级宿主档豁免面（总调度裁决选项 A，具名常量见 host-settings.test.ts
+// ADVANCED_HOST_ONLY_KEYS），不进内置设置屏；本屏键面 = contributes UI 行面。
 
-describe("Issue #59 设置项分组呈现：现有 sdysyhj.* 全部 7 键（4 分组）", () => {
-  it("settings_state 注入 → 4 分组标签在场 + 7 行齐备（键面 = package.json contributes 同源）", () => {
+describe("Issue #59 设置项分组呈现：UI 行面 7 键（4 分组）", () => {
+  it("settings_state 注入 → 4 分组标签在场 + 7 行齐备（键面 = package.json contributes UI 行面）", () => {
     resetSettingsFixtures();
     dispatchState(STATE_ITEMS);
     const groups = Array.from(document.querySelectorAll(".settings-group-label")).map((el) => el.textContent);
