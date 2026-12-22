@@ -16,7 +16,7 @@
 //     原文验收明文）——实时构造路径（user_message/stream_start 两入口）挂类、静态构造路径
 //     （fromUiMessage/loadHistory）不挂 + delta 重排不重播（根节点类不被热路径触碰，R-37 门禁）。
 //   ④ 悬停质感梯度消费（①遗留 token 激活）：hover-fill（7% #68 已消费）→ pressed-fill（13%）
-//     → focus-fill（16%）三档梯度；:active 18 交互选择器全量 + :focus-visible 14 焦点可达面 +
+//     → focus-fill（16%）三档梯度；:active 18 交互选择器全量 + :focus-visible 焦点可达面 +
 //     交互族 fast 过渡统一（60ms 跨组件手感一致，#71 验收锚）。
 //   ⑤ reduced-motion 全降级（#48 口径）：入场动画 animation:none + 交互族过渡 transition:none +
 //     既有三过渡逐选择器降级块在位不动（#btn-stop/.usage-bar-fill/#session-sidebar）。
@@ -38,6 +38,8 @@ import type { UiMessage } from "../../src/panel/messages";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const css = fs.readFileSync(path.join(root, "webview", "styles", "styles.css"), "utf8");
+/** Issue #100 零死选择器防回归面：逐选择器元素真实在位源码锚（模板/注入面）。 */
+const read = (rel: string): string => fs.readFileSync(path.join(root, rel), "utf8");
 
 /** :root token 定义块（首个块级域；--sd-* 全量定义区，三代面同口径）。 */
 const rootBlock = (css.match(/:root\s*\{[\s\S]*?\n\}/) ?? [""])[0];
@@ -81,7 +83,9 @@ const ACTIVE_SELECTORS = [
   ".settings-segment:active",
 ] as const;
 
-/** 焦点可达子集（button/select 原生面；chip 为 span/div 不可焦故不列——零死选择器口径）。 */
+/** 焦点可达子集（button/select 原生面 + #usage-line tabindex 面；chip 为 span/div 不可焦故不
+ *  列——零死选择器口径）。【#100/U-09 重锚】14 → 22 面：#btn-send / #usage-line / 设置屏三钮
+ *  （head/browse/stepper）/ 工具卡双钮（copy/fold-toggle）/ 错误消除钮 8 面缺口补齐。 */
 const FOCUSABLE_SELECTORS = [
   ".header-actions button",
   ".model-selector",
@@ -97,6 +101,14 @@ const FOCUSABLE_SELECTORS = [
   ".settings-scope-btn:not(:disabled)",
   ".settings-reset",
   ".settings-segment",
+  "#btn-send",
+  "#usage-line",
+  ".settings-head-btn",
+  ".settings-browse-btn",
+  ".settings-stepper-btn",
+  ".toolcard-copy",
+  ".toolcard-fold-toggle",
+  ".error-dismiss",
 ] as const;
 
 /** 提取单条 CSS 规则块（选择器声明域；选择器首次出现即目标规则，四代面同口径）。 */
@@ -146,8 +158,11 @@ describe("Issue #71 ② 过渡 token 化收敛（三处散写归位 + 组件域�
     // 原 fast 档双属性消费（opacity/background-color）随钮退役；#btn-send 双态切换零过渡面
     // （display 二选一切图标 + 类切换盘色，无渐变可入）。负锚 + 正锚双面。
     expect(css.match(/#btn-stop\s*\{/g) ?? []).toHaveLength(0);
+    // 【#100/U-09 重锚】#btn-send 进 :focus-visible 合并块后，#btn-send 选择器域内多出
+    // focus-fill 消费行（非 transition 声明——断言域收紧为过渡面：原语义 = crossfade
+    // 零回归（无 transition 声明），断言面不涉 #100 新增的 focus-fill 消费行）。
     const sendDomain = (css.match(/#btn-send[^{]*\{[^}]*\}/g) ?? []).join("\n");
-    expect(sendDomain).not.toMatch(/transition:/);
+    expect(sendDomain).not.toMatch(/transition:[^;]*;/);
     // 下用例算术自洽同步：fast 消费 5→3（-2 = #btn-stop 双属性退役）。
   });
 
@@ -241,15 +256,29 @@ describe("Issue #71 ④ 悬停质感：交互态梯度消费（hover→pressed�
     );
   });
 
-  it("focus-fill 消费：14 焦点可达面 :focus-visible（button/select 原生面）", () => {
-    expect(FOCUSABLE_SELECTORS.length).toBe(14);
+  it("focus-fill 消费：22 焦点可达面 :focus-visible（【#100/U-09 重锚】14 → 22：主操作钮/计量表/设置屏三钮/工具卡双钮/错误消除钮补齐）", () => {
+    expect(FOCUSABLE_SELECTORS.length).toBe(22);
     for (const selector of FOCUSABLE_SELECTORS) {
       const focus = cssRule(`${selector}:focus-visible`);
       expect(focus, `${selector}:focus-visible 规则缺失`).not.toBe("");
     }
+    // #100 归因：新 8 面与既有 14 面同块合写（单规则块单声明域）——块尾以 .error-dismiss 收口
     expect(css).toMatch(
-      /\.header-actions button:focus-visible,\s*\n\.model-selector:focus-visible,[\s\S]*?\.settings-segment:focus-visible\s*\{[^}]*background:\s*var\(--sd-focus-fill\)/,
+      /\.header-actions button:focus-visible,\s*\n\.model-selector:focus-visible,[\s\S]*?\.error-dismiss:focus-visible\s*\{[^}]*background:\s*var\(--sd-focus-fill\)/,
     );
+    // #100 零死选择器防回归：8 新面逐选择器在源（模板/注入面真实在位——grep 亲证入测试）
+    const webviewMain = read("webview/main.ts");
+    const renderMessages = read("webview/render/messages.ts");
+    const chatPanel = read("src/panel/chatPanel.ts");
+    expect(webviewMain).toContain('sendBtn = document.getElementById("btn-send")');
+    expect(webviewMain).toContain('usageEl.id = "usage-line"');
+    expect(webviewMain).toContain("className = \"settings-head-btn\"");
+    expect(webviewMain).toContain("className = \"settings-browse-btn\"");
+    expect(webviewMain).toContain("className = \"settings-stepper-btn\"");
+    expect(webviewMain).toContain('dismiss.className = "error-dismiss"');
+    expect(renderMessages).toContain('"toolcard-copy"');
+    expect(renderMessages).toContain('"toolcard-fold-toggle"');
+    expect(chatPanel).toContain('id="btn-send"'); // #btn-send 模板在位（主操作钮）
   });
 
   it("交互族过渡统一：18 选择器合并块 background-color/color 双属性 fast 引用（60ms 手感一致）", () => {

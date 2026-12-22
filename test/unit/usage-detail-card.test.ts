@@ -228,7 +228,10 @@ describe("Issue #79 ③ 卡在开时 usage_info 到达即重聚 + A-③/A-④ �
     expect((usageEl().querySelector(".usage-bar-fill") as HTMLElement).className).toContain("usage-tier-warn");
     sendUsage(190_000, 200_000, FULL);
     expect((usageEl().querySelector(".usage-bar-fill") as HTMLElement).className).toContain("usage-tier-error");
-    expect(usageEl().getAttribute("aria-valuenow")).toBe("95");
+    // 【#98/U-07 重锚】valuenow 随族迁内层 .usage-bar-fill（原断言在按钮本体——重锚归因 =
+    // Issue #98 裁决：button 不支持 valuenow 族，量值语义归内层量条；断言语义不减）
+    expect((usageEl().querySelector(".usage-bar-fill") as HTMLElement).getAttribute("aria-valuenow")).toBe("95");
+    expect(usageEl().getAttribute("aria-valuenow")).toBeNull();
     document.body.click();
   });
 });

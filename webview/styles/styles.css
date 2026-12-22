@@ -1021,6 +1021,13 @@ body {
   color: var(--sd-selection-fg);
 }
 
+/* Issue #97（U-06）：键盘导航高亮行（↑/↓ 环绕移动）——cmd-menu/file-menu 的 .cmd-item-active
+ * 同档 selection 底色（cmd-item:hover 合并块同构：hover 与键盘高亮同视觉档，零新增语义）。 */
+.model-item-active {
+  background: var(--sd-selection-bg);
+  color: var(--sd-selection-fg);
+}
+
 /* Issue #78：模型行主行（名/勾选标记 + 元信息 chip 组；次行 desc 整行置底）。 */
 .model-item-main {
   display: flex;
@@ -2498,8 +2505,10 @@ pre code.hljs {
 /* ①遗留 token 激活：hover-fill（7%，#68 已消费 18 面）→ pressed-fill（13%，按下态）→
    focus-fill（16%，键盘焦点态）单色 fill 三档梯度；:active 消费面 = #68 分派同族 18 交互选择器
    全量（含非按钮 chip/条目——按压链上皆可达），:focus-visible 仅落原生焦点可达面（button/select
-   14 面，chip 为 span/div 不可焦故不列——零死选择器，R-51 死 CSS 口径）；大块列表选中态
-   （selection-bg 白名单）不劫持——:active/:focus-visible 为瞬时反馈态，选中语义承载不变。 */
+   与 tabindex 可焦面 22 面，chip 为 span/div 不可焦故不列——零死选择器，R-51 死 CSS 口径；
+   Issue 100（U-09）：14 → 22 面，主操作钮/计量表/设置屏三钮/工具卡双钮/错误消除钮 8 面补齐；
+   注：issue 号无井号前缀书写——三位数字与设置屏区段零裸色扫描的 hex 启发式撞形）；
+   大块列表选中态（selection-bg 白名单）不劫持——:active/:focus-visible 为瞬时反馈态，选中语义承载不变。 */
 
 .header-actions button,
 .att-chip,
@@ -2557,7 +2566,21 @@ pre code.hljs {
 .shell-output-clear:focus-visible,
 .settings-scope-btn:not(:disabled):focus-visible,
 .settings-reset:focus-visible,
-.settings-segment:focus-visible {
+.settings-segment:focus-visible,
+/* Issue 100（U-09；issue 号无井号前缀书写——三位数字与设置屏零裸色扫描 hex 启发式撞形）：
+   缺口补齐 8 面（清单 14 → 22）——主操作钮 #btn-send（#input-bottom 同排
+   Tab 序焦点反馈一致率 2/4 收敛）/ #usage-line（tabindex=0 可焦面）/ 设置屏三钮
+   （head/browse/stepper）/ 工具卡双钮（copy/fold-toggle）/ 错误卡消除钮 .error-dismiss；
+   逐选择器 grep 亲证对应元素真实在位（main.ts / render/messages.ts / chatPanel 模板），
+   零死选择器口径维持（R-51）。 */
+#btn-send:focus-visible,
+#usage-line:focus-visible,
+.settings-head-btn:focus-visible,
+.settings-browse-btn:focus-visible,
+.settings-stepper-btn:focus-visible,
+.toolcard-copy:focus-visible,
+.toolcard-fold-toggle:focus-visible,
+.error-dismiss:focus-visible {
   background: var(--sd-focus-fill);
 }
 

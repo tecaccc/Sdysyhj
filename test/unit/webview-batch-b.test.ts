@@ -272,16 +272,37 @@ describe("B-⑨ 菜单搜索：顶部搜索框 + 即时过滤", () => {
     document.body.click();
   });
 
-  it("键盘语义：Enter 不选中不发送（零 prompt 派发）；Esc 就地关闭", () => {
+  it("键盘语义【#97/U-06 重锚】：无高亮面（无匹配过滤）Enter 无操作零派发；Esc 就地关闭", () => {
+    // 【#97 重锚归因】原断言锚定「Enter 不选中不发送（零 prompt/set_model 派发）」——该行为
+    // 本体即 Issue #97 修复面（原注释自认「Enter 在搜索框无选中语义」）；#97 后 Enter 语义 =
+    // 无高亮无操作 / 有高亮选中派发（与 click 同源——定向断言在 model-menu-keyboard.test.ts
+    // ②-1/②-2）。重锚断言语义不减：零派发判据改锚无高亮面（无匹配过滤），prompt 误发零判据保留。
     sendModels(MODELS_FIXTURE);
     modelBtnEl().click();
     const search = modelMenuEl().querySelector("#model-search") as HTMLInputElement;
+    // 无匹配过滤 → 无高亮（Enter 无操作面）
+    search.value = "不存在的模型xyz";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(modelMenuEl().querySelectorAll(".model-item").length).toBe(0);
     sent.length = 0;
     search.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     expect(messageKinds().filter((k) => k === "prompt" || k === "set_model")).toHaveLength(0);
     expect(modelMenuEl().hidden).toBe(false); // Enter 不关闭（继续过滤交互）
+    // 清空过滤恢复全量后 Enter 有高亮 → 选中派发（#97 新语义回归锚——与 click 同源）
+    search.value = "";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    sent.length = 0;
+    search.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    const setModel = sent.find((m) => (m as { kind?: string }).kind === "set_model") as
+      | { provider: string; modelId: string }
+      | undefined;
+    expect(setModel).toMatchObject({ kind: "set_model", provider: "mock", modelId: "alpha" }); // 默认高亮首项（fixture 序）
+    expect(modelMenuEl().hidden).toBe(true); // 选中即关闭（与 click 路径同源）
+    // Esc 就地关闭（#97 后新增还焦模型钮——定向断言在 model-menu-keyboard.test.ts ③）
+    modelBtnEl().click();
     search.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(modelMenuEl().hidden).toBe(true);
+    setRunState("idle");
   });
 });
 

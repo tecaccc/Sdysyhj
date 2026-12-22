@@ -195,7 +195,9 @@ describe("Issue #73 ③ 头部钮 CSS 图标钮规格（静态源断言；jsdom 
       /\.header-actions button:active,\s*\n\.att-chip:active,[\s\S]*?\.settings-segment:active\s*\{[^}]*background:\s*var\(--sd-pressed-fill\)/,
     );
     expect(css).toMatch(
-      /\.header-actions button:focus-visible,\s*\n\.model-selector:focus-visible,[\s\S]*?\.settings-segment:focus-visible\s*\{[^}]*background:\s*var\(--sd-focus-fill\)/,
+      // 【#100/U-09 重锚】focus-visible 合并块尾选择器随清单扩容收口改锚（.settings-segment
+      // → .error-dismiss；语义不减：合并块单块单声明域不变，新 8 面全部在断言域内）
+      /\.header-actions button:focus-visible,\s*\n\.model-selector:focus-visible,[\s\S]*?\.error-dismiss:focus-visible\s*\{[^}]*background:\s*var\(--sd-focus-fill\)/,
     );
     expect(css).toMatch(
       /\.header-actions button,\s*\n\.att-chip,[\s\S]*?transition:\s*background-color var\(--sd-transition-fast\), color var\(--sd-transition-fast\)/,

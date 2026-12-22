@@ -67,18 +67,19 @@ const modelMenuEl = document.getElementById("model-menu") as HTMLElement;
 
 const inputShell = document.getElementById("input-shell") as HTMLElement;
 
-// A-③ 上下文计量表：usage-line（span）升级 <div role="meter">（aria-valuenow/valuetext +
-// 填充条三档变色 75/90 + 剩余量短文本）；数据源 = 既有 usage_info，零协议改动。
-// Issue #79：计量表升级可交互展开钮（tabindex + aria-expanded + click/Enter/Space 开合
-// 信息卡；组件零改动口径 = role=meter/aria/三档面保留，交互面为纯增量）；Issue #81：可见
-// 文本收敛为微文本对（已用/窗口，原长句退役），剩余量/百分比迁 aria-valuetext + 信息卡承载。
+// A-③ 上下文计量表：usage-line（span）升级 <div>（填充条三档变色 75/90 + 剩余量短文本）；
+// 数据源 = 既有 usage_info，零协议改动。Issue #79：计量表升级可交互展开钮（tabindex +
+// aria-expanded + click/Enter/Space 开合信息卡）。Issue #81：可见文本收敛为微文本对
+// （已用/窗口，原长句退役），剩余量/百分比迁 aria-valuetext + 信息卡承载。
+// Issue #98（U-07）：交互载体角色修正 role=meter → role=button（WAI-ARIA 1.2 meter 为
+// 非交互角色、不支持 aria-expanded；button 支持）——valuenow 族语义保留：valuemin/valuenow/
+// valuemax 移入内层 .usage-bar-fill（meter 语义承载于量条本体，角色不再挂交互钮），
+// aria-valuetext 全量描述保留在可交互元素（button）上（AT 焦点达钮即宣告全量状态）。
 const usageSpan = document.getElementById("usage-line") as HTMLElement;
 const usageEl = document.createElement("div");
 usageEl.id = "usage-line";
 usageEl.className = "usage-line";
-usageEl.setAttribute("role", "meter");
-usageEl.setAttribute("aria-valuemin", "0");
-usageEl.setAttribute("aria-valuemax", "100");
+usageEl.setAttribute("role", "button"); // Issue #98（U-07）：可展开交互控件挂 button 角色（meter 不支持 aria-expanded）
 usageEl.title = usageSpan.title;
 usageEl.setAttribute("tabindex", "0"); // Issue #79：键盘可达（Enter/Space 开合 + Esc 收起后焦点归位）
 usageEl.setAttribute("aria-expanded", "false"); // Issue #79：卡展开态于计量表（点击展开/收起）
@@ -91,6 +92,12 @@ usageBarEl.className = "usage-bar";
 usageBarEl.hidden = true;
 const usageFillEl = document.createElement("div");
 usageFillEl.className = "usage-bar-fill";
+// Issue #98（U-07）：valuenow 族迁内层量条（role=meter 于 .usage-bar-fill——按钮本体只承载
+// 展开/选中语义，量值语义归量条；空数据态同步移除，见 refreshUsage）
+usageFillEl.setAttribute("role", "meter");
+usageFillEl.setAttribute("aria-valuemin", "0");
+usageFillEl.setAttribute("aria-valuemax", "100");
+usageFillEl.setAttribute("aria-label", "上下文窗口用量百分比");
 usageBarEl.appendChild(usageFillEl);
 usageEl.append(usageLabelEl, usageBarEl);
 usageSpan.replaceWith(usageEl);
@@ -562,10 +569,14 @@ function loadHistory(messages: UiMessage[]): void {
 }
 
 // ---------- 渲染：错误与提示 ----------
+// Issue #99（U-08）：三通道动态反馈补齐 aria 语义（对 AT 零静默）——错误卡 role=alert（即时
+// 宣告，VS Code 自身通知同基准）/ toast role=status（polite 状态变化）/ banner role=status；
+// 容器 #errors role=log（chatPanel 模板，隐式 aria-live=polite）兜底非紧急侵入档。
 
 function showError(message: string, hint?: string): void {
   const card = document.createElement("div");
   card.className = "error-card";
+  card.setAttribute("role", "alert"); // Issue #99（U-08）：需用户行动的错误即时宣告（assertive）
   const title = document.createElement("div");
   title.className = "error-title";
   title.textContent = `⚠ ${message}`;
@@ -594,6 +605,7 @@ function showToast(text: string): void {
   if (settingsRouteActive) setSettingsStatus(text);
   const toast = document.createElement("div");
   toast.className = "toast";
+  toast.setAttribute("role", "status"); // Issue #99（U-08）：瞬态提示 polite 状态宣告
   toast.textContent = text;
   errorsEl.appendChild(toast);
   setTimeout(() => toast.remove(), 4000);
@@ -605,6 +617,7 @@ function showExternalChangeBanner(detail: string): void {
   const banner = document.createElement("div");
   banner.id = "external-change-banner";
   banner.className = "banner";
+  banner.setAttribute("role", "status"); // Issue #99（U-08）：持久状态横幅 polite 宣告（非紧急侵入）
   const text = document.createElement("span");
   text.textContent = `⚠ ${detail} 当前显示可能为陈旧状态。`;
   const refreshBtn = document.createElement("button");
@@ -1173,8 +1186,8 @@ function refreshUsage(totalTokens: number | null, contextWindow: number | null):
   const tokensKnown = totalTokens !== null && typeof totalTokens === "number";
   const windowKnown = contextWindow !== null && typeof contextWindow === "number" && contextWindow > 0;
   if (!tokensKnown || !windowKnown) {
-    usageEl.removeAttribute("aria-valuenow");
     usageEl.removeAttribute("aria-valuetext");
+    usageFillEl.removeAttribute("aria-valuenow"); // Issue #98：valuenow 族已迁内层量条（随族同迁移除）
     usageBarEl.hidden = true;
     usageFillEl.className = "usage-bar-fill";
     usageFillEl.style.width = "0%";
@@ -1184,8 +1197,9 @@ function refreshUsage(totalTokens: number | null, contextWindow: number | null):
   const percent = Math.round((totalTokens / contextWindow) * 100);
   const remaining = Math.max(0, contextWindow - totalTokens);
   const remainingText = `剩 ${compactTokenCount(remaining)}`;
-  usageEl.setAttribute("aria-valuenow", String(percent));
+  usageFillEl.setAttribute("aria-valuenow", String(percent)); // Issue #98：量值语义内层量条承载（button 不支持 valuenow 族）
   // Issue #81：可见文本只剩缩写对（微文本），余量/百分比收敛入 aria-valuetext（无障碍面保留全量描述）
+  // Issue #98：aria-valuetext 保留在可交互元素（button）上——AT 焦点达钮即宣告全量状态
   usageEl.setAttribute("aria-valuetext", `${formatContextUsage(totalTokens, contextWindow)} · ${remainingText}`);
   usageBarEl.hidden = false;
   usageFillEl.className = usageTier(percent);
@@ -1835,10 +1849,49 @@ let pinnedModels: string[] = [];
 /** B-⑨ 菜单内搜索过滤词（即时过滤 modelsCache；空 = 全量）。 */
 let modelSearchText = "";
 
+/** Issue #97（U-06）：model-menu 键盘协议状态机——cmd-menu/file-menu 同源 CommandMenuState
+ *  第三实例（↑/↓ 环绕导航 + 高亮位语义单源复用，pinned-query 契约 = 恒 "/" 空过滤 + 层前置过滤）。
+ *  开合面仍由 modelMenuEl.hidden 承载（模型菜单含「加载中/无匹配」注记开态，可见性语义与
+ *  输入框前缀菜单不同，不与状态机 isOpen 绑定）。 */
+const modelMenu = new CommandMenuState();
+
 function closeModelMenu(): void {
   modelMenuEl.hidden = true;
   modelMenuEl.innerHTML = "";
   modelSearchText = ""; // 关闭即复位（下次打开全新过滤面）
+  modelMenu.close(); // Issue #97：键盘态随关复位（高亮清零——highlightedItem 关态恒 null）
+}
+
+/** Issue #97（U-06）：键盘导航面同步（file-menu syncFileMenuEntries 同构）：空集复位归零
+ *  高亮后重估（过滤/数据刷新后高亮重置首项——cmd-menu ③ 同构口径）；行 name = 「provider/id」
+ *  与 buildItem 行 label 同源。开菜单 / 搜索过滤 / models_list 晚到三挂点同调。 */
+function syncModelMenuEntries(): void {
+  modelMenu.onInput("/");
+  modelMenu.setCommands([]);
+  const filtered = modelsCache === null ? [] : filterModels(modelsCache);
+  modelMenu.setCommands(filtered.map((model) => ({ name: `${model.provider}/${model.id}` })));
+}
+
+/** Issue #97（U-06）：重渲染后搜索框焦点保持（B-⑨ 既有口径提取单源：重建节点重聚焦 +
+ *  光标归位尾部——键盘导航/过滤重渲染后键盘链不断链）。 */
+function refocusModelMenuSearch(): void {
+  const fresh = document.getElementById("model-search") as HTMLInputElement | null;
+  if (fresh) {
+    fresh.focus();
+    fresh.setSelectionRange(fresh.value.length, fresh.value.length);
+  }
+}
+
+/** Issue #97（U-06）：模型行选中单源（click 与键盘 Enter 同路径）——#80 运行态守卫原样
+ *  保留（toast + set_model 零派发 + 菜单不关，「可看不可选」双通道同判）；idle 派发
+ *  set_model（B-⑨ 通道零改动）+ 关菜单。 */
+function selectModelItem(model: ModelSummary): void {
+  if (isRunning()) {
+    showToast("运行中不可切换模型，请先停止");
+    return;
+  }
+  post({ kind: "set_model", provider: model.provider, modelId: model.id });
+  closeModelMenu();
 }
 
 /** B-⑨ 即时过滤：按名称（provider/modelId/name）大小写不敏感子串匹配；空过滤词 = 全量。
@@ -1900,20 +1953,37 @@ function renderModelMenu(models: ModelSummary[] | null): void {
   search.value = modelSearchText;
   search.addEventListener("input", () => {
     modelSearchText = search.value;
+    syncModelMenuEntries(); // Issue #97：过滤变化重估键盘导航面（高亮重置首项）
     renderModelMenu(modelsCache);
-    const fresh = document.getElementById("model-search") as HTMLInputElement | null;
-    if (fresh) {
-      fresh.focus();
-      fresh.setSelectionRange(fresh.value.length, fresh.value.length); // 光标归位尾部（重渲染后焦点保持）
-    }
+    refocusModelMenuSearch();
   });
   search.addEventListener("keydown", (event) => {
-    // Esc 就地关菜单（止传播防全局路径双触发）；Enter 在搜索框无选中语义，仅止传播防误触外层链
+    // Issue #97（U-06）键盘协议全套（cmd-menu/file-menu 的 CommandMenuState 先例同构）：
+    // ↑/↓ 高亮环绕导航 / Enter 选中派发（无高亮 = 无操作；有高亮 = 与 click 同源选中）/ Esc
+    // 关闭并还焦模型钮（usage 卡 Esc 还焦先例同构）；均止传播防全局路径双触发。
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault(); // 搜索框内 ↑/↓ 默认光标移动语义让位菜单导航（输入框菜单同口径）
+      event.stopPropagation();
+      if (event.key === "ArrowDown") modelMenu.moveDown();
+      else modelMenu.moveUp();
+      renderModelMenu(modelsCache);
+      refocusModelMenuSearch(); // 重渲染重建搜索框——焦点保持（键盘链不断链）
+      return;
+    }
     if (event.key === "Escape") {
       event.stopPropagation();
       closeModelMenu();
+      modelBtn.focus(); // U-06：关闭后还焦模型钮（开合触发钮——usage 卡 Esc 还焦同构）
+      return;
     }
-    if (event.key === "Enter") event.stopPropagation();
+    if (event.key === "Enter" && !event.isComposing) {
+      event.stopPropagation();
+      const picked = modelMenu.highlightedItem;
+      if (picked === null) return; // 无高亮（加载中/无匹配/空集）：无操作（仅止传播防误触外层链）
+      const model = (modelsCache ?? []).find((m) => `${m.provider}/${m.id}` === picked.name);
+      if (model) selectModelItem(model); // 有高亮：选中派发（与 click 路径同源，含 #80 守卫）
+      return;
+    }
   });
   modelMenuEl.appendChild(search);
   if (models === null) {
@@ -1932,9 +2002,10 @@ function renderModelMenu(models: ModelSummary[] | null): void {
   const buildItem = (model: ModelSummary): HTMLButtonElement => {
     const label = `${model.provider}/${model.id}`;
     const isCurrent = label === currentModel;
+    const isHighlighted = modelMenu.highlightedItem?.name === label; // Issue #97（U-06）：键盘高亮行（开菜单默认首项）
     const option = document.createElement("button");
     option.type = "button";
-    option.className = `model-item${isCurrent ? " model-item-current" : ""}${isRunning() ? " model-item-locked" : ""}`;
+    option.className = `model-item${isCurrent ? " model-item-current" : ""}${isHighlighted ? " model-item-active" : ""}${isRunning() ? " model-item-locked" : ""}`;
     option.setAttribute("role", "option");
     if (isCurrent) option.setAttribute("aria-selected", "true");
     // Issue #80：运行中行可看不可选（aria-disabled + 点击拦截零派发 + toast；见下方 click 守卫）
@@ -1994,14 +2065,10 @@ function renderModelMenu(models: ModelSummary[] | null): void {
     desc.textContent = [model.provider, model.name, model.reasoning ? "reasoning" : ""].filter(Boolean).join(" · ");
     option.appendChild(desc);
     option.addEventListener("click", () => {
-      // Issue #80：运行中可看不可选守卫——webview 侧前置拦截，set_model 零派发 + toast 提示
-      // （菜单开合/搜索/浏览行为不受影响，仅切换通道拦截；idle 切换回归零改动）
-      if (isRunning()) {
-        showToast("运行中不可切换模型，请先停止");
-        return;
-      }
-      post({ kind: "set_model", provider: model.provider, modelId: model.id }); // 切换经既有 setModel 通道，model_info 同步三入口（零新增语义）
-      closeModelMenu();
+      // Issue #97（U-06）：选中单源化（selectModelItem）——click 与键盘 Enter 同路径，
+      // #80 运行中可看不可选守卫内聚单源（双通道同判：运行时零 set_model 派发 + toast，
+      // 菜单开合/搜索/浏览不受影响）；idle 切换走 B-⑨ 既有 set_model 通道零改动。
+      selectModelItem(model);
     });
     return option;
   };
@@ -2036,10 +2103,11 @@ modelBtn.addEventListener("click", () => {
   }
   modelMenuEl.hidden = false;
   modelSearchText = ""; // 每次打开全新过滤面
+  syncModelMenuEntries(); // Issue #97（U-06）：开菜单即估键盘导航面（空集重估 → 默认高亮首项）
   renderModelMenu(modelsCache);
   post({ kind: "request_models" }); // 每次打开刷新列表（与状态栏/命令面板入口同源）
   const search = document.getElementById("model-search") as HTMLInputElement | null;
-  search?.focus(); // 搜索框随打开即聚焦（键盘直达）；焦点回流由 Esc/外点关闭承接
+  search?.focus(); // 搜索框随打开即聚焦（键盘直达）；焦点回流由 Esc（#97 还焦模型钮）与外点关闭承接
 });
 
 // 点击菜单外区域 / Esc 关闭模型列表
@@ -2047,6 +2115,7 @@ function handleModelMenuDismiss(target: EventTarget | null, key?: string): void 
   if (modelMenuEl.hidden) return;
   if (key === "Escape") {
     closeModelMenu();
+    modelBtn.focus(); // Issue #97（U-06）：Esc 关闭后还焦模型钮（usage 卡 Esc 还焦先例同构——任意焦点位 Esc 同判）
     return;
   }
   if (target instanceof Node && !modelMenuEl.contains(target) && !modelBtn.contains(target)) {
@@ -2966,7 +3035,14 @@ function handleHostMessage(raw: unknown): void {
     }
     case "models_list": {
       modelsCache = msg.models;
-      if (!modelMenuEl.hidden) renderModelMenu(modelsCache);
+      syncModelMenuEntries(); // Issue #97（U-06）：晚到/刷新重估键盘导航面（空集复位重估，高亮重置首项）
+      if (!modelMenuEl.hidden) {
+        // Issue #97：重渲染重建搜索框——焦点在菜单内则复位搜索框（键盘链不因数据刷新断链；
+        // B-⑨ 输入过滤面同款焦点保持口径。打开即 request_models → 每次开菜单必经此路径）
+        const focusInMenu = modelMenuEl.contains(document.activeElement);
+        renderModelMenu(modelsCache);
+        if (focusInMenu) refocusModelMenuSearch();
+      }
       break;
     }
     case "usage_info": {

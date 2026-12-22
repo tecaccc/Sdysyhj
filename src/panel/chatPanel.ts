@@ -674,7 +674,9 @@ export class ChatPanel implements vscode.WebviewViewProvider {
     </div>
   </header>
   <main id="messages" aria-live="polite"><div id="messages-col" class="content-col"></div></main>
-  <div id="errors"><div id="errors-col" class="content-col"></div></div>
+  <!-- Issue #99（U-08）：#errors 容器 live region——role=log（隐式 aria-live=polite：错误卡非紧急
+       侵入，不插断朗读；同 #messages polite 档）；三通道子元素各自 role=alert/status（main.ts） -->
+  <div id="errors" role="log"><div id="errors-col" class="content-col"></div></div>
   <footer id="input-area">
     <div class="content-col" id="input-col">
       <div class="input-shell" id="input-shell">

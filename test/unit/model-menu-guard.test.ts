@@ -188,9 +188,17 @@ describe("Issue #80 ④ CSS 契约 + 源码锚", () => {
     expect(locked).toMatch(/cursor:\s*default/);
   });
 
-  it("守卫源码锚：点击拦截在 click 守卫（运行时 toast + return，set_model 零派发）", () => {
+  it("守卫源码锚【#97/U-06 重锚】：选中单源 selectModelItem（click 与键盘 Enter 同路径）内聚 #80 运行态拦截", () => {
+    // 【#97 重锚归因】原断言锚定内联 click 守卫字面（isRunning 分支在 buildItem 内联处）——
+    // #97 选中单源化后守卫内聚 selectModelItem（click/键盘双通道同判，无复制粘贴分叉）；
+    // 重锚判据不减反严：单源函数体含完整守卫序列（运行时 toast + return），且双接线面
+    // （click 监听器与键盘 Enter 分支）均指向单源——分叉回退即红。
     const src = read("webview/main.ts");
-    expect(src).toContain('if (isRunning()) {\n        showToast("运行中不可切换模型，请先停止");\n        return;\n      }');
-    expect(src).toContain("applyModelMenuLockState(running)");
+    expect(src).toContain(
+      'function selectModelItem(model: ModelSummary): void {\n  if (isRunning()) {\n    showToast("运行中不可切换模型，请先停止");\n    return;\n  }',
+    );
+    expect(src).toContain("selectModelItem(model);"); // click 接线 → 单源
+    expect(src).toContain("if (model) selectModelItem(model);"); // 键盘 Enter 接线 → 单源
+    expect(src).toContain("applyModelMenuLockState(running)"); // #80 在开菜单就地同步锁定态（回归锚）
   });
 });

@@ -3,8 +3,9 @@
 //     随落地去「（规划中）」注记，spec §5）；与 chatPanel 模板 HTML 同文（宿主初始值）+
 //     setRunState 运行态复位同文；
 //   A-② 模型按钮运行中 wait 态：.running 类切换（cursor:wait + opacity .62 仅样式）；
-//   A-③ 上下文计量表：usage-line 升级 <div role="meter">（aria-valuenow/valuetext + 填充条
-//     三档变色 75/90 --sd-accent/warning/error + 剩余量短文本）；数据源 = 既有 usage_info 零协议改动；
+//   A-③ 上下文计量表：usage-line 升级 <div> 计量表（填充条三档变色 75/90
+//     --sd-accent/warning/error + 剩余量短文本；【#98/U-07 重锚】交互载体 role=button（原
+//     meter 不支持 aria-expanded）、valuenow 族迁内层 .usage-bar-fill）；数据源 = 既有 usage_info 零协议改动；
 //   A-④ 生成速度：usage_info 时间戳差值算 tok/s（running 实时 / 完成定格「上轮 N tok/s」；
 //     <10 一位小数；无增量静默隐藏不闪 0）；
 //   A-⑤ 停止钮行内化 → Issue #77 合并单钮双态：停止并入 #btn-send（running=停止恒态，
@@ -220,33 +221,43 @@ describe("A-② 模型按钮运行中 wait 态（仅样式：cursor:wait + opaci
 
 // ---------- A-③ 上下文计量表 ----------
 
-describe("A-③ 上下文计量表（role=meter；aria + 三档变色——#81 后可见文本收敛微文本对，余量/百分比迁 aria-valuetext + 信息卡）", () => {
-  it("usage-line 升级 <div role=meter>（aria-valuemin/max 常驻；零协议改动数据源）", () => {
+describe("A-③ 上下文计量表（【#98/U-07 重锚】交互载体 role=button（meter 不支持 aria-expanded）；valuenow 族迁内层 .usage-bar-fill；aria + 三档变色——#81 后可见文本收敛微文本对，余量/百分比迁 aria-valuetext + 信息卡）", () => {
+  it("usage-line 升级 <div role=button>（【#98/U-07 重锚】原 role=meter——可展开控件挂错角色：meter 不支持 aria-expanded；valuemin/max 迁内层量条；零协议改动数据源）", () => {
     const el = usageElm();
     expect(el.tagName).toBe("DIV");
-    expect(el.getAttribute("role")).toBe("meter");
-    expect(el.getAttribute("aria-valuemin")).toBe("0");
-    expect(el.getAttribute("aria-valuemax")).toBe("100");
-    // Issue #79：可交互展开钮（aria-expanded 承载卡开合态；tabindex 键盘可达）
+    // Issue #98（U-07）：role=meter → role=button（原断言锚 meter——重锚归因 = Issue #98
+    // 裁决：WAI-ARIA 1.2 meter 非交互角色，aria-expanded 不为该角色支持态；AT 不宣告展开语义）
+    expect(el.getAttribute("role")).toBe("button");
+    // Issue #98：valuenow 族移入内层 .usage-bar-fill（button 不支持 valuenow 族语义面）
+    const fill = el.querySelector(".usage-bar-fill") as HTMLElement;
+    expect(fill.getAttribute("role")).toBe("meter");
+    expect(fill.getAttribute("aria-valuemin")).toBe("0");
+    expect(fill.getAttribute("aria-valuemax")).toBe("100");
+    expect(el.getAttribute("aria-valuemin")).toBeNull(); // 按钮本体不再挂 valuenow 族
+    expect(el.getAttribute("aria-valuemax")).toBeNull();
+    // Issue #79：可交互展开钮（aria-expanded 承载卡开合态；tabindex 键盘可达）——#98 保留面
     expect(el.getAttribute("aria-expanded")).toBe("false");
     expect(el.getAttribute("tabindex")).toBe("0");
   });
 
-  it("无数据/窗口未知：aria-valuenow 撤除 + 填充条隐藏（空计量不杜撰）", () => {
+  it("无数据/窗口未知：aria-valuenow 撤除（内层量条）+ 填充条隐藏（空计量不杜撰）", () => {
     sendUsage(null, 200_000);
     const el = usageElm();
-    expect(el.getAttribute("aria-valuenow")).toBeNull();
+    expect(el.getAttribute("aria-valuetext")).toBeNull();
+    expect((el.querySelector(".usage-bar-fill") as HTMLElement).getAttribute("aria-valuenow")).toBeNull(); // 【#98 重锚】valuenow 族随族迁内层
     expect((el.querySelector(".usage-bar") as HTMLElement).hidden).toBe(true);
     sendUsage(12_345, null);
-    expect(el.getAttribute("aria-valuenow")).toBeNull();
+    expect(el.getAttribute("aria-valuetext")).toBeNull();
+    expect((el.querySelector(".usage-bar-fill") as HTMLElement).getAttribute("aria-valuenow")).toBeNull();
     expect((el.querySelector(".usage-bar") as HTMLElement).hidden).toBe(true);
   });
 
-  it("常规用量：aria-valuenow/valuetext 全量描述 + #81 微文本对 10k/200k（剩余量短文本已迁 valuetext）", () => {
+  it("常规用量：valuenow 在内层量条 + aria-valuetext 全量描述保留在按钮（【#98 重锚】） + #81 微文本对 10k/200k（剩余量短文本已迁 valuetext）", () => {
     sendUsage(10_000, 200_000);
     const el = usageElm();
-    expect(el.getAttribute("aria-valuenow")).toBe("5");
-    expect(el.getAttribute("aria-valuetext")).toContain("10k / 200k (5%)");
+    expect((el.querySelector(".usage-bar-fill") as HTMLElement).getAttribute("aria-valuenow")).toBe("5"); // 【#98 重锚】随族迁内层
+    expect(el.getAttribute("aria-valuenow")).toBeNull(); // 按钮本体零 valuenow 族
+    expect(el.getAttribute("aria-valuetext")).toContain("10k / 200k (5%)"); // 【#98 重锚】全量描述保留可交互元素（断言面不变）
     expect(el.getAttribute("aria-valuetext")).toContain("剩 190k");
     // Issue #81：可见文本只保留缩写对（原长句退役；余量百分比由填充条三档 + 信息卡承载）
     expect(el.querySelector(".usage-label")?.textContent).toBe("10k/200k");
@@ -279,6 +290,37 @@ describe("A-③ 上下文计量表（role=meter；aria + 三档变色——#81 �
     expect(cssRules(css, ".usage-bar-fill.usage-tier-warn")).toMatch(/background:\s*var\(--sd-warning\)/);
     expect(cssRules(css, ".usage-bar-fill.usage-tier-error")).toMatch(/background:\s*var\(--sd-error\)/);
     expect(cssRules(css, ".usage-line")).toMatch(/display:\s*flex/);
+  });
+});
+
+// ---------- Issue #98（U-07）：计量表交互载体角色修正（role=meter → button + valuenow 族移位） ----------
+
+describe("Issue #98（U-07）usage 计量表：role=button 承载交互 + valuenow 族移位内层 + aria-expanded 保留", () => {
+  it("角色协议：button 挂 aria-expanded/tabindex/valuetext；内层 .usage-bar-fill 挂 role=meter + valuenow/min/max（按钮本体零 valuenow 族）", () => {
+    sendUsage(50_000, 200_000);
+    const el = usageElm();
+    expect(el.getAttribute("role")).toBe("button"); // 【#98】可展开交互控件 → button
+    expect(el.getAttribute("aria-expanded")).toBe("false"); // 【#98】button 支持 aria-expanded——#79 开合态保留
+    expect(el.getAttribute("tabindex")).toBe("0"); // #79 键盘可达面保留
+    const fill = el.querySelector(".usage-bar-fill") as HTMLElement;
+    expect(fill.getAttribute("role")).toBe("meter"); // 【#98】计量语义内层量条承载
+    expect(fill.getAttribute("aria-valuemin")).toBe("0");
+    expect(fill.getAttribute("aria-valuemax")).toBe("100");
+    expect(fill.getAttribute("aria-valuenow")).toBe("25"); // 50k/200k = 25%
+    expect(el.getAttribute("aria-valuenow")).toBeNull(); // 按钮本体零 valuenow 族
+    expect(el.getAttribute("aria-valuemin")).toBeNull();
+    expect(el.getAttribute("aria-valuemax")).toBeNull();
+    expect(el.getAttribute("aria-valuetext")).toContain("50k / 200k (25%)"); // 【#98】全量描述保留可交互元素
+  });
+
+  it("交互面零回退：Enter 开合信息卡照常（#79 键盘路径，角色修正不改行为）", () => {
+    sendUsage(50_000, 200_000);
+    const el = usageElm();
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    expect(el.getAttribute("aria-expanded")).toBe("true");
+    expect((document.getElementById("usage-card") as HTMLElement).hidden).toBe(false);
+    document.body.click(); // 外点收起（测试间复位）
+    expect(el.getAttribute("aria-expanded")).toBe("false");
   });
 });
 
