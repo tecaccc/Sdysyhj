@@ -1,0 +1,89 @@
+// #113 屎山阈值治理批（R-65）——拆分等价性锚 + 阈值线下守卫。
+// 拆分方案：webview/main.ts 设置屏域/会话头部下拉域纯搬运至
+//   · webview/main/settingsScreen.ts（原 main.ts :2332-2941）
+//   · webview/main/sessionsMenu.ts（原 main.ts :214-226 + :2942-3199）
+// 逐字节搬运零行为变更；台账/算术 = docs/tasks/TASK-066-batch113-refactor.md。
+// P-18 纪律：判据值 = 本文件字面 pin（不 import 被测实现任何常量）；三断言各自可独立红：
+//   ① 阈值线下守卫（R-65 判据字面 3000 行——main.ts 回涨越线即红）；
+//   ② 行数守恒算术（拆分后三文件行数之和 = 拆分前 main.ts 3488 + 接线/归因净增 40；锚值
+//      随拆分交付实测 pin，后续合法演化时随批刷新并留归因——静默漂移即红）；
+//   ③ 域单驻守卫（域函数恰驻一个文件——回拼/复制/误删任一形态即红）。
+// P-10 变异自证（/tmp 备份→变异→跑→还原，零仓库污染；演练结果留任务单）：
+//   变异 A「去模块 import」= main.ts 删 sessionsMenu import 行 → tsc 红 + 会话域运行时断链红；
+//   变异 B「回拼一个域」= sessionsMenu.ts 全量内容回拼进 main.ts → ③ 双驻红 + ② 守恒红；
+//   变异 C「模块内删域块」= settingsScreen.ts 删 applySettingsState 函数 → ② 守恒红 + 消费面红。
+
+import * as fs from "fs";
+import * as path from "path";
+import { fileURLToPath } from "url";
+import { describe, expect, it } from "vitest";
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const read = (rel: string): string => fs.readFileSync(path.join(root, rel), "utf8");
+const lineCount = (rel: string): number => read(rel).split("\n").length - 1; // 末行换行符不计
+
+// ---------- ① 阈值线下守卫（R-65 拆分阈值判据：单文件 >3000 行；字面 pin 可 grep） ----------
+const SPLIT_THRESHOLD_LINES = 3000;
+
+// ---------- ② 行数守恒算术（拆分交付实测 pin；算式见任务单 §等价性算术） ----------
+const MAIN_TS_LINES = 2623; // 拆分后 webview/main.ts 实测（原拆分前 = 3488）
+const SETTINGS_SCREEN_LINES = 625; // 拆分后 webview/main/settingsScreen.ts 实测
+const SESSIONS_MENU_LINES = 280; // 拆分后 webview/main/sessionsMenu.ts 实测
+// 守恒式：2623 + 625 + 280 = 3528 = 3488（拆分前 main.ts）+ 41（接线/归因新增行：main.ts +17
+//   = import 块 11 + 双 seam 注记 6；settingsScreen.ts 头部块+撤销转发函数 +15；sessionsMenu.ts
+//   头部块 +9）− 1（原 :3200 分隔空行随拆分退役）= 净增恰 40；逐行算术 = 任务单 §等价性算术
+const EXPECTED_SPLIT_TOTAL_LINES = 3528;
+const ORIGINAL_MAIN_TS_LINES = 3488; // 拆分前基线（wc -l 实测留档任务单；趋势基线 R-65 = 3469 为第 52 轮值，本批开工亲测 3488）
+
+describe("Issue #113 拆分等价性锚（main.ts 凝聚域拆分——R-65 阈值治理）", () => {
+  it("① main.ts 在 R-65 拆分阈值线下（>3000 行判据即红——回涨越线防回归）", () => {
+    const lines = lineCount("webview/main.ts");
+    expect(lines, `webview/main.ts ${lines} 行 ≥ 阈值 ${SPLIT_THRESHOLD_LINES}`).toBeLessThan(SPLIT_THRESHOLD_LINES);
+  });
+
+  it("② 行数守恒：三文件之和 = 拆分前 main.ts + 接线/归因净增（静默搬运丢失/复制即红）", () => {
+    const total =
+      lineCount("webview/main.ts") + lineCount("webview/main/settingsScreen.ts") + lineCount("webview/main/sessionsMenu.ts");
+    expect(total).toBe(EXPECTED_SPLIT_TOTAL_LINES);
+    // 三文件各自在位非空（模块被整体误删即红）
+    expect(lineCount("webview/main/settingsScreen.ts")).toBe(SETTINGS_SCREEN_LINES);
+    expect(lineCount("webview/main/sessionsMenu.ts")).toBe(SESSIONS_MENU_LINES);
+    expect(lineCount("webview/main.ts")).toBe(MAIN_TS_LINES);
+  });
+
+  it("③ 域单驻守卫：两域函数体恰驻各自模块（main.ts 零驻留 + 模块间零复制——回拼即红）", () => {
+    const mainSrc = read("webview/main.ts");
+    const settingsSrc = read("webview/main/settingsScreen.ts");
+    const sessionsSrc = read("webview/main/sessionsMenu.ts");
+    // 设置屏域 7 个驻留锚（函数签名 + 域状态声明）
+    for (const anchor of [
+      "export let settingsRouteActive = false;",
+      "function applySettingsState(items: SettingsItemState[], workspaceScopeAvailable: boolean): void {",
+      "function enterSettingsRoute(): void {",
+      "function exitSettingsRoute(): void {",
+      "function applyThinkingLevels(levels: string[]): void {",
+      "function applySettingsPathPicked(key: string, path: string | null): void {",
+      "function setSettingsStatus(text: string, isError = false): void {",
+    ]) {
+      expect(settingsSrc, "设置屏域锚应驻 settingsScreen.ts").toContain(anchor);
+      expect(mainSrc, "设置屏域锚不得驻留/回拼进 main.ts").not.toContain(anchor);
+      expect(sessionsSrc, "设置屏域锚不得复制进 sessionsMenu.ts").not.toContain(anchor);
+    }
+    // 会话域 5 个驻留锚
+    for (const anchor of [
+      "const sessionsBtnEl = document.getElementById(\"btn-sessions\") as HTMLButtonElement;",
+      "function applySessionsSnapshot(sessions: SessionSidebarItem[], newActiveSessionId: string | null): void {",
+      "function renderSessions(): void {",
+      "function selectSessionRow(name: string): void {",
+      "const SESSION_NEW_COMMAND = \"__new__\";",
+    ]) {
+      expect(sessionsSrc, "会话域锚应驻 sessionsMenu.ts").toContain(anchor);
+      expect(mainSrc, "会话域锚不得驻留/回拼进 main.ts").not.toContain(anchor);
+      expect(settingsSrc, "会话域锚不得复制进 settingsScreen.ts").not.toContain(anchor);
+    }
+    // 接线在位：main.ts 消费两模块导出（import 断链即红——变异 A 面向此断言）
+    expect(mainSrc).toContain('from "./main/settingsScreen"');
+    expect(mainSrc).toContain('from "./main/sessionsMenu"');
+    expect(mainSrc).toContain("revokeSettingsPendingWriteKey();");
+  });
+});

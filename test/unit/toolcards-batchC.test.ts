@@ -151,9 +151,12 @@ describe("Issue #96 ② 消息级标记行图标（已中止停止形 + errorMes
 describe("Issue #96 ③ emoji 六字符源码零命中（扫描面 = 三个实现源文件；源码冻结断言）", () => {
   it("webview/render/messages.ts + webview/main.ts + webview/styles/styles.css 全零 ⏳✔✘⊘⏹⚠", () => {
     // 扫描面限定被测实现源（测试自身 = 定义源零自命中；#96 六容全部位于此三文件——Issue 正文）。
+    // 【#113 重锚归因】凝聚域拆分后两模块源同入扫描面（零放宽：扫描面只增不减）
     const sources = [
       read("webview/render/messages.ts"),
       read("webview/main.ts"),
+      read("webview/main/settingsScreen.ts"),
+      read("webview/main/sessionsMenu.ts"),
       read("webview/styles/styles.css"),
     ];
     const forbidden = ["\u23F3", "\u2714", "\u2718", "\u2298", "\u23F9", "\u26A0"];

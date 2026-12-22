@@ -235,17 +235,27 @@ describe("① #session-sidebar 整体退役 + 头部下拉结构（形态学迭�
   });
 
   it("可执行源零命中（DOM/CSS/JS 全源退役判据；注释性退役注记不计——#D-10 去注释口径）", () => {
-    for (const rel of ["src/panel/chatPanel.ts", "webview/main.ts", "webview/styles/styles.css"]) {
+    // 【#113 重锚归因】会话域纯搬运后新增两模块源同入扫描面（零放宽：扫描面只增不减）
+    for (const rel of [
+      "src/panel/chatPanel.ts",
+      "webview/main.ts",
+      "webview/main/sessionsMenu.ts",
+      "webview/main/settingsScreen.ts",
+      "webview/styles/styles.css",
+    ]) {
       expect(execSource(rel), `${rel} 可执行源残留 session-sidebar`).not.toContain("session-sidebar");
     }
   });
 
   it("420px 断点种子 + matchMedia 守卫 + 折叠态状态机退役（可执行源零命中）", () => {
-    const mainExec = execSource("webview/main.ts");
-    expect(mainExec).not.toContain("(max-width: 420px)");
-    expect(mainExec).not.toContain("matchMedia");
-    expect(mainExec).not.toContain("sidebarCollapsed");
-    expect(mainExec).not.toContain("sidebarUserToggled");
+    // 【#113 重锚归因】会话域纯搬运至 ./main/sessionsMenu.ts 后退役面同入模块源（零放宽）
+    for (const rel of ["webview/main.ts", "webview/main/sessionsMenu.ts", "webview/main/settingsScreen.ts"]) {
+      const domainExec = execSource(rel);
+      expect(domainExec).not.toContain("(max-width: 420px)");
+      expect(domainExec).not.toContain("matchMedia");
+      expect(domainExec).not.toContain("sidebarCollapsed");
+      expect(domainExec).not.toContain("sidebarUserToggled");
+    }
     // 折叠图标条形态（CSS .collapsed 双态）退役
     expect(execSource("webview/styles/styles.css")).not.toMatch(/session-sidebar\.collapsed/);
   });
@@ -611,8 +621,10 @@ describe("⑨ 协议零改动锚 + QuickPick 通道保留（FR-SESS 行为不变
     expect(chatPanelSrc).toContain('case "new_session"');
     expect(chatPanelSrc).toContain('this.post({ kind: "sessions_list", sessions, activeSessionId: this.activeSessionId });');
     // webview 既有派发路径原样（switch_session 行选中单源 + new_session 钮单源）
+    // 【#113 重锚归因】switch_session 派发行随会话域纯搬运至 ./main/sessionsMenu.ts（路径替换式机械重锚，断言语义零放宽）；new_session 钮单源仍在 main.ts（newBtn 监听体）。
     const mainSrc = read("webview/main.ts");
-    expect(mainSrc).toContain('post({ kind: "switch_session", sessionPath: item.path })');
+    const sessionsMenuSrc = read("webview/main/sessionsMenu.ts");
+    expect(sessionsMenuSrc).toContain('post({ kind: "switch_session", sessionPath: item.path })');
     expect(mainSrc).toContain('post({ kind: "new_session" });');
   });
 
