@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.29 — 范式统一批 D(#83/#84/#85)
+
+- **状态行纯展示**(#83):QuickPick 双残留退役(click/dblclick 监听 + 宿主 switch case,协议成员保留兼容),命令面板通道保留,title 语义更新,行盒 28px 校准(display:grid 纵向堆叠根因修)——FR-MOD-01① 载体澄清随批落地(requirements v0.10/澄清 #20:状态栏纯展示 + 双等价操作入口)
+- **弹层实色化统一**(#84):--sd-popover-bg token(editorWidget 主值 + --sd-bg 实色兜底)四弹层归位(cmd/file/model/usage)+ 投影统一 --sd-shadow(B-⑧ 计数冻结裁决注记)
+- **插话 combobox 入族**(#85):裸 select → 自绘触发钮 + 弹层(CommandMenuState 第四实例,#97 键盘协议复用),selectSendMode 同源 change 派发(FR-CHAT-06 零改动亲证)
+- 追溯:任务单 TASK-057;核验 report-batchD-t83-85 PASS(独立核验 fresh context/r14 干净检出;六向变异红含两自创;对抗回归 11 文件 182 例;协议域零触碰亲证)
+
 ## 0.1.28 — 工具卡视觉批 C(#96/#88/#89)
 
 - **状态图标 SVG 化**(#96,U-05):四态族(旋转盘/对勾/叉/停止/警示)——⏳✔✘⊘⏹⚠ 六容 emoji 残留全清(grep 亲证零命中),随主题变色 + reduced-motion spinner 降级
