@@ -112,7 +112,8 @@
 
   /* ---------- Issue #71 ④动效体系：缓动与过渡时长 token（字面值锚定 = 断言面 ① 唯一被测源） ----------
      token：--sd-ease-out 单一缓动（swift-out，控制点 .22/1/.36/1 字面锚定，后调须走新 Issue）；
-     过渡时长语义分派——fast 60ms = 悬停/焦点反馈档（.usage-bar-fill 宽度 / 交互族 fill 渐变）。
+     过渡时长语义分派——fast 60ms = 悬停/焦点反馈档（.usage-ring-fill 弧长【#109 形态迁移，
+     原线性填充条宽度】/ 交互族 fill 渐变）。
      【Issue #86 退役注记】move 160ms 档（面板/浮层展开档）随 #session-sidebar 折叠宽唯一
      消费面整体退役（侧栏形态退役 + 弹层族 hidden 即时显隐零过渡面）——token 同步退役，
      复活时须走新 Issue。归位口径：既有零散过渡时长全量归位 token（组件规则域 grep
@@ -940,7 +941,7 @@ body {
     animation: none;
   }
 
-  .usage-bar-fill {
+  .usage-ring-fill {
     transition: none;
   }
 
@@ -1069,21 +1070,16 @@ body {
   opacity: 0.7;
 }
 
-/* Issue #48 溢出守卫：usage 行从「nowrap 无收缩面」（窄面板下顶溢出）改为可收缩 ellipsis——
-   nowrap 保留为 ellipsis 机制前置条件，收缩性经 min-width:0 生效（300px 窄面板零溢出）。 */
+/* Issue #48 溢出守卫 → Issue #109 收口：usage 行常驻文本面随圆环照搬整体退役（#81 微文本
+   对删除——数值收进 hover title/信息卡）——可收缩 ellipsis 守卫无对象退役（nowrap/
+   overflow/ellipsis/min-width:0 四声明随之退役）；行内容恒 28×28 圆环（flex-shrink:0
+   零收缩面——300px 窄面板净收益：线性条 min 24px + 文本对占宽 → 恒 28px，#109 验收 4）。 */
 
 .usage-line {
-  opacity: 0.8;
-  /* Issue #87 ③：小字号标签面字距收紧（计量行面）。 */
-  letter-spacing: var(--sd-letter-spacing);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
-  /* Issue #58 A-③ 计量表：文本 + 剩余量 + 填充条一行排布 */
+  /* Issue #58 A-③ 计量表 → #109 单圆环内容（环居中排布） */
   display: flex;
   align-items: center;
-  gap: 6px;
+  flex-shrink: 0;
 }
 
 .input-bottom-spacer {
@@ -1369,13 +1365,11 @@ body {
   cursor: default;
 }
 
-/* A-③ 计量表：剩余量短文本 + 填充条三档变色（<75 accent / ≥75 warning / ≥90 error）。
-   Issue #81：微文本对（已用/窗口）紧贴条——.usage-remaining 退役（余量/百分比迁
-   aria-valuetext + 信息卡承载）；计量表升级可交互（tabindex + cursor pointer + hover）。 */
-.usage-label {
-  flex-shrink: 0;
-}
-
+/* A-③ 计量表 → Issue #109 圆形进度指示器照搬（参考源同源双口径：conic 28×28 圆 / SVG 双
+   circle pathLength=100——本仓取 SVG 双环形态）。线性填充条 + 常驻微文本对退役（severity
+   三档变色语义沿用：描边色切换 <75 accent / ≥75 warning / ≥90 error）；计量表可交互面保持
+   （#79：tabindex + cursor pointer + hover）。底环 muted 12%（空态满环示无数据——不闪 0
+   不杜撰）；进度环 dashoffset = (1-percent)*100（十二点起，rotate(-90)）。 */
 .usage-line {
   cursor: pointer; /* Issue #79：可展开控制件（aria-expanded 承载态，点击开合信息卡） */
 }
@@ -1384,30 +1378,31 @@ body {
   background: var(--sd-hover-fill);
 }
 
-.usage-bar {
-  flex: 1;
-  min-width: 24px; /* Issue #81：300px 窄面板计量条 flex-shrink 最小 24px */
-  max-width: 120px;
-  height: 4px;
-  border-radius: 999px;
-  background: var(--sd-code-bg);
-  overflow: hidden;
+.usage-ring {
+  display: block;
 }
 
-.usage-bar-fill {
-  height: 100%;
-  border-radius: 999px;
-  background: var(--sd-accent);
-  /* Issue #71 ④过渡 token 化：160ms 散写归位 fast 档（悬停/焦点反馈语义，非面板展开） */
-  transition: width var(--sd-transition-fast);
+.usage-ring-track {
+  fill: none;
+  stroke: var(--sd-fg);
+  stroke-opacity: 0.12; /* 底环 muted 12% */
+  stroke-width: 2;
 }
 
-.usage-bar-fill.usage-tier-warn {
-  background: var(--sd-warning);
+.usage-ring-fill {
+  fill: none;
+  stroke: var(--sd-accent);
+  stroke-width: 2;
+  /* Issue #71 ④过渡 token 化：fast 档（悬停/反馈语义；#109 属性随形态迁移：宽度 → 弧长） */
+  transition: stroke-dashoffset var(--sd-transition-fast);
 }
 
-.usage-bar-fill.usage-tier-error {
-  background: var(--sd-error);
+.usage-ring-fill.usage-tier-warn {
+  stroke: var(--sd-warning);
+}
+
+.usage-ring-fill.usage-tier-error {
+  stroke: var(--sd-error);
 }
 
 /* Issue #79：用量信息卡（计量表点击展开；#input-bottom 内绝对定位置于行上方——model-menu
@@ -1933,7 +1928,8 @@ pre code.hljs {
   opacity: 0.8;
 }
 
-/* 聚合（Issue #89 聚合升级）：一行组卡（连续同名工具卡 ≥2 折叠；details 默认关） */
+/* 聚合（Issue #89 聚合升级 → Issue 110 聚合 v2）：一行组卡（连续 toolcall 块段 ≥2 折叠，
+   任意工具名混排；details 默认关） */
 .blk-toolcall-group {
   margin: var(--sd-space-xs) 0;
 }
@@ -1956,9 +1952,10 @@ pre code.hljs {
   user-select: none;
 }
 
-/* Issue #89 聚合升级：一行组卡（连续同名工具卡 ≥2 折叠，任意工具；details 默认关）。
-   组头信息密度四要素：图标集合（#88 成员工具图标前 3 去重并列，同名段恒 1 枚）+
-   名称×N + 计数徽标（status 色系）+ 总耗时求和 + 首摘要预览 + 展开/收起切换段。 */
+/* Issue 110 聚合 v2：一行组卡（连续 toolcall 块段 ≥2 折叠，任意工具名混排；details 默认关）。
+   组头：图标集合（#88 成员工具图标前 3 去重并列 + 超出 +N 溢出段）+ 工具分布 chips（成员
+   按名计数——bash × 2 · read × 1；#89 单名「名称 × N」+ 计数徽标两段随分布升级退役）+
+   末成员摘要预览 + 总耗时求和 + 展开/收起切换段。 */
 .toolcard-group-icons {
   display: inline-flex;
   align-items: center;
@@ -1966,25 +1963,36 @@ pre code.hljs {
   flex-shrink: 0;
 }
 
-.toolcard-group-label {
-  opacity: 0.85;
-  flex-shrink: 0;
-  font-family: var(--sd-font-mono);
-  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
-}
-
-/* 计数徽标：色由同挂 .status-success 既有规则承担（本规则零 color 声明，exit 徽标同口径）。 */
-.toolcard-group-count {
+/* Issue 110：图标集合溢出段（成员工具类型 > 3 时的 +N——#88 集合口径升级注记）。 */
+.toolcard-group-icons-more {
   flex-shrink: 0;
   font-size: var(--sd-font-xs);
-  /* Issue #87 ③：小字号标签面字距收紧（计数徽标面）。 */
-  letter-spacing: var(--sd-letter-spacing);
-  border-radius: 999px;
-  padding: 0 var(--sd-space-sm);
-  background: var(--sd-code-bg);
+  font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
+  opacity: 0.75;
 }
 
-/* 首成员摘要预览（截断机制对齐 .toolcard-summary：定宽列内 ellipsis）。 */
+/* Issue 110 工具分布 chips：容器换行容错（多工具类型长段头部不溢出）；chip 为计数徽标
+   承接位（xs 小字标签面，#87 ③ 同族）。 */
+.toolcard-group-chips {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sd-space-xs);
+  flex-shrink: 0;
+}
+
+.toolcard-group-chip {
+  flex-shrink: 0;
+  opacity: 0.85;
+  font-family: var(--sd-font-mono);
+  font-size: var(--sd-font-xs);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
+  /* Issue #87 ③：小字号标签面字距收紧（计数徽标承接面，随 110 分布 chips 迁位）。 */
+  letter-spacing: var(--sd-letter-spacing);
+}
+
+/* 末成员摘要预览（截断机制对齐 .toolcard-summary：定宽列内 ellipsis）。 */
 .toolcard-group-summary {
   flex: 1;
   min-width: 0;

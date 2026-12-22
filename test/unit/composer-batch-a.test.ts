@@ -3,9 +3,10 @@
 //     随落地去「（规划中）」注记，spec §5）；与 chatPanel 模板 HTML 同文（宿主初始值）+
 //     setRunState 运行态复位同文；
 //   A-② 模型按钮运行中 wait 态：.running 类切换（cursor:wait + opacity .62 仅样式）；
-//   A-③ 上下文计量表：usage-line 升级 <div> 计量表（填充条三档变色 75/90
-//     --sd-accent/warning/error + 剩余量短文本；【#98/U-07 重锚】交互载体 role=button（原
-//     meter 不支持 aria-expanded）、valuenow 族迁内层 .usage-bar-fill）；数据源 = 既有 usage_info 零协议改动；
+//   A-③ 上下文计量表：usage-line 升级 <div> 计量表（【#109 重锚】圆形进度指示器照搬——
+//     28×28 SVG 双环 + 描边色三档 75/90 --sd-accent/warning/error；线性条/微文本对退役；
+//     【#98/U-07 重锚】交互载体 role=button（原 meter 不支持 aria-expanded）、valuenow 族
+//     迁环本体 .usage-ring）；数据源 = 既有 usage_info 零协议改动；
 //   A-④ 生成速度：usage_info 时间戳差值算 tok/s（running 实时 / 完成定格「上轮 N tok/s」；
 //     <10 一位小数；无增量静默隐藏不闪 0）；
 //   A-⑤ 停止钮行内化 → Issue #77 合并单钮双态：停止并入 #btn-send（running=停止恒态，
@@ -223,92 +224,97 @@ describe("A-② 模型按钮运行中 wait 态（仅样式：cursor:wait + opaci
 
 // ---------- A-③ 上下文计量表 ----------
 
-describe("A-③ 上下文计量表（【#98/U-07 重锚】交互载体 role=button（meter 不支持 aria-expanded）；valuenow 族迁内层 .usage-bar-fill；aria + 三档变色——#81 后可见文本收敛微文本对，余量/百分比迁 aria-valuetext + 信息卡）", () => {
-  it("usage-line 升级 <div role=button>（【#98/U-07 重锚】原 role=meter——可展开控件挂错角色：meter 不支持 aria-expanded；valuemin/max 迁内层量条；零协议改动数据源）", () => {
+describe("A-③ 上下文计量表（【#109 重锚】圆形进度指示器照搬——线性条+微文本对退役，28×28 SVG 双环；【#98/U-07 重锚】交互载体 role=button；valuenow 族随 #109 迁环本体 .usage-ring）", () => {
+  it("usage-line 升级 <div role=button>（【#98/U-07 重锚】原 role=meter——可展开控件挂错角色：meter 不支持 aria-expanded；【#109 重锚】环本体挂 role=meter；零协议改动数据源）", () => {
     const el = usageElm();
     expect(el.tagName).toBe("DIV");
     // Issue #98（U-07）：role=meter → role=button（原断言锚 meter——重锚归因 = Issue #98
     // 裁决：WAI-ARIA 1.2 meter 非交互角色，aria-expanded 不为该角色支持态；AT 不宣告展开语义）
     expect(el.getAttribute("role")).toBe("button");
-    // Issue #98：valuenow 族移入内层 .usage-bar-fill（button 不支持 valuenow 族语义面）
-    const fill = el.querySelector(".usage-bar-fill") as HTMLElement;
-    expect(fill.getAttribute("role")).toBe("meter");
-    expect(fill.getAttribute("aria-valuemin")).toBe("0");
-    expect(fill.getAttribute("aria-valuemax")).toBe("100");
+    // Issue #109：valuenow 族随双环迁 svg.usage-ring（原 .usage-bar-fill 量条——形态替换，
+    // #98 语义面保持：meter 语义归内层量值元素）
+    const ring = el.querySelector(".usage-ring") as unknown as SVGElement;
+    expect(ring.getAttribute("role")).toBe("meter");
+    expect(ring.getAttribute("aria-valuemin")).toBe("0");
+    expect(ring.getAttribute("aria-valuemax")).toBe("100");
     expect(el.getAttribute("aria-valuemin")).toBeNull(); // 按钮本体不再挂 valuenow 族
     expect(el.getAttribute("aria-valuemax")).toBeNull();
-    // Issue #79：可交互展开钮（aria-expanded 承载卡开合态；tabindex 键盘可达）——#98 保留面
+    // Issue #79：可交互展开钮（aria-expanded 承载卡开合态；tabindex 键盘可达）——#98/#109 保留面
     expect(el.getAttribute("aria-expanded")).toBe("false");
     expect(el.getAttribute("tabindex")).toBe("0");
   });
 
-  it("无数据/窗口未知：aria-valuenow 撤除（内层量条）+ 填充条隐藏（空计量不杜撰）", () => {
+  it("无数据/窗口未知：aria-valuenow 撤除（环本体）+ 底环满环零弧（【#109 重锚】原填充条隐藏 → 空态满环灰；空计量不杜撰）", () => {
     sendUsage(null, 200_000);
     const el = usageElm();
     expect(el.getAttribute("aria-valuetext")).toBeNull();
-    expect((el.querySelector(".usage-bar-fill") as HTMLElement).getAttribute("aria-valuenow")).toBeNull(); // 【#98 重锚】valuenow 族随族迁内层
-    expect((el.querySelector(".usage-bar") as HTMLElement).hidden).toBe(true);
+    const ring = el.querySelector(".usage-ring") as unknown as SVGElement;
+    const fill = el.querySelector(".usage-ring-fill") as unknown as SVGElement;
+    expect(ring.getAttribute("aria-valuenow")).toBeNull(); // 【#109 重锚】valuenow 族随环迁移
+    expect(fill.getAttribute("stroke-dashoffset")).toBe("100"); // 零弧（底环满环示空态）
+    expect(el.title).toContain("暂无用量数据"); // 【#109 重锚】空态提示 title（不闪 0）
     sendUsage(12_345, null);
     expect(el.getAttribute("aria-valuetext")).toBeNull();
-    expect((el.querySelector(".usage-bar-fill") as HTMLElement).getAttribute("aria-valuenow")).toBeNull();
-    expect((el.querySelector(".usage-bar") as HTMLElement).hidden).toBe(true);
+    expect((el.querySelector(".usage-ring") as unknown as SVGElement).getAttribute("aria-valuenow")).toBeNull();
+    expect((el.querySelector(".usage-ring-fill") as unknown as SVGElement).getAttribute("stroke-dashoffset")).toBe("100");
   });
 
-  it("常规用量：valuenow 在内层量条 + aria-valuetext 全量描述保留在按钮（【#98 重锚】） + #81 微文本对 10k/200k（剩余量短文本已迁 valuetext）", () => {
+  it("常规用量：valuenow 在环本体 + aria-valuetext 全量描述保留在按钮（【#98 重锚】） + 【#109 重锚】微文本对退役（数值收进 title/valuetext/信息卡）+ dashoffset 95", () => {
     sendUsage(10_000, 200_000);
     const el = usageElm();
-    expect((el.querySelector(".usage-bar-fill") as HTMLElement).getAttribute("aria-valuenow")).toBe("5"); // 【#98 重锚】随族迁内层
+    expect((el.querySelector(".usage-ring") as unknown as SVGElement).getAttribute("aria-valuenow")).toBe("5"); // 【#109 重锚】随环迁移
     expect(el.getAttribute("aria-valuenow")).toBeNull(); // 按钮本体零 valuenow 族
     expect(el.getAttribute("aria-valuetext")).toContain("10k / 200k (5%)"); // 【#98 重锚】全量描述保留可交互元素（断言面不变）
     expect(el.getAttribute("aria-valuetext")).toContain("剩 190k");
-    // Issue #81：可见文本只保留缩写对（原长句退役；余量百分比由填充条三档 + 信息卡承载）
-    expect(el.querySelector(".usage-label")?.textContent).toBe("10k/200k");
+    // Issue #109：可见文本退役（原微文本对 10k/200k 删除——零文本节点；数值入 title）
+    expect(el.querySelector(".usage-label")).toBeNull(); // 【#109 重锚】常驻文本退役
     expect(el.querySelector(".usage-remaining")).toBeNull(); // 元素退役（余量入 aria-valuetext）
-    const fill = el.querySelector(".usage-bar-fill") as HTMLElement;
-    expect(fill.className).toBe("usage-bar-fill"); // <75：accent 基档
-    expect(fill.style.width).toBe("5%");
+    expect(el.textContent).toBe(""); // 零文本占宽（验收 4 净收益）
+    expect(el.title).toContain("10,000");
+    const fill = el.querySelector(".usage-ring-fill") as unknown as SVGElement;
+    expect(fill.getAttribute("class")).toBe("usage-ring-fill"); // <75：accent 基档（描边色）
+    expect(fill.getAttribute("stroke-dashoffset")).toBe("95"); // (1-5%)*100——【#109 重锚】原 width 5%
   });
 
-  it("三档变色：74.9% accent / 75% warning / 90% error（类切换判据）", () => {
-    sendUsage(149_800, 200_000); // 74.9% → 四舍五入 75%？——149800/200000=74.9% → round=75 → warn 档
-    const el = usageElm();
-    const fill = el.querySelector(".usage-bar-fill") as HTMLElement;
-    // 用 74% 原值锚 accent 档
+  it("三档变色：74% accent / 75% warning / 90% error（描边色类切换判据——【#109 重锚】原背景色）", () => {
     sendUsage(148_000, 200_000); // 74% → accent
-    expect((el.querySelector(".usage-bar-fill") as HTMLElement).className).toBe("usage-bar-fill");
+    const el = usageElm();
+    const fill = el.querySelector(".usage-ring-fill") as unknown as SVGElement;
+    expect(fill.getAttribute("class")).toBe("usage-ring-fill");
     sendUsage(160_000, 200_000); // 80% → warning
-    expect((el.querySelector(".usage-bar-fill") as HTMLElement).className).toBe("usage-bar-fill usage-tier-warn");
+    expect((el.querySelector(".usage-ring-fill") as unknown as SVGElement).getAttribute("class")).toBe("usage-ring-fill usage-tier-warn");
     sendUsage(190_000, 200_000); // 95% → error
-    expect((el.querySelector(".usage-bar-fill") as HTMLElement).className).toBe("usage-bar-fill usage-tier-error");
-    expect(fill.style.width).toBe("95%");
+    expect((el.querySelector(".usage-ring-fill") as unknown as SVGElement).getAttribute("class")).toBe("usage-ring-fill usage-tier-error");
+    expect((el.querySelector(".usage-ring-fill") as unknown as SVGElement).getAttribute("stroke-dashoffset")).toBe("5");
     // 回落降档（非单调锁定）
     sendUsage(100_000, 200_000);
-    expect((el.querySelector(".usage-bar-fill") as HTMLElement).className).toBe("usage-bar-fill");
+    expect((el.querySelector(".usage-ring-fill") as unknown as SVGElement).getAttribute("class")).toBe("usage-ring-fill");
   });
 
-  it("CSS 契约：三档 token 色源（--sd-accent/warning/error）+ meter 行布局", () => {
+  it("CSS 契约：三档 token 描边色源（--sd-accent/warning/error——【#109 重锚】原 background）+ meter 行布局", () => {
     const css = read("webview/styles/styles.css");
-    expect(cssRules(css, ".usage-bar-fill")).toMatch(/background:\s*var\(--sd-accent\)/);
-    expect(cssRules(css, ".usage-bar-fill.usage-tier-warn")).toMatch(/background:\s*var\(--sd-warning\)/);
-    expect(cssRules(css, ".usage-bar-fill.usage-tier-error")).toMatch(/background:\s*var\(--sd-error\)/);
-    expect(cssRules(css, ".usage-line")).toMatch(/display:\s*flex/);
+    const fillRules = (css.match(/\.usage-ring-fill\s*\{[^}]*\}/g) ?? []).join("\n");
+    expect(fillRules).toMatch(/stroke:\s*var\(--sd-accent\)/);
+    expect((css.match(/\.usage-ring-fill\.usage-tier-warn\s*\{[^}]*\}/) ?? [""])[0]).toMatch(/stroke:\s*var\(--sd-warning\)/);
+    expect((css.match(/\.usage-ring-fill\.usage-tier-error\s*\{[^}]*\}/) ?? [""])[0]).toMatch(/stroke:\s*var\(--sd-error\)/);
+    expect((css.match(/\.usage-line\s*\{[^}]*\}/) ?? [""])[0]).toMatch(/display:\s*flex/);
   });
 });
 
 // ---------- Issue #98（U-07）：计量表交互载体角色修正（role=meter → button + valuenow 族移位） ----------
 
 describe("Issue #98（U-07）usage 计量表：role=button 承载交互 + valuenow 族移位内层 + aria-expanded 保留", () => {
-  it("角色协议：button 挂 aria-expanded/tabindex/valuetext；内层 .usage-bar-fill 挂 role=meter + valuenow/min/max（按钮本体零 valuenow 族）", () => {
+  it("角色协议：button 挂 aria-expanded/tabindex/valuetext；环本体 .usage-ring 挂 role=meter + valuenow/min/max（【#109 重锚】量条 → 双环；按钮本体零 valuenow 族）", () => {
     sendUsage(50_000, 200_000);
     const el = usageElm();
     expect(el.getAttribute("role")).toBe("button"); // 【#98】可展开交互控件 → button
     expect(el.getAttribute("aria-expanded")).toBe("false"); // 【#98】button 支持 aria-expanded——#79 开合态保留
     expect(el.getAttribute("tabindex")).toBe("0"); // #79 键盘可达面保留
-    const fill = el.querySelector(".usage-bar-fill") as HTMLElement;
-    expect(fill.getAttribute("role")).toBe("meter"); // 【#98】计量语义内层量条承载
-    expect(fill.getAttribute("aria-valuemin")).toBe("0");
-    expect(fill.getAttribute("aria-valuemax")).toBe("100");
-    expect(fill.getAttribute("aria-valuenow")).toBe("25"); // 50k/200k = 25%
+    const ring = el.querySelector(".usage-ring") as unknown as SVGElement;
+    expect(ring.getAttribute("role")).toBe("meter"); // 【#98/#109】计量语义内层量值元素承载（双环）
+    expect(ring.getAttribute("aria-valuemin")).toBe("0");
+    expect(ring.getAttribute("aria-valuemax")).toBe("100");
+    expect(ring.getAttribute("aria-valuenow")).toBe("25"); // 50k/200k = 25%
     expect(el.getAttribute("aria-valuenow")).toBeNull(); // 按钮本体零 valuenow 族
     expect(el.getAttribute("aria-valuemin")).toBeNull();
     expect(el.getAttribute("aria-valuemax")).toBeNull();

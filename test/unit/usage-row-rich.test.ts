@@ -1,12 +1,13 @@
-// Issue #81（TASK-051）用量行富文本重排单测：模型钮 thinking 次文本 + 计量表旁 45k/200k
-// 微文本 + hover 三行聚合 title。
-// 断言口径（Issue #81 验收 1~5）：
+// Issue #81（TASK-051）用量行富文本重排单测：模型钮 thinking 次文本 + hover 三行聚合 title
+// + 计量表微文本对。【#109 重锚】（TASK-065）：微文本对随圆环照搬退役——③ 改常驻文本零
+// 残留断言（数值收进 title/aria-valuetext/信息卡）；⑤ 改恒 28px 零文本占宽净收益断言。
+// 断言口径（Issue #81 验收 1~5，【#109 重锚】③⑤）：
 //   ① 行序与成员正确（model-btn → usage-line → spacer → steer-chip → aside → send；
 //      #74/#77 布局序保持——本批仅模型钮内加次文本与计量表文本改造）；
 //   ② 模型钮次文本 `· {thinkingLevel}` 随 model_info 更新；off/空 = 空次文本不占位；
-//   ③ 微文本对 45k/200k（复用 k/M 缩写）；原长句文本退役（usage-remaining 元素零存在）；
+//   ③ 【#109 重锚】常驻文本退役（原微文本对 45k/200k）；数值收进 title/valuetext；
 //   ④ hover title 三行聚合（模型/thinking/会话名——session_name 联动重聚）；
-//   ⑤ 窄面板截断 CSS（次文本 ellipsis / 微文本保留 / 计量条 min-width 24px）。
+//   ⑤ 【#109 重锚】窄面板净收益：圆环恒 28px 零文本占宽（次文本 ellipsis 保持）。
 // 挂载口径：ChatPanel.getHtml 真实模板 → jsdom body → 冻结入口源码直载（send-rearrange 同链路）。
 
 // @vitest-environment jsdom
@@ -136,29 +137,33 @@ describe("Issue #81 ② 模型钮 thinking 次文本（model_info 既有数据�
   });
 });
 
-describe("Issue #81 ③ 计量表旁微文本对（45k/200k；原长句退役）", () => {
-  it("微文本对格式：45k/200k（k/M 缩写对——已用/窗口紧贴条）", () => {
+describe("Issue #81 ③ 计量表微文本对 →【#109 重锚】常驻文本退役（数值收进 title/valuetext/信息卡）", () => {
+  it("【#109 重锚】微文本对退役：#usage-label 零存在（常驻文本零残留）；数值入 hover title 与 aria-valuetext", () => {
     sendUsage(45_000, 200_000);
-    expect(usageEl().querySelector(".usage-label")?.textContent).toBe("45k/200k");
-    sendUsage(1_500_000, 2_000_000);
-    expect(usageEl().querySelector(".usage-label")?.textContent).toBe("1.5M/2M");
-    sendUsage(45, 1_000);
-    expect(usageEl().querySelector(".usage-label")?.textContent).toBe("45/1k");
+    expect(document.getElementById("usage-label")).toBeNull(); // 【#109 重锚】微文本对删除（验收 2 grep 判据的 DOM 面）
+    expect(usageEl().querySelector(".usage-label")).toBeNull();
+    expect(usageEl().textContent).toBe(""); // 零文本节点（圆环中心不留文字槽）
+    // 数值承接口：title 首行含 tokens 数值 + aria-valuetext 全量描述（#81/#98 面保持）
+    expect(usageEl().title.split("\n")[0]).toContain("45,000");
+    expect(usageEl().getAttribute("aria-valuetext")).toContain("45k / 200k (23%)");
   });
 
-  it("无数据/窗口未知路径：— / ? 占位（不杜撰缩写）", () => {
+  it("【#109 重锚】空态占位：— / ? 微文本不再存在；空态 = 底环满环 + title 暂无用量数据（不杜撰）", () => {
     sendUsage(null, 200_000);
-    expect(usageEl().querySelector(".usage-label")?.textContent).toBe("—");
-    sendUsage(45_000, null);
-    expect(usageEl().querySelector(".usage-label")?.textContent).toBe("45k/?");
+    expect(usageEl().textContent).toBe(""); // 【#109 重锚】原「—」占位文本随常驻文本退役
+    expect(usageEl().title).toContain("暂无用量数据");
+    expect((usageEl().querySelector(".usage-ring-fill") as unknown as SVGElement).getAttribute("stroke-dashoffset")).toBe("100");
+    sendUsage(45_000, null); // 窗口未知：原「45k/?」微文本退役 → 零弧空态同口径
+    expect(usageEl().textContent).toBe("");
+    expect((usageEl().querySelector(".usage-ring-fill") as unknown as SVGElement).getAttribute("stroke-dashoffset")).toBe("100");
   });
 
-  it("原长句文本退役：usage-remaining 元素零存在（余量入 aria-valuetext）", () => {
+  it("原长句文本退役：usage-remaining 元素零存在（余量入 aria-valuetext——#81 面保持）", () => {
     sendUsage(45_000, 200_000);
     expect(document.querySelector(".usage-remaining")).toBeNull();
     expect(usageEl().getAttribute("aria-valuetext")).toContain("45k / 200k (23%)");
     expect(usageEl().getAttribute("aria-valuetext")).toContain("剩 155k");
-    expect(usageEl().querySelector(".usage-label")?.textContent).not.toContain("%"); // 百分比不在可见文本
+    expect(usageEl().textContent).not.toContain("%"); // 百分比不在可见文本（【#109 重锚】可见文本面 = 环形进度弧）
   });
 });
 
@@ -184,24 +189,28 @@ describe("Issue #81 ④ hover title 三行聚合（模型/thinking/会话名）"
     expect(lines[2]).not.toContain("旧名");
   });
 
-  it("无助手消息路径 title 首行占位语义", () => {
+  it("无助手消息路径 title 首行占位语义（【#109 重锚】空态首行 = 暂无用量数据 + 尚无助手消息双语义并存）", () => {
     sendModelInfo("anthropic/sonnet", "high");
     sendUsage(null, 200_000);
-    expect(usageEl().title.split("\n")[0]).toContain("尚无助手消息");
+    expect(usageEl().title.split("\n")[0]).toContain("尚无助手消息"); // #81 空态语义保持
+    expect(usageEl().title.split("\n")[0]).toContain("暂无用量数据"); // 【#109】空态提示 title（验收 3）
   });
 });
 
-describe("Issue #81 ⑤ 窄面板截断 CSS（300px 三成员规则）", () => {
-  it("次文本 ellipsis + 微文本保留 + 计量条 min-width 24px（CSS 契约静态断言）", () => {
+describe("Issue #81 ⑤ 窄面板截断 CSS →【#109 重锚】恒 28px 零文本占宽净收益", () => {
+  it("【#109 重锚】圆环恒 28px：svg width/height=28 + .usage-line flex-shrink:0（零收缩面）；原计量条 min-width 24px 退役", () => {
+    const ring = usageEl().querySelector("svg.usage-ring") as unknown as SVGElement;
+    expect(ring.getAttribute("width")).toBe("28"); // 恒 28px（验收 4：窄面板零收缩）
+    expect(ring.getAttribute("height")).toBe("28");
     const css = read("webview/styles/styles.css");
+    const line = (css.match(/\.usage-line\s*\{[^}]*\}/) ?? [""])[0];
+    expect(line).toMatch(/flex-shrink:\s*0/); // 【#109 重锚】零文本占宽（原 min-width 24px 计量条 + 微文本对占宽退役）
+    expect(line).not.toMatch(/min-width:\s*24px/);
+    // 次文本可收缩面（#48 守卫保持——次文本仍为文本面）
     const thinking = (css.match(/\.model-selector-thinking\s*\{[^}]*\}/) ?? [""])[0];
     expect(thinking).toMatch(/overflow:\s*hidden/);
     expect(thinking).toMatch(/text-overflow:\s*ellipsis/);
     expect(thinking).toMatch(/white-space:\s*nowrap/);
-    const bar = (css.match(/\.usage-bar\s*\{[^}]*\}/) ?? [""])[0];
-    expect(bar).toMatch(/min-width:\s*24px/); // 窄面板计量条最小 24px（原 40px 收窄）
-    // 微文本/计量表可收缩面（#48 溢出守卫保持）
-    expect((css.match(/\.usage-line\s*\{[^}]*\}/) ?? [""])[0]).toMatch(/min-width:\s*0/);
   });
 
   it("steer-chip/aside/send 行为零触碰（#74/#77 交付面——回归锚）", () => {

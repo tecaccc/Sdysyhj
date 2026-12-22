@@ -529,11 +529,12 @@ describe("Issue #48 ④ CSS 契约：输入壳 / textarea / chip / 溢出守卫"
     expect(name).toMatch(/min-width:\s*0/);
   });
 
-  it("溢出守卫：.usage-line 可收缩 ellipsis（overflow hidden + ellipsis + min-width 0）", () => {
+  it("溢出守卫 →【#109 重锚】零文本占宽收口：.usage-line 零收缩面（flex-shrink:0，恒 28px 圆环——文本守卫无对象退役）", () => {
     const rule = cssRule(css, ".usage-line");
-    expect(rule).toMatch(/overflow:\s*hidden/);
-    expect(rule).toMatch(/text-overflow:\s*ellipsis/);
-    expect(rule).toMatch(/min-width:\s*0/);
+    expect(rule).toMatch(/flex-shrink:\s*0/); // 【#109 重锚】圆环恒 28px（窄面板净收益——验收 4）
+    expect(rule).not.toMatch(/overflow:\s*hidden/); // 【#109 重锚】原 ellipsis 守卫随常驻文本退役无对象
+    expect(rule).not.toMatch(/text-overflow:\s*ellipsis/);
+    expect(rule).not.toMatch(/min-width:\s*0/);
   });
 });
 

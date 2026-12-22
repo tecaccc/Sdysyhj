@@ -1,18 +1,16 @@
 // 批次 C 工具卡视觉三连单测（TASK-056；Issue #96/#88/#89，人类观感指令拆分 ②③ + U-05 审计项）：
-//   #96（U-05）状态图标 SVG 化——toolcard-status 四态 SVG 图标族在位（旋转盘/对勾/叉/停止，
-//     测试侧字面量 D-path 逐态锚定）+ 消息级「已中止」/errorMessage 行图标 + 六 emoji 字符
-//     源码零命中（⏳✔✘⊘⏹⚠ 扫描面 = 三个实现源文件，ui-isolation.test.ts 源码冻结断言先例；
-//     测试文件自身为定义源不入扫描面）+ reduced-motion 降级锚（.sd-spin animation:none，
-//     #48 口径）+ spinner 启用规则（keyframes + 1s linear infinite）；
-//   #88 工具身份图标注册表——TOOL_ICONS 按工具名分派（bash 终端/read 文档/edit 笔/write 新建/
-//     grep·find 放大镜/ls 文件夹，DOM path d = 测试侧字面量）+ 未知工具兜底扳手（静默零报错）+
-//     组头成员图标集合（DOM 单枚 + toolGroupIconDs 去重/前 3 封顶函数面）+ 16 视框/currentColor/
-//     1.7px 规格恒等（#47 视觉语言）+ 文件语言图标边界豁留（read .py 与 .ts 同图标——
-//     扩展名→语言注册表独立立项不实现，Issue #88「不做」节口径）；
-//   #89 聚合升级——同名连续段聚合（bash×2 即聚、edit×2 同构、混合工具名段不聚）+ 阈值 2
-//     （测试侧字面量 1/2 边界，TOOL_GROUP_MIN_RUN 常量漂移即红，R-40/P-18 口径：判据不 import
-//     被测导出常量）+ 组头信息密度（名称×N + 计数徽标 + 总耗时求和 + 首摘要预览；含无计时
-//     成员不计入与全员无时源零显示两路径）+ 历史重放（fromUiMessage）组卡重建回归。
+//   #96（U-05）状态图标 SVG 化（四态 SVG 图标族字面量锚 + 消息级行图标 + emoji 源码零命中
+//     + reduced-motion 降级 + spinner 启用规则）；
+//   #88 工具身份图标注册表（按 toolName 分派 + 未知兜底扳手 + 组头成员图标集合 +
+//     16 视框/currentColor/1.7px 规格恒等 + 文件语言图标边界豁留）；
+//   #89 聚合升级 →【#110 重锚】（TASK-065 批 G4）：聚合 v2 判据自「同名连续段」升级为
+//     「连续 toolcall 块段」（任意工具名混排均聚——#89 边界「混合工具名段不聚」被人类
+//     显式否决，本文件混合段断言反转为聚卡；同名段面保持）+ 阈值 2（测试侧字面量 1/2
+//     边界，TOOL_GROUP_MIN_RUN 常量漂移即红，R-40/P-18 口径：判据不 import 被测导出常量）+
+//     组头信息密度【#110 重锚】（单名「名称×N」+ 计数徽标 → 工具分布 chips 逐 chip
+//     「name × count」；首成员摘要 → 末成员摘要；总耗时求和含无计时成员不计入与全员
+//     无时源零显示两路径）+ 历史重放（fromUiMessage）组卡重建回归。v2 专项新面（正文
+//     打断/thinking 断段/边界豁留/+N 溢出段）在 test/unit/toolcards-aggregation-v2.test.ts。
 // P-10 变异自证红点锚定（/tmp 备份→变异→定向跑→还原，还原 sha256 核证；结果留痕
 //   docs/tasks/TASK-056-batchC-toolcards.md）：
 //   变异 1（#96）「去状态图标」= refresh() statusEl 图标段拼接删除 → #96 图标族用例红；
@@ -278,7 +276,7 @@ describe("Issue #88 ③ 文件语言图标边界豁留（Issue #88「不做」�
 
 // ---------- #89 聚合升级 ----------
 
-describe("Issue #89 ① 同名连续段聚合 + 阈值 2（字面量 1/2 边界锚——常量漂移即红）", () => {
+describe("Issue #89 ① 同名连续段聚合 + 阈值 2（字面量 1/2 边界锚——常量漂移即红）【#110 重锚：同名段 = v2 连续段子集保持】", () => {
   it("bash×2 即聚（阈值 2 生效：连续 2 张同名组卡）；bash×1 散卡", () => {
     const grouped = mount(
       asstMessage([
@@ -287,7 +285,8 @@ describe("Issue #89 ① 同名连续段聚合 + 阈值 2（字面量 1/2 边界�
       ])
     );
     expect(grouped.root.querySelectorAll(".toolcard-group").length).toBe(1);
-    expect((grouped.root.querySelector(".toolcard-group-label") as HTMLElement).textContent).toBe("bash × 2");
+    // 【#110 重锚】组头单名「名称 × N」→ 工具分布 chips（逐 chip 结构化断言——单工具收敛单 chip）
+    expect([...grouped.root.querySelectorAll(".toolcard-group-chip")].map((c) => c.textContent)).toEqual(["bash × 2"]);
 
     const single = mount(asstMessage([toolBlock("bash", "c1", JSON.stringify({ command: "ls" }), "ok")]));
     expect(single.root.querySelectorAll(".toolcard-group").length).toBe(0);
@@ -302,10 +301,10 @@ describe("Issue #89 ① 同名连续段聚合 + 阈值 2（字面量 1/2 边界�
       ])
     );
     expect(view.root.querySelectorAll(".toolcard-group").length).toBe(1);
-    expect((view.root.querySelector(".toolcard-group-label") as HTMLElement).textContent).toBe("edit × 2");
+    expect([...view.root.querySelectorAll(".toolcard-group-chip")].map((c) => c.textContent)).toEqual(["edit × 2"]);
   });
 
-  it("混合工具名段不聚（read+grep 交错 → 4 张散卡零组卡——#89 边界声明）", () => {
+  it("【#110 重锚】混合工具名段聚卡（read+grep 交错 → 一张组卡 4 成员——#89 边界「混合不聚」被人类否决；分布 chips 双计数）", () => {
     const view = mount(
       asstMessage([
         toolBlock("read", "c1", JSON.stringify({ path: "a.ts" }), "l1"),
@@ -314,8 +313,9 @@ describe("Issue #89 ① 同名连续段聚合 + 阈值 2（字面量 1/2 边界�
         toolBlock("grep", "c4", JSON.stringify({ pattern: "y" }), "b:1: y"),
       ])
     );
-    expect(view.root.querySelectorAll(".toolcard-group").length).toBe(0);
-    expect(view.root.querySelectorAll(".message-body > .blk-toolcall").length).toBe(4);
+    expect(view.root.querySelectorAll(".toolcard-group").length).toBe(1); // 混排均聚（v2 判据）
+    expect(view.root.querySelectorAll(".toolcard-group-body .blk-toolcall").length).toBe(4);
+    expect([...view.root.querySelectorAll(".toolcard-group-chip")].map((c) => c.textContent)).toEqual(["read × 2", "grep × 2"]);
   });
 
   it("历史重放（fromUiMessage 静态构造）组卡重建回归——终稿 finalize 路径同构", () => {
@@ -327,26 +327,25 @@ describe("Issue #89 ① 同名连续段聚合 + 阈值 2（字面量 1/2 边界�
       ])
     );
     expect(view.root.querySelectorAll(".toolcard-group").length).toBe(1);
-    expect((view.root.querySelector(".toolcard-group-label") as HTMLElement).textContent).toBe("read × 3");
+    expect([...view.root.querySelectorAll(".toolcard-group-chip")].map((c) => c.textContent)).toEqual(["read × 3"]);
     expect(view.root.querySelectorAll(".toolcard-group-body .blk-toolcall").length).toBe(3);
   });
 });
 
-describe("Issue #89 ② 组头信息密度四要素（名称×N + 计数徽标 + 总耗时 + 首摘要预览）", () => {
-  it("徽标/首摘要：计数徽标 N 着色（status-success 同色系）+ 首成员摘要入摘要位", () => {
+describe("Issue #89 ② 组头信息密度四要素 →【#110 重锚】分布 chips + 末成员摘要 + 计数徽标退役", () => {
+  it("【#110 重锚】chips 计数 + 末成员摘要：逐 chip name × count + 末成员摘要入摘要位（原首成员/计数徽标两段退役）", () => {
     const view = mount(
       asstMessage([
         toolBlock("bash", "c1", JSON.stringify({ command: "npm test" }), "ok", "success", "npm test"),
         toolBlock("bash", "c2", JSON.stringify({ command: "vitest" }), "ok", "success", "vitest run"),
       ])
     );
-    const count = view.root.querySelector(".toolcard-group-count") as HTMLElement;
-    expect(count.textContent).toBe("2");
-    expect(count.classList.contains("status-success")).toBe(true); // 同状态色系（组员恒 success）
-    // 首成员摘要预览（不展开也能定位这组跑了什么）
-    expect((view.root.querySelector(".toolcard-group-summary") as HTMLElement).textContent).toBe("npm test");
-    // 名称×N（字面工具名，与 .toolcard-name 同源）
-    expect((view.root.querySelector(".toolcard-group-label") as HTMLElement).textContent).toBe("bash × 2");
+    // 分布 chips：计数正确（逐 chip 结构化断言；#89 计数徽标段退役——分布升级承载）
+    expect([...view.root.querySelectorAll(".toolcard-group-chip")].map((c) => c.textContent)).toEqual(["bash × 2"]);
+    expect(view.root.querySelector(".toolcard-group-count")).toBeNull(); // 【#110 重锚】计数徽标随分布 chips 升级退役
+    // 【#110 重锚】末成员摘要预览（原首成员——连续流语义「最后跑到哪」）
+    expect((view.root.querySelector(".toolcard-group-summary") as HTMLElement).textContent).toBe("vitest run");
+    expect((view.root.querySelector(".toolcard-group-summary") as HTMLElement).textContent).not.toBe("npm test");
   });
 
   describe("总耗时求和（成员 frozenMs 求和；Date.now 受控推进）", () => {
@@ -410,23 +409,24 @@ describe("Issue #89 ② 组头信息密度四要素（名称×N + 计数徽标 +
   });
 });
 
-describe("Issue #89 ③ 组头新段 CSS 契约（静态源断言；jsdom 无布局引擎，#D-10 同口径）", () => {
+describe("Issue #89 ③ 组头新段 CSS 契约（静态源断言；jsdom 无布局引擎，#D-10 同口径）【#110 重锚：chips 族】", () => {
   const css = read("webview/styles/styles.css");
 
-  it("徽标零 color 声明（色由同挂 .status-success 承担）+ 摘要位截断机制对齐 .toolcard-summary", () => {
-    const countRule = (css.match(/\.toolcard-group-count\s*\{[^}]*\}/) ?? [""])[0];
-    expect(countRule).not.toBe("");
-    expect(countRule).not.toMatch(/color\s*:/);
+  it("【#110 重锚】chip 零 color 声明（色系归 chip opacity 分级）+ 摘要位截断机制对齐 .toolcard-summary", () => {
+    const chipRule = (css.match(/\.toolcard-group-chip\s*\{[^}]*\}/) ?? [""])[0];
+    expect(chipRule).not.toBe("");
+    expect(chipRule).not.toMatch(/color\s*:/);
     const summaryRule = (css.match(/\.toolcard-group-summary\s*\{[^}]*\}/) ?? [""])[0];
     for (const decl of ["overflow:\\s*hidden", "text-overflow:\\s*ellipsis", "white-space:\\s*nowrap", "flex:\\s*1"]) {
       expect(summaryRule, `声明 ${decl} 未命中`).toMatch(new RegExp(decl));
     }
   });
 
-  it("图标集合容器 inline-flex + 组头新段零裸色零 --vscode- 直引（token 纪律延续）", () => {
+  it("图标集合容器 inline-flex + 组头新段零裸色零 --vscode- 直引（token 纪律延续；【#110 重锚】扫描锄点随段注释迁移——styles.css 该域 issue 号裸号书写避三位 hex 误伤）", () => {
     const iconsRule = (css.match(/\.toolcard-group-icons\s*\{[^}]*\}/) ?? [""])[0];
     expect(iconsRule).toMatch(/display:\s*inline-flex/);
-    const section = css.slice(css.indexOf("Issue #89 聚合升级"));
+    // 【#110 重锚】扫描锄点 = 聚合段（v2 注释位；原 "Issue #89 聚合升级" 锚随段首注释重写迁移）
+    const section = css.slice(css.indexOf("Issue #89 聚合升级 → Issue 110 聚合 v2"));
     expect(section).not.toBe("");
     expect(section).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
     expect(section).not.toMatch(/--vscode-/);

@@ -166,15 +166,17 @@ describe("Issue #70 ② space/radius 全量采用（清零哨兵 + 算术自洽�
     const pills = componentRules.match(/border-radius:\s*999px/g) ?? [];
     const circles = componentRules.match(/border-radius:\s*50%/g) ?? [];
     // TASK-056（#89）：组头计数徽标 .toolcard-group-count 新增 999px pill +1（13→14）。
-    expect(pills.length).toBe(14);
+    // 【#109/#110 重锚】14→11：线性条 .usage-bar/.usage-bar-fill 双 pill + 计数徽标
+    // .toolcard-group-count pill 随形态升级退役（圆环零圆角需求/chips 平文本零 pill）。
+    expect(pills.length).toBe(11);
     // 【#86 重锚】1 → 2：.session-dot（.sidebar-dot 随迁改名）+ .session-badge（会话钮
     // 徽标点——Issue #86 状态点可见性补偿新增 50% 圆）。
     expect(circles.length).toBe(2);
   });
 
-  it("算术自洽：space 四档消费 72/35/1/1 + 三档圆角 33/1/3 = 109 + 37 全量引用（#78 chip 组 gap/padding xs +2 + 信息卡标题 gap sm +1；#78 chip/#79 信息卡 radius-sm +2；TASK-056 #96/#89：状态段与组头图标集 gap xs +2 + 徽标 padding sm +1；TASK-057：#83 .header-actions gap xs +1 + #85 .steer-chip gap xs +1 + .send-mode-menu radius-sm +1；【#86 重锚】侧栏退役 xs -5（77→72：head gap/padding + 折叠钮 padding×2 + list padding + 分组标签 padding×2 全随侧栏规则退役；.sessions-menu radius-sm +1 与 #session-sidebar-toggle radius-sm -1 相抵）、50% 圆 +1 见上用例）", () => {
-    expect(consumption("--sd-space-xs")).toBe(72);
-    expect(consumption("--sd-space-sm")).toBe(35);
+  it("算术自洽：space 四档消费 73/34/1/1 + 三档圆角 33/1/3 = 109 + 37 全量引用（【#109/#110 重锚】xs +1 sm -1：.toolcard-group-chips gap xs 新增（分布 chips 容器）、.toolcard-group-count padding sm 随计数徽标退役、.usage-bar 族零 token 消费随形态退役；总量 109/37 不变；#78 chip 组 gap/padding xs +2 + 信息卡标题 gap sm +1；#78 chip/#79 信息卡 radius-sm +2；TASK-056 #96/#89：状态段与组头图标集 gap xs +2；TASK-057：#83 .header-actions gap xs +1 + #85 .steer-chip gap xs +1 + .send-mode-menu radius-sm +1；【#86 重锚】侧栏退役 xs -5（77→72）50% 圆 +1 见上用例）", () => {
+    expect(consumption("--sd-space-xs")).toBe(73);
+    expect(consumption("--sd-space-sm")).toBe(34);
     expect(consumption("--sd-space-md")).toBe(1);
     expect(consumption("--sd-space-lg")).toBe(1);
     expect(consumption("--sd-radius-sm")).toBe(33);

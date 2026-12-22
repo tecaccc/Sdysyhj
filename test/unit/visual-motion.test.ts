@@ -7,8 +7,9 @@
 //     实现导出常量——css 源文本为唯一被测输入（#D-10 同口径静态源断言，先例 =
 //     visual-color-weight / visual-typography / visual-spacing 三代面）。
 //   ② 过渡 token 化收敛（grep 1[0-9]{2}ms 组件规则域零残留，#71 验收②原文锚）：三处既有散写
-//     归位分派——#btn-stop opacity/filter → fast（120→60 悬停反馈档）、.usage-bar-fill width →
-//     fast（160→60 悬停反馈档）、#session-sidebar width → move（120→160 面板展开档）；三处
+//     归位分派——#btn-stop opacity/filter → fast（120→60 悬停反馈档）、.usage-ring-fill
+//     stroke-dashoffset → fast（160→60；【#109 重锚】原 .usage-bar-fill width 属性随圆环形态迁移）、
+//     #session-sidebar width → move（120→160 面板展开档）；三处
 //     transition 全量 var(--sd-transition-*) 引用形；裸 ms 数字仅剩 :root token 定义区 +
 //     pulse 工作指示器（1.4s/1.6s/1s，#71 边界明示保留原样）。
 //   ③ 消息入场动画（#71 验收①）：sd-msg-enter keyframes（opacity 0→1 + translateY 4px→0）+
@@ -19,7 +20,7 @@
 //     → focus-fill（16%）三档梯度；:active 18 交互选择器全量 + :focus-visible 焦点可达面 +
 //     交互族 fast 过渡统一（60ms 跨组件手感一致，#71 验收锚）。
 //   ⑤ reduced-motion 全降级（#48 口径）：入场动画 animation:none + 交互族过渡 transition:none +
-//     既有三过渡逐选择器降级块在位不动（#btn-stop/.usage-bar-fill/#session-sidebar）。
+//     既有三过渡逐选择器降级块在位不动（#btn-stop/.usage-ring-fill【#109 重锚】/#session-sidebar）。
 // P-10 变异自证红点锚定（/tmp 演练 + git checkout 回退，零仓库污染，结果留痕
 //   docs/tasks/TASK-044-visual4-motion.md §5）：
 //   变异 1「去动效体系回退」= styles.css + messages.ts 回退 #71 全部改动 → ①②③④全红
@@ -168,10 +169,10 @@ describe("Issue #71 ② 过渡 token 化收敛（三处散写归位 + 组件域�
     // 下用例算术自洽同步：fast 消费 5→3（-2 = #btn-stop 双属性退役）。
   });
 
-  it(".usage-bar-fill → fast（160→60 悬停反馈档）：width 单属性 token 引用形", () => {
-    // .usage-bar-fill 首次出现面 = reduce 降级块（transition: none），取全部块并集锚定。
-    const fillRule = (css.match(/\.usage-bar-fill\s*\{[^}]*\}/g) ?? []).join("\n");
-    expect(fillRule).toMatch(/transition:\s*width var\(--sd-transition-fast\)/);
+  it(".usage-ring-fill → fast（160→60 悬停反馈档）：【#109 重锚】stroke-dashoffset 单属性 token 引用形（原 width——弧长语义随形态迁移）", () => {
+    // .usage-ring-fill 首次出现面 = reduce 降级块（transition: none），取全部块并集锚定。
+    const fillRule = (css.match(/\.usage-ring-fill\s*\{[^}]*\}/g) ?? []).join("\n");
+    expect(fillRule).toMatch(/transition:\s*stroke-dashoffset var\(--sd-transition-fast\)/);
   });
 
   it("【#86 重锚】#session-sidebar width 过渡随侧栏整体退役：规则零定义（move 档消费面清零）", () => {
@@ -187,7 +188,7 @@ describe("Issue #71 ② 过渡 token 化收敛（三处散写归位 + 组件域�
   it("过渡 token 组件消费算术自洽：fast 3 + 【#86 重锚】move 0（#77 #btn-stop 双属性退役 → 5→3；#86 侧栏唯一消费面退役 → move 1→0/token 同步退役）", () => {
     const fastRefs = componentRules.match(/var\(--sd-transition-fast\)/g) ?? [];
     const moveRefs = componentRules.match(/var\(--sd-transition-move\)/g) ?? [];
-    // fast：.usage-bar-fill ×1 + 交互族合并块背景/前景双属性 ×2 = 3；
+    // fast：.usage-ring-fill ×1（【#109 重锚】属性迁移 consumption 不变）+ 交互族合并块背景/前景双属性 ×2 = 3；
     // move：#session-sidebar ×1 随侧栏退役（#86）——token 同步退役，零悬空引用。
     // Issue #77：#btn-stop 双属性（opacity/background-color）×2 随钮整体退役 5→3
     // （#btn-send 双态切换不新设过渡，display 二选一零渐变面）。
@@ -320,7 +321,7 @@ describe("Issue #71 ⑤ reduced-motion 全降级（#48 口径）", () => {
     // btn-stop-pulse 保留 = #71 边界明示面，非选择器，不在退役判定域）。
     expect(reduced.match(/#btn-stop\s*\{/g) ?? []).toHaveLength(0);
     expect(reduced).not.toMatch(/transition:\s*none[\s\S]*#btn-stop\s*\{/);
-    expect(reduced).toMatch(/\.usage-bar-fill\s*\{[\s\S]*?transition:\s*none/);
+    expect(reduced).toMatch(/\.usage-ring-fill\s*\{[\s\S]*?transition:\s*none/); // 【#109 重锚】属性随形态迁移降级面保持
     // 【#86 重锚】#session-sidebar width 过渡降级块随规则整体退役（负锚：块清零）
     expect(reduced).not.toMatch(/#session-sidebar\s*\{/);
   });

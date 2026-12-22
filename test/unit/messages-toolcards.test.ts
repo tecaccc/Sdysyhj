@@ -6,12 +6,12 @@
 //     单源重建（edits[].oldText/newText、content），+/- 行 --sd-diff-* 着色 + 行号列，超 40 行折叠）/
 //     search 族（grep/find/ls：通用兜底 + 命中数徽标）；未知工具通用兜底；
 //   ② 非法 args 兜底——JSON.parse 失败/非对象 → 通用卡（#47 形态零回归）；
-//   ③ 活动分组（Issue #89 聚合升级后语义：连续**同名**工具卡 + success ≥ **2** 折叠为一行
-//     组卡「{tool} × N」——任意工具可聚、段内混合工具名不聚；组头四要素见批次 C 新
-//     test/unit/toolcards-batchC.test.ts；此处重锚既有断言面（TASK-056 归因：阈值 3→2、
-//     routine 族限定退役、组头文案拆段）零放宽——错误/中止/手动展开断段语义断言不变）；
-//     错误/中止卡断段不折；用户流式期手动展开过的卡不折（toggle 粘滞标记经 finalize 采集）；
-//     组内成员卡仍入 blocks 表（#D-04 迟到状态按 toolCallId 路由不因分组丢失）；
+//   ③ 活动分组（【#110 重锚】聚合 v2 后语义：连续 toolcall 块段（任意工具名混排均聚）+
+//     success ≥ **2** 折叠为一行组卡「name × N」分布 chips——#89 同名限定被人类否决；组头
+//     要素见批次 C test/unit/toolcards-batchC.test.ts + v2 专项
+//     test/unit/toolcards-aggregation-v2.test.ts；此处重锚既有断言面（TASK-065 归因：
+//     混合段聚卡反转/异名断段反转/组头 chips 拆段），零放宽——错误/中止/thinking/手动展开
+//     断段语义断言不变；组内成员卡仍入 blocks 表（#D-04 迟到状态按 toolCallId 路由不因分组丢失）；
 //   ④ 耗时显示——running 起 Date.now 计时 + 500ms interval 刷新（粒度 = 测试侧字面量 500）；
 //     终态定格 + interval 清理；跨终稿重建定格交接（finalize 采集→adopt）；历史重放无流式前驱
 //     → 零耗时显示（宿主协议零改动，不杜撰）；
@@ -379,13 +379,13 @@ describe("Issue #53 阶段二 ② 非法 args 兜底（JSON.parse 失败/非对�
 
 // ---------- ③ 活动分组 ----------
 
-describe("Issue #89 ③ 活动分组（连续同名工具卡 ≥2 折叠为一行组卡；#89 聚合升级重锚）", () => {
+describe("Issue #89 ③ 活动分组 →【#110 重锚】聚合 v2：连续 toolcall 块段 ≥2 折叠为一行组卡（任意工具名混排均聚）", () => {
   const readOk = (id: string, output = "ok"): UiBlock => toolBlock("read", id, JSON.stringify({ path: `${id}.ts` }), output);
 
-  it("阈值边界：2 连续同名折叠 / 1 张不折叠（组头「read × 2」+ 展开段；字面量 2/1 边界锚——常量漂移即红）", () => {
+  it("阈值边界：2 连续折叠 / 1 张不折叠（组头 chips「read × 2」+ 展开段；字面量 2/1 边界锚——常量漂移即红）", () => {
     // TASK-056（#89）重锚：旧断言 3 折/2 不折（阈值 3）→ 新口径 2 折/1 不折（阈值 2，人类
-    // 观感「多个即聚」）；组头文案「读取 × N · 展开」拆段为「read × N」（名称×N，字面工具名）+
-    // 独立展开/收起切换段（.toolcard-group-toggle）。
+    // 观感「多个即聚」）；组头文案【#110 重锚】单名「read × N」→ 分布 chips（单工具收敛单 chip）
+    // + 独立展开/收起切换段（.toolcard-group-toggle）。
     for (const [count, grouped] of [
       [2, true],
       [1, false],
@@ -397,8 +397,8 @@ describe("Issue #89 ③ 活动分组（连续同名工具卡 ≥2 折叠为一�
       document.body.appendChild(view.root);
       expect(view.root.querySelectorAll(".toolcard-group").length).toBe(grouped ? 1 : 0);
       if (grouped) {
-        const label = view.root.querySelector(".toolcard-group-label") as HTMLElement;
-        expect(label.textContent).toBe("read × 2");
+        const chips = [...view.root.querySelectorAll(".toolcard-group-chip")].map((c) => c.textContent);
+        expect(chips).toEqual(["read × 2"]);
         expect((view.root.querySelector(".toolcard-group-toggle") as HTMLElement).textContent).toBe("展开");
         expect((view.root.querySelector("details.toolcard-group") as HTMLDetailsElement).open).toBe(false);
         expect(view.root.querySelectorAll(".toolcard-group-body .blk-toolcall").length).toBe(2);
@@ -412,17 +412,17 @@ describe("Issue #89 ③ 活动分组（连续同名工具卡 ≥2 折叠为一�
     }
   });
 
-  it("组卡展开/收起：details open 切换 + 展开段文案切换（#47 flex 同机制抑制原生 marker；名称×N 恒不随 open 变）", async () => {
+  it("组卡展开/收起：details open 切换 + 展开段文案切换（#47 flex 同机制抑制原生 marker；chips 恒不随 open 变）", async () => {
     const view = MessageView.fromUiMessage(asstMessage([readOk("c1"), readOk("c2"), readOk("c3"), readOk("c4")]), () => {});
     document.body.appendChild(view.root);
     const details = view.root.querySelector("details.toolcard-group") as HTMLDetailsElement;
-    const label = view.root.querySelector(".toolcard-group-label") as HTMLElement;
+    const chips = () => [...view.root.querySelectorAll(".toolcard-group-chip")].map((c) => c.textContent);
     const toggle = view.root.querySelector(".toolcard-group-toggle") as HTMLElement;
-    expect(label.textContent).toBe("read × 4");
+    expect(chips()).toEqual(["read × 4"]); // 【#110 重锚】单名 label → chips（与 open 态解耦）
     expect(toggle.textContent).toBe("展开");
     details.open = true;
     await waitForDom(() => toggle.textContent === "收起", "组卡展开段文案");
-    expect(label.textContent).toBe("read × 4"); // 名称×N 与 open 态解耦（#89 拆段）
+    expect(chips()).toEqual(["read × 4"]); // 分布 chips 与 open 态解耦（#89 拆段语义保持）
     details.open = false;
     await waitForDom(() => toggle.textContent === "展开", "组卡收起段文案复位");
   });
@@ -455,9 +455,10 @@ describe("Issue #89 ③ 活动分组（连续同名工具卡 ≥2 折叠为一�
     expect(view.root.querySelectorAll(".message-body > .blk-toolcall").length).toBe(3);
   });
 
-  it("混合工具名段不聚（#89 边界声明）：read + grep + find + ls 交错 → 4 张散卡零组卡", () => {
-    // TASK-056（#89）重锚：旧断言「routine 族混排成段 → 一组」（routine 族限定已退役）→
-    // 新口径同名连续段才聚，混合段保守不聚（Issue #89 边界：「跨工具合并组语义模糊」）。
+  it("【#110 重锚】混合工具名段聚卡（read + grep + find + ls 交错 → 一张组卡 4 成员——#89 边界「混合不聚」被人类否决）", () => {
+    // TASK-056（#89）重锚后【#110 再重锚】：#89 保守边界（同名段才聚）被 Issue #110 显式
+    // 否决——人类「多次进行工具执行的时候均能够进行聚合（包括 shell 命令、python 等等）」；
+    // v2 判据 = 连续 toolcall 块段（任意工具名混排），仅模型正文/错误/中止/thinking/展开断段。
     const view = MessageView.fromUiMessage(
       asstMessage([
         readOk("c1"),
@@ -468,14 +469,21 @@ describe("Issue #89 ③ 活动分组（连续同名工具卡 ≥2 折叠为一�
       () => {}
     );
     document.body.appendChild(view.root);
-    expect(view.root.querySelectorAll(".toolcard-group").length).toBe(0);
-    expect(view.root.querySelectorAll(".message-body > .blk-toolcall").length).toBe(4);
+    expect(view.root.querySelectorAll(".toolcard-group").length).toBe(1); // 混排均聚（v2 判据）
+    expect(view.root.querySelectorAll(".message-body > .blk-toolcall").length).toBe(0);
+    expect(view.root.querySelectorAll(".toolcard-group-body .blk-toolcall").length).toBe(4);
+    expect([...view.root.querySelectorAll(".toolcard-group-chip")].map((c) => c.textContent)).toEqual([
+      "read × 1",
+      "grep × 1",
+      "find × 1",
+      "ls × 1",
+    ]);
     view.root.remove();
   });
 
-  it("异名卡断段：bash 断开后两侧同名段独立计数（前段 2 折叠，后段 3 折叠，bash ×1 散卡）", () => {
-    // TASK-056（#89）重锚：bash 由「非 routine 断段者」变为自身可聚成员——但本样本 bash 仅
-    // 1 张（<2 不聚）；两侧 read 同名段各自成组（旧口径前段 2 不折 → 新口径 2 即折）。
+  it("【#110 重锚】异名混排不断段：read×2 + bash + read×3 连续六卡一张组卡（原 bash 断段判据退役——同名判据被否决）", () => {
+    // TASK-056（#89）重锚后【#110 再重锚】：原「bash 异名断段、两侧同名段独立计数」随
+    // 同名判据退役——v2 下连续六卡（任意名）一张组卡；分布 chips 按名计数（read × 5 + bash × 1）。
     const view = MessageView.fromUiMessage(
       asstMessage([
         readOk("c1"),
@@ -488,14 +496,14 @@ describe("Issue #89 ③ 活动分组（连续同名工具卡 ≥2 折叠为一�
       () => {}
     );
     document.body.appendChild(view.root);
-    expect(view.root.querySelectorAll(".toolcard-group").length).toBe(2);
-    const groupBodies = [...view.root.querySelectorAll(".toolcard-group-body")] as HTMLElement[];
-    expect(groupBodies.map((b) => b.querySelectorAll(".blk-toolcall").length)).toEqual([2, 3]);
-    expect(view.root.querySelectorAll(".message-body > .blk-toolcall").length).toBe(1);
-    const names = [...view.root.querySelectorAll(".message-body > .blk-toolcall .toolcard-name")].map(
-      (el) => el.textContent
-    );
-    expect(names).toEqual(["bash"]);
+    expect(view.root.querySelectorAll(".toolcard-group").length).toBe(1); // 六卡一张（异名不断段）
+    expect(view.root.querySelectorAll(".toolcard-group-body .blk-toolcall").length).toBe(6);
+    expect([...view.root.querySelectorAll(".toolcard-group-chip")].map((c) => c.textContent)).toEqual([
+      "read × 5",
+      "bash × 1",
+    ]);
+    expect(view.root.querySelectorAll(".message-body > .blk-toolcall").length).toBe(0);
+    view.root.remove();
   });
 
   it("用户手动展开卡不折：流式期展开的卡 finalize 后个体直出（展开粘滞标记采集）", async () => {

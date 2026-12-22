@@ -7,13 +7,14 @@
 // 每帧全量重排单帧即超 16.67ms 帧预算（R-05 机制类 ×18 频率复现，须退让重排粒度）；
 // message_final 整体替换该消息 DOM（权威终稿，全量重排兜底，终态一致）；大输出仅保留尾部
 // （outputTruncated 标记）。
-// Issue #53 阶段二（工具卡类型化渲染 + 活动分组 + 耗时显示）：类型化 body 分派 / 同名连续段
-// 分组（#89 聚合升级）/ elapsed 定格交接仅在 finalize 与终稿后状态事件（#D-04 迟到 toolcall_status）
+// Issue #53 阶段二（工具卡类型化渲染 + 活动分组 + 耗时显示）：类型化 body 分派 / 连续工具流
+// 分段（#89 同名段 → #110 聚合 v2 跨名混排段）/ elapsed 定格交接仅在 finalize 与终稿后状态事件（#D-04 迟到 toolcall_status）
 // 执行——一次性、事件驱动低频，流式热路径零进入；R37 rAF/节流分档与 thinking rAF 合批域
 // 零触碰（验收 5 性能红线）。
 // 批次 C 工具卡视觉三连（Issue #96/#88/#89，TASK-056）：#96 状态图标 SVG 化（emoji 六字符
 // 残留全清）、#88 工具身份图标注册表 TOOL_ICONS（按 toolName 分派 + 扳手兜底）、#89 聚合升级
-// （同名连续段 + 阈值 2 + 组头信息密度四要素）。
+// （同名连续段 + 阈值 2 + 组头信息密度四要素）→ #110 聚合 v2（跨工具名混排均聚 + 分布
+// chips + 末成员摘要，TASK-065）。
 
 import type { UiBlock, UiMessage } from "../../src/panel/messages";
 import { formatHHmm } from "./format";
@@ -89,9 +90,9 @@ export function toolIconD(toolName: string): string {
   return TOOL_ICONS[toolName] ?? WRENCH_ICON_D;
 }
 
-/** Issue #88：组头成员工具图标集合（成员 toolName 序去重 + 前 3 个并列，超出省略——组头
- *  自述成员构成）。同名连续段聚合（#89 语义）下恒收敛 1 枚；去重/封顶机制按 Issue #88
- *  原规格保留，混合段聚合如后续放开即自然生效。 */
+/** Issue #88：组头成员工具图标集合（成员 toolName 序去重 + 前 3 个并列，超出由 buildToolGroup
+ *  追加 +N 溢出段——#110 v2 混合段口径）。同名段恒收敛 1 枚；混合段（#110 聚合 v2 放开）
+ *  按首次出现序去重前 3 并列。 */
 export function toolGroupIconDs(toolNames: string[]): string[] {
   const seen = new Set<string>();
   const ds: string[] = [];
@@ -118,10 +119,12 @@ export const R37_RENDER_THROTTLE_MS = 80;
 
 // ---------- Issue #53 阶段二：工具卡类型化渲染 + 活动分组 + 耗时显示 ----------
 
-/** Issue #53 阶段二 → Issue #89 聚合升级：连续同名工具卡折叠为一行组卡的最小连续数（导出
- *  可测常量，R37 先例）。连续同名工具 + success 终态 + 用户未手动展开的卡 ≥ 此值才折叠；
- *  错误/中止卡与展开过的卡不折（其所在段断开重新计数）。人类观感口径 = Issue #89「多个
- *  工具调用会聚合到一个里面进行显示」（阶段二保守值 3 → 2 下调）。 */
+/** Issue #53 阶段二 → Issue #89 → Issue #110 聚合 v2：连续工具流折叠为一行组卡的最小连续数
+ *  （导出可测常量，R37 先例）。连续 toolcall 块（任意工具名混排）+ success 终态 + 用户未
+ *  手动展开的卡 ≥ 此值才折叠；错误/中止卡与展开过的卡断段（错误具信息优先级不折入聚合，
+ *  #89 既有语义保持）；模型正文（text 块）为人类明示的唯一语义打断面（#110）。人类观感
+ *  口径 = #89「多个工具调用会聚合到一个里面进行显示」（保守值 3 → 2 下调）+ #110「多次
+ *  进行工具执行的时候均能够进行聚合（跨工具名混排），只有在模型回复了才会打断」。 */
 export const TOOL_GROUP_MIN_RUN = 2;
 
 /** Issue #53 阶段二：read 输出首尾预览行数 N（导出可测常量）。输出行数 > 2N → 折叠为
@@ -424,9 +427,10 @@ class ToolCardView extends BlockView {
    *  热路径红线：类型化重排不进流式 delta 路径）。 */
   private bodyFinalized = false;
 
-  /** Issue #89 组头信息密度读取面（MessageView.buildToolGroup 只读消费）：工具名（组头
-   *  「名称 × N」+ 成员图标集合分派）、单行摘要（首成员预览）、定格耗时（总耗时求和；
-   *  null = 无计时成员不计入——历史重放零时源不杜撞）。 */
+  /** Issue #89/#110 组头信息密度读取面（MessageView.buildToolGroup 只读消费）：工具名（
+   *  #110 分布 chips 计数 + 成员图标集合分派）、单行摘要（#110 起末成员预览——连续流
+   *  语义「最后跑到哪」）、定格耗时（总耗时求和；null = 无计时成员不计入——历史重放
+   *  零时源不杜撞）。 */
   get memberToolName(): string {
     return this.toolName;
   }
@@ -935,7 +939,7 @@ export class MessageView {
 
   /** message_final：整体替换该消息 DOM（权威终稿）。Issue #53 阶段二：终稿一次性执行——
    *  ①旧流式视图计时态/展开态采集（耗时交接 + 分组豁免）；②类型化 body（分派表）；
-   *  ③活动分组（连续同名工具卡 ≥ TOOL_GROUP_MIN_RUN 折叠为一行组卡，#89 语义）。均不进流式热路径。 */
+   *  ③活动分组（连续 toolcall 块段 ≥ TOOL_GROUP_MIN_RUN 折叠为一行组卡，#110 聚合 v2 语义）。均不进流式热路径。 */
   finalize(message: UiMessage): void {
     this.finalized = true;
     // Issue #53 阶段三:终态清除流式指示(stream-cursor + pulse dots)
@@ -966,13 +970,15 @@ export class MessageView {
         view.adoptTiming(timingByTool.get(block.id) ?? { startAt: null, frozenMs: null });
       }
     });
-    // Issue #89 聚合升级：连续同名工具（bash×N / edit×N / read×N 同构——任意工具，
-    // routine 只读族限定退役）+ success 终态 + 未被用户手动展开的卡成段，段长 ≥
-    // TOOL_GROUP_MIN_RUN 折叠为一行组卡；错误/中止卡与展开卡断段不折（既有规则不动）；
-    // 段内混合工具名不聚（跨工具合并组语义模糊保守不聚——Issue #89 边界声明）。
+    // Issue #110 聚合 v2：判据自「同名连续段」升级为「连续 toolcall 块段」（任意工具名
+    // 混排均聚——#89 边界「跨工具混合段不聚」被人类显式否决，bash→read→edit 连续也聚
+    // 一张）；段中断条件：①模型正文（text 块——人类明示的唯一语义打断面）；②错误/中止
+    // 卡（#89 既有语义：错误具信息优先级不折入）；③thinking 块（Issue #110 边界「不聚
+    // thinking 块两侧」——维持现状随正文流展示，跨 thinking 合并留豁）；④用户手动展开过的
+    // 卡（#89 展开粘滞豁免）。段长 ≥ TOOL_GROUP_MIN_RUN 折叠为一行组卡；单工具调用
+    // 永不折（阈值 2 保持——人类「多次」语义）。
     const appendNodes: HTMLElement[] = [];
     let run: ToolCardView[] = [];
-    let runTool: string | null = null;
     const flushRun = (): void => {
       if (run.length >= TOOL_GROUP_MIN_RUN) {
         appendNodes.push(this.buildToolGroup(run));
@@ -980,28 +986,19 @@ export class MessageView {
         for (const view of run) appendNodes.push(view.root);
       }
       run = [];
-      runTool = null;
     };
     message.blocks.forEach((block, index) => {
       const view = views[index];
-      const tool = block.type === "toolcall" ? block.tool : null;
       const groupable =
         view instanceof ToolCardView &&
-        tool !== null &&
         block.type === "toolcall" &&
         block.status === "success" &&
         !expandedToolCallIds.has(block.id);
-      if (groupable && (run.length === 0 || runTool === tool)) {
-        run.push(view);
-        runTool = tool;
-        return;
-      }
-      flushRun();
       if (groupable) {
-        run.push(view);
-        runTool = tool;
+        run.push(view); // 任意工具名入段（同名判据随 #110 退役）
         return;
       }
+      flushRun(); // 非可聚块（text/thinking/错误中止/展开过）断段
       if (view) appendNodes.push(view.root);
     });
     flushRun();
@@ -1024,27 +1021,38 @@ export class MessageView {
     this.root.classList.toggle("message-error-message", Boolean(message.errorMessage));
   }
 
-  /** Issue #89 聚合升级组头信息密度（对齐成熟组卡形态，原「读取 × N · 展开/收起」纯文字
-   *  组头升级）：名称×N（字面工具名，与 .toolcard-name 同源——「bash × 2」）+ 计数徽标
-   *  （N 着色徽标，status 色系——组员恒 success）+ 总耗时（成员定格耗时求和，无计时成员
-   *  不计入；全员无时源零显示）+ 首成员摘要预览（ellipsis 摘要位）+ 展开/收起切换段
-   *  （toggle 事件驱动，#53 阶段二交互零改动）；组头图标 = 成员工具图标集合（#88 注册表
-   *  同源，前 3 去重并列——同名段恒 1 枚）。展开仍 details 平铺成员卡（既有交互零改动）。 */
+  /** Issue #110 聚合 v2 组头（#89 形态升级——单名计数面退役）：工具分布 chips（成员按
+   *  工具名首现序计数——「bash × 2 · read × 1」；v1 单名「名称 × N」+ 计数徽标两段随
+   *  分布升级退役）+ 图标集合（#88 注册表前 3 去重并列 + 超出 +N 溢出段）+ 末成员摘要
+   *  预览（连续流的意义在「最后跑到哪」——v1 首成员改末成员）+ 总耗时求和（#89 交付面
+   *  保持，无计时成员不计入；全员无时源零显示）+ 展开/收起切换段（toggle 事件驱动，
+   *  #53 阶段二交互零改动）；展开仍 details 平铺成员卡（#89 交付面）。 */
   private buildToolGroup(members: ToolCardView[]): HTMLElement {
-    const toolName = members[0].memberToolName; // 同名连续段恒单工具名（混合段不聚）
     const wrap = el("div", "blk blk-toolcall-group");
     const details = el("details", "toolcard-group");
     const head = el("summary", "toolcard-group-head");
+    // Issue #110：成员工具分布（首现序计数——分布 chips 数据源）
+    const counts = new Map<string, number>();
+    for (const member of members) {
+      counts.set(member.memberToolName, (counts.get(member.memberToolName) ?? 0) + 1);
+    }
+    const distinctNames = [...counts.keys()];
     const icons = el("span", "toolcard-group-icons");
-    for (const d of toolGroupIconDs(members.map((m) => m.memberToolName))) {
+    for (const d of toolGroupIconDs(distinctNames)) {
       const icon = el("span", "toolcard-icon");
       icon.appendChild(svgIcon(d));
       icons.appendChild(icon);
     }
+    if (distinctNames.length > 3) {
+      icons.appendChild(el("span", "toolcard-group-icons-more", `+${distinctNames.length - 3}`));
+    }
     head.appendChild(icons);
-    head.appendChild(el("span", "toolcard-group-label", `${toolName} × ${members.length}`));
-    head.appendChild(el("span", "toolcard-group-count status-success", String(members.length)));
-    head.appendChild(el("span", "toolcard-group-summary", members[0].memberSummary));
+    const chips = el("span", "toolcard-group-chips");
+    for (const name of distinctNames) {
+      chips.appendChild(el("span", "toolcard-group-chip", `${name} × ${counts.get(name)}`));
+    }
+    head.appendChild(chips);
+    head.appendChild(el("span", "toolcard-group-summary", members[members.length - 1].memberSummary));
     const frozenMs = members.map((m) => m.memberFrozenMs).filter((v): v is number => v !== null);
     const elapsedEl = el("span", "toolcard-group-elapsed");
     if (frozenMs.length > 0) elapsedEl.textContent = formatElapsed(frozenMs.reduce((a, b) => a + b, 0));

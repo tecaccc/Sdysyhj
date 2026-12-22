@@ -94,13 +94,14 @@ const modelMenuEl = document.getElementById("model-menu") as HTMLElement;
 
 const inputShell = document.getElementById("input-shell") as HTMLElement;
 
-// A-③ 上下文计量表：usage-line（span）升级 <div>（填充条三档变色 75/90 + 剩余量短文本）；
-// 数据源 = 既有 usage_info，零协议改动。Issue #79：计量表升级可交互展开钮（tabindex +
-// aria-expanded + click/Enter/Space 开合信息卡）。Issue #81：可见文本收敛为微文本对
-// （已用/窗口，原长句退役），剩余量/百分比迁 aria-valuetext + 信息卡承载。
-// Issue #98（U-07）：交互载体角色修正 role=meter → role=button（WAI-ARIA 1.2 meter 为
-// 非交互角色、不支持 aria-expanded；button 支持）——valuenow 族语义保留：valuemin/valuenow/
-// valuemax 移入内层 .usage-bar-fill（meter 语义承载于量条本体，角色不再挂交互钮），
+// A-③ 上下文计量表：形态链 Issue #58（线性填充条）→ #81（微文本对）→ #98（U-07 角色修正）
+// → #109（圆形进度指示器照搬——参考实现 1.3.0 源取证：conic 28×28 圆 / SVG 双 circle
+// pathLength=100 同源口径）。线性条 + 常驻微文本对整体退役（数值收进 hover title/信息卡，
+// 窄面板净收益：恒 28px 零文本占宽）；数据源 = 既有 usage_info，零协议改动。
+// Issue #79：计量表升级可交互展开钮（tabindex + aria-expanded + click/Enter/Space 开合信息卡）。
+// Issue #98（U-07）：交互载体 role=button（WAI-ARIA 1.2 meter 为非交互角色、不支持
+// aria-expanded；button 支持）——valuenow 族语义保留：valuemin/valuenow/valuemax 挂内层
+// 量值元素（#109：role=meter 于 .usage-ring 环本体，量值语义载体不随视觉形态迁移），
 // aria-valuetext 全量描述保留在可交互元素（button）上（AT 焦点达钮即宣告全量状态）。
 const usageSpan = document.getElementById("usage-line") as HTMLElement;
 const usageEl = document.createElement("div");
@@ -110,23 +111,36 @@ usageEl.setAttribute("role", "button"); // Issue #98（U-07）：可展开交互
 usageEl.title = usageSpan.title;
 usageEl.setAttribute("tabindex", "0"); // Issue #79：键盘可达（Enter/Space 开合 + Esc 收起后焦点归位）
 usageEl.setAttribute("aria-expanded", "false"); // Issue #79：卡展开态于计量表（点击展开/收起）
-const usageLabelEl = document.createElement("span");
-usageLabelEl.id = "usage-label";
-usageLabelEl.className = "usage-label";
-usageLabelEl.textContent = usageSpan.textContent || "—";
-const usageBarEl = document.createElement("div");
-usageBarEl.className = "usage-bar";
-usageBarEl.hidden = true;
-const usageFillEl = document.createElement("div");
-usageFillEl.className = "usage-bar-fill";
-// Issue #98（U-07）：valuenow 族迁内层量条（role=meter 于 .usage-bar-fill——按钮本体只承载
-// 展开/选中语义，量值语义归量条；空数据态同步移除，见 refreshUsage）
-usageFillEl.setAttribute("role", "meter");
-usageFillEl.setAttribute("aria-valuemin", "0");
-usageFillEl.setAttribute("aria-valuemax", "100");
-usageFillEl.setAttribute("aria-label", "上下文窗口用量百分比");
-usageBarEl.appendChild(usageFillEl);
-usageEl.append(usageLabelEl, usageBarEl);
+// Issue #109：28×28 SVG 双环（照搬口径）——底环（muted 12%）+ 进度环
+// （pathLength="100" stroke-dasharray="100"、stroke-dashoffset = (1-percent)*100、
+// rotate(-90) 十二点起点；severity 三档变色走描边色切换，见 usageTier/refreshUsage）。
+// SVG 命名空间手工建元（svgIcon 为 path 形 16 视框单源，环为 circle 形独立构造）。
+const svgNS = "http://www.w3.org/2000/svg";
+const usageRingEl = document.createElementNS(svgNS, "svg");
+usageRingEl.setAttribute("class", "usage-ring");
+usageRingEl.setAttribute("viewBox", "0 0 16 16");
+usageRingEl.setAttribute("width", "28"); // 恒 28px（窄面板零收缩，#109 验收 4）
+usageRingEl.setAttribute("height", "28");
+usageRingEl.setAttribute("role", "meter"); // Issue #98（U-07）：量值语义归环本体（#109 前挂内层量条）
+usageRingEl.setAttribute("aria-valuemin", "0");
+usageRingEl.setAttribute("aria-valuemax", "100");
+usageRingEl.setAttribute("aria-label", "上下文窗口用量百分比");
+const usageRingTrackEl = document.createElementNS(svgNS, "circle");
+usageRingTrackEl.setAttribute("class", "usage-ring-track");
+usageRingTrackEl.setAttribute("cx", "8");
+usageRingTrackEl.setAttribute("cy", "8");
+usageRingTrackEl.setAttribute("r", "7");
+const usageRingFillEl = document.createElementNS(svgNS, "circle");
+usageRingFillEl.setAttribute("class", "usage-ring-fill");
+usageRingFillEl.setAttribute("cx", "8");
+usageRingFillEl.setAttribute("cy", "8");
+usageRingFillEl.setAttribute("r", "7");
+usageRingFillEl.setAttribute("pathLength", "100"); // 周长归一 100：dashoffset 即百分比直读
+usageRingFillEl.setAttribute("stroke-dasharray", "100");
+usageRingFillEl.setAttribute("stroke-dashoffset", "100"); // 构造即空态：零弧（底环满环示无数据）
+usageRingFillEl.setAttribute("transform", "rotate(-90 8 8)"); // 起点自三点钟转十二点（参考同源）
+usageRingEl.append(usageRingTrackEl, usageRingFillEl);
+usageEl.appendChild(usageRingEl);
 usageSpan.replaceWith(usageEl);
 
 // Issue #79：用量信息卡（计量表点击展开；#input-bottom 内绝对定位置于行上方——model-menu
@@ -1125,21 +1139,22 @@ function renderDraftRow(): void {
 
 // ---------- A-③ 上下文计量表（usage_info 数据源；Issue #79 卡 + #81 微文本重排） ----------
 
-/** 填充条三档变色：<75 --sd-accent / ≥75 --sd-warning / ≥90 --sd-error。 */
+/** 进度环三档变色（#109 描边色切换，severity 语义沿用 A-③）：<75 --sd-accent / ≥75 --sd-warning / ≥90 --sd-error。 */
 function usageTier(percent: number): string {
-  if (percent >= 90) return "usage-bar-fill usage-tier-error";
-  if (percent >= 75) return "usage-bar-fill usage-tier-warn";
-  return "usage-bar-fill";
+  if (percent >= 90) return "usage-ring-fill usage-tier-error";
+  if (percent >= 75) return "usage-ring-fill usage-tier-warn";
+  return "usage-ring-fill";
 }
 
 /** Issue #81：计量表 hover 三行聚合 title（当前模型 / thinking / 会话名——model_info/session_name
  *  既有状态数据聚合，零协议新增）。refreshHeader / session_name 到达即重聚（单一聚合函数单源）。
  *  Issue #107：状态行退役后实时 tok/s 承接入此（追加段，running + liveSpeed 非空才附——
- *  无测量不附段不闪 0；idle 后不留段）。 */
+ *  无测量不附段不闪 0；idle 后不留段）。Issue #109：常驻文本退役后数值面唯一即时可视口之一
+ *  （另一口 = #79 信息卡）；空态首行 = 「暂无用量数据」（不闪 0 不杜撰）。 */
 function usageTitleText(totalTokens: number | null): string {
   const tokensLine =
     totalTokens === null
-      ? "上下文用量：当前会话尚无助手消息"
+      ? "上下文用量：暂无用量数据（当前会话尚无助手消息）"
       : `上下文用量：最近一条助手消息 ${totalTokens.toLocaleString()} tokens`;
   const lines = [
     tokensLine,
@@ -1221,32 +1236,30 @@ function handleUsageCardDismiss(target: EventTarget | null): void {
 }
 
 function refreshUsage(totalTokens: number | null, contextWindow: number | null): void {
-  // Issue #81：微文本对（已用/窗口紧贴条——原「12.3k / 200k (6%)」长句退役；
-  // 余量百分比由填充条三档变色 + 信息卡（#79）承载，文本只保留缩写对）
-  usageLabelEl.textContent =
-    totalTokens === null ? "—" : `${compactTokenCount(totalTokens)}/${contextWindow !== null && contextWindow > 0 ? compactTokenCount(contextWindow) : "?"}`;
+  // Issue #109：常驻微文本对退役（可见文本面 = 环形进度弧；数值收进 hover title +
+  // aria-valuetext + #79 信息卡三口）。空态 = 底环 muted 满环零进度弧（不闪 0 不杜撰）。
   const tokensKnown = totalTokens !== null && typeof totalTokens === "number";
   const windowKnown = contextWindow !== null && typeof contextWindow === "number" && contextWindow > 0;
   if (!tokensKnown || !windowKnown) {
     usageEl.removeAttribute("aria-valuetext");
-    usageFillEl.removeAttribute("aria-valuenow"); // Issue #98：valuenow 族已迁内层量条（随族同迁移除）
-    usageBarEl.hidden = true;
-    usageFillEl.className = "usage-bar-fill";
-    usageFillEl.style.width = "0%";
+    usageRingEl.removeAttribute("aria-valuenow"); // 空数据态不杜擒值（不闪 0）
+    usageRingFillEl.setAttribute("class", "usage-ring-fill");
+    usageRingFillEl.setAttribute("stroke-dashoffset", "100"); // (1-0)*100 → 零弧：底环满环即空态语义
     usageEl.title = usageTitleText(totalTokens);
     return;
   }
   const percent = Math.round((totalTokens / contextWindow) * 100);
   const remaining = Math.max(0, contextWindow - totalTokens);
   const remainingText = `剩 ${compactTokenCount(remaining)}`;
-  usageFillEl.setAttribute("aria-valuenow", String(percent)); // Issue #98：量值语义内层量条承载（button 不支持 valuenow 族）
-  // Issue #81：可见文本只剩缩写对（微文本），余量/百分比收敛入 aria-valuetext（无障碍面保留全量描述）
+  usageRingEl.setAttribute("aria-valuenow", String(percent)); // Issue #98（U-07）：量值语义归环本体（#109 形态迁移）
+  // Issue #81：余量/百分比收敛入 aria-valuetext（无障碍面保留全量描述；#109 可见文本退役后唯一全量文本口）
   // Issue #98：aria-valuetext 保留在可交互元素（button）上——AT 焦点达钮即宣告全量状态
   usageEl.setAttribute("aria-valuetext", `${formatContextUsage(totalTokens, contextWindow)} · ${remainingText}`);
-  usageBarEl.hidden = false;
-  usageFillEl.className = usageTier(percent);
-  usageFillEl.style.width = `${Math.min(100, Math.max(0, percent))}%`;
-  // Issue #81：hover title 三行聚合（tokens / 模型+thinking / 会话名）
+  usageRingFillEl.setAttribute("class", usageTier(percent));
+  // Issue #109 dashoffset 计算式：(1-percent)*100 ≡ 100-percent（percent 为整数百分比；
+  // 裁 0..100——超窗用量弧满环不外溢）
+  usageRingFillEl.setAttribute("stroke-dashoffset", String(100 - Math.min(100, Math.max(0, percent))));
+  // Issue #81/#107：hover title 三行聚合（tokens / 模型+thinking / 会话名 [+ 实时 tok/s]）
   usageEl.title = usageTitleText(totalTokens);
 }
 
