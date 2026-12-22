@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.32 — 滚动链修复+状态行瘦身批 G1(#105/#104)
+
+- **旧会话输入框被裁修复**(#105,BUG):#chat-main 补 min-height:0(与 min-width:0 成对)——#86 单列回归的 flex 滚动链断裂终结(长历史会话内容撑爆把输入区挤出视口);#messages 链完整零新增
+- **状态行瘦身**(#104):模型名/thinking 拼段退役——状态行 = 运行状态+tok/s(refreshStatusLine 单源);「(未设置模型)」占位随段退役;模型信息唯一常驻 = 底部模型钮;title 收敛纯状态语义;model_info 协议零改动
+- **FR 基线随批**:requirements v0.12(澄清 #22+#23)——FR-MOD-01① 状态行展示面最小化(#20 局部废止)+ FR-CHAT-08 载体迁移注记 + §7 示意同步
+- 追溯:任务单 TASK-062(批 G1,编号防撞顺延);核验 report-batchG1-t104-105 PASS(r17 干净检出;4 轮变异 11 红含两自创双文件锁;#86 根因独立推演成立;协议 diff 0 行亲证;对抗回归 7 文件 103 例)
+
 ## 0.1.31 — 会话重建韧性(#102)
 
 - **90s 会话操作独立超时档**:new_session/switch_session/refresh_session 30s→90s——`sdysyhj.rpcSessionOpTimeoutMs` 可配置逃生口(VS Code 设置编辑器完整可见,默认 90000/下限 1000);abort 10s/get_state 15s 等普通命令档原样零拖平(sessionOpTimeoutMs 独立选项面)
