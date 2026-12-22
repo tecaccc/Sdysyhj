@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.31 — 会话重建韧性(#102)
+
+- **90s 会话操作独立超时档**:new_session/switch_session/refresh_session 30s→90s——`sdysyhj.rpcSessionOpTimeoutMs` 可配置逃生口(VS Code 设置编辑器完整可见,默认 90000/下限 1000);abort 10s/get_state 15s 等普通命令档原样零拖平(sessionOpTimeoutMs 独立选项面)
+- **超时后探针三分类**:短探针 get_state(5s 可注入)——探针通 = 慢拆除在途(hint 提示稍候,不杀);探针超时/快速失败 = pi wedged → **自动重启**(先停旧子进程防僵尸;复用 crashStreak「一次」预算,agent_settled 清零语义不变)+ 行动指引
+- **错误卡 hint 升级**:message/hint 双字段零协议改动,三分类结论均带可行动指引文案
+- 追溯:任务单 TASK-059 批次 F(研发,并行会话交付 dfee4c0);核验 report-batchF-t102 PASS(独立核验 fresh context/r16 干净检出;6 轮变异红含两自创豁免回退/wedged 先停面;对抗回归 189+20+902;**真实 pi 冒烟 new_session 56ms**;协议/messages.ts diff 0 行亲证)——发版步经 20:00 巡检轮监测升级规则由本会话接管(其会话静默 1.5h+,接管线在案)
+
 ## 0.1.30 — 队列末批 E:侧栏头部化 + 排版五项(#86/#87)
 
 - **会话列表收敛头部下拉**(#86):#session-sidebar 整体退役(220px 展开/30px 图标条 + 420px 断点种子 + matchMedia 守卫)→ #btn-sessions(SVG 列表形 + caret + 运行徽标点) + sessions-menu 弹层(CommandMenuState 第五实例,#97 键盘协议复用;头部向下锚变体);--sd-transition-move 随侧栏唯一消费面同步退役(P-09 双清单:退役完备 grep 判据 + 22 例能力去向声明);sessions_list/switch_session/new_session 协议零改动
