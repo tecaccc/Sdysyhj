@@ -287,7 +287,7 @@ describe("② 面板打开：条目结构完整迁移（名称/相对时间/状�
     expect(Object.keys(b).sort()).toEqual(["id", "messageCount", "modifiedAt", "path", "title"]);
   });
 
-  it("activeSessionId = 启动续接最近会话推断（FR-SESS-03）；行 = 名称+相对时间+状态点；当前态勾选", () => {
+  it("activeSessionId = 启动续接最近会话推断（FR-SESS-03）；行 = 名称+相对时间+状态点；当前态勾选（【#108 重锚】次行 = 相对时间 + 消息数）", () => {
     expect(lastFrame()!.activeSessionId).toBe("sess-b");
     openMenu();
     expect(items().length).toBe(2);
@@ -295,12 +295,12 @@ describe("② 面板打开：条目结构完整迁移（名称/相对时间/状�
     expect(b.classList.contains("session-item-active")).toBe(true);
     expect(b.getAttribute("aria-selected")).toBe("true");
     expect(b.querySelector(".model-item-check")?.textContent).toBe("✓"); // 当前态勾选（model-menu 家族标记）
-    expect(b.querySelector(".session-item-meta")!.textContent).toBe("2 分钟前");
+    expect(b.querySelector(".session-item-meta")!.textContent).toBe("2 分钟前 · 1 条消息"); // 【#108 重锚】次行补消息数（fixture 1 条 user 消息）
     expect(b.querySelector(".session-dot")).not.toBeNull();
     const a = itemByTitle("会话 A");
     expect(a.getAttribute("aria-selected")).toBe("false");
     expect(a.querySelector(".model-item-check")).toBeNull();
-    expect(a.querySelector(".session-item-meta")!.textContent).toBe("6 分钟前");
+    expect(a.querySelector(".session-item-meta")!.textContent).toBe("6 分钟前 · 1 条消息"); // 【#108 重锚】
     // 首帧基线：不整列标未读（无 session-dot-unread）
     expect(menuEl().querySelector(".session-dot-unread")).toBeNull();
     closeMenuByOutsideClick();
@@ -538,7 +538,7 @@ describe("⑧ 数据源复用：外部创建/删除/重命名随目录 watcher �
     const frame = lastFrame()!;
     expect(frame.sessions.map((s) => s.title)).toEqual(["会话 B", "会话 A", "会话 C"]);
     openMenu();
-    expect(itemByTitle("会话 C").querySelector(".session-item-meta")!.textContent).toBe("3 小时前");
+    expect(itemByTitle("会话 C").querySelector(".session-item-meta")!.textContent).toBe("3 小时前 · 1 条消息"); // 【#108 重锚】
     // 新会话首见 = 基线（无内容可读），不标未读
     expect(itemByTitle("会话 C").querySelector(".session-dot")!.classList.contains("session-dot-unread")).toBe(false);
     closeMenuByOutsideClick();
@@ -673,5 +673,107 @@ describe("⑩ 头部下拉 CSS 契约（弹层家族规格 + 状态点 + 徽标 
     expect(badgeRunning).toMatch(/background:\s*var\(--sd-warning\)/);
     const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
     expect(reduced).toMatch(/\.session-dot-running,\s*\n\s*\.session-badge-running\s*\{[\s\S]*?animation:\s*none/);
+  });
+});
+
+// ---------- ⑫ Issue #108：条目布局收口 + 两行卡式结构 + hover/级联复核 ----------
+
+describe("⑫ Issue #108 条目布局收口 + 两行卡式结构（min 宽守卫族 + 参考对齐 + 级联复核）", () => {
+  // 判据面 = 剥注释规则本体（P-10 变异 D 实证锚定：守卫字面若从注释取判据则删声明
+  // 不红——min-width:0/overflow:hidden 实为注释文本命中，变异演练捕出后收敛为剥注释口径）。
+  const cssRules = read("webview/styles/styles.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  /** 提取单条 CSS 规则块（剥注释后选择器首次出现即目标规则；layout-chain-guard 同口径）。 */
+  function rule(selector: string): string {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const m = cssRules.match(new RegExp(`${escaped}\\s*\\{[^}]*\\}`));
+    return m ? m[0] : "";
+  }
+
+  it("两行卡式结构锚（参考对齐）：主行 = 状态点 + 会话名 + 当前 ✓ 同行；次行 = 相对时间 + 消息数", () => {
+    // 状态基线自定（不承前块 ambient 活动态）：首帧数据 + active=sess-b（⑤/⑪ 切换后复位）
+    pushFrame(frames()[0].sessions, "sess-b");
+    openMenu();
+    const b = itemByTitle("会话 B");
+    // 行级两子（dot + main 列）；main 列两行（title-row + meta）——结构升级点
+    expect([...b.children].map((c) => c.className.split(" ")[0])).toEqual(["session-dot", "session-item-main"]);
+    const main = b.querySelector(".session-item-main")!;
+    expect([...main.children].map((c) => c.className)).toEqual(["session-item-title-row", "session-item-meta"]);
+    // 主行：会话名 + 当前 ✓ 同行（✓ 不再行级居中跨两行——随主行右侧）
+    const titleRow = main.querySelector(".session-item-title-row")!;
+    expect(titleRow.querySelector(".session-item-title")!.textContent).toBe("会话 B");
+    expect(titleRow.querySelector(".model-item-check")!.textContent).toBe("✓");
+    // 次行：相对时间 + 消息数 muted 小字
+    expect(main.querySelector(".session-item-meta")!.textContent).toBe("2 分钟前 · 1 条消息");
+    // 非当前条目：主行零 ✓（勾选仅当前态）
+    const a = itemByTitle("会话 A");
+    expect(a.querySelector(".session-item-title-row")!.querySelector(".model-item-check")).toBeNull();
+    closeMenuByOutsideClick();
+  });
+
+  it("min 宽守卫族锚（Issue 108 方案 1——105 双轴守卫同款纪律；jsdom 布局盲区静态兜底）：行/列/主行/次行四级收口", () => {
+    // 行级：min-width:0 + overflow:hidden（长内容撞不开行盒）
+    const item = rule(".session-item");
+    expect(item).toMatch(/min-width:\s*0/);
+    expect(item).toMatch(/overflow:\s*hidden/);
+    // 列级：min-width:0 + overflow:hidden（title/meta 溢出面归零）
+    const main = rule(".session-item-main");
+    expect(main).toMatch(/min-width:\s*0/);
+    expect(main).toMatch(/overflow:\s*hidden/);
+    // 主行容器：min-width:0（行内 flex 收口）
+    expect(rule(".session-item-title-row")).toMatch(/min-width:\s*0/);
+    // 主行名列：flex:1 + min-width:0 + 截断三件套（长会话名 ellipsis——长名溢出静态锚）
+    const title = rule(".session-item-title");
+    expect(title).toMatch(/flex:\s*1/);
+    expect(title).toMatch(/min-width:\s*0/);
+    expect(title).toMatch(/overflow:\s*hidden/);
+    expect(title).toMatch(/text-overflow:\s*ellipsis/);
+    expect(title).toMatch(/white-space:\s*nowrap/);
+    // 次行：截断双件（相对时间 + 消息数超长不撞行）
+    const meta = rule(".session-item-meta");
+    expect(meta).toMatch(/overflow:\s*hidden/);
+    expect(meta).toMatch(/text-overflow:\s*ellipsis/);
+  });
+
+  it("条目间分隔线锚（两行卡式视觉分层）：.session-item + .session-item border-top --sd-border-subtle", () => {
+    const sep = cssRules.match(/\.session-item \+ \.session-item\s*\{[^}]*\}/) ?? [""];
+    expect(sep[0]).toMatch(/border-top:\s*1px solid var\(--sd-border-subtle\)/);
+    // 新建入口自带分隔位（殿后动作行——同值域收敛不叠加）
+    expect(rule(".session-new-row")).toMatch(/border-top:\s*1px solid var\(--sd-border-subtle\)/);
+  });
+
+  it("hover/键盘高亮级联复核（Issue 108 方案 4）：合并块同域同档（:hover 与 .session-item-highlight 顺序敏感防级联错乱）", () => {
+    const merged = cssRules.match(/\.session-item:hover,\s*\n\.session-item-highlight\s*\{[^}]*\}/) ?? [""];
+    expect(merged[0]).toMatch(/background:\s*var\(--sd-selection-bg\)/);
+    expect(merged[0]).toMatch(/color:\s*var\(--sd-selection-fg\)/);
+    // 零分裂块（合并写法保持——分号分裂即红；剥注释面判据）
+    expect(cssRules).not.toMatch(/\.session-item-highlight\s*\{[^}]*\}[^{]*\.session-item:hover/);
+  });
+
+  it("状态点对齐归族锚（与工具卡状态色系统一——同行首行文字带）：align-self flex-start + 光学居中 margin-top", () => {
+    const dot = rule(".session-dot");
+    expect(dot).toMatch(/align-self:\s*flex-start/);
+    expect(dot).toMatch(/margin-top:\s*5px/);
+    // 既有语义保持（#86 交付面零回退）：运行脉动 --sd-warning / 未读实心 --sd-accent
+    expect((cssRules.match(/\.session-dot-running\s*\{[^}]*\}/g) ?? []).join("\n")).toMatch(/background:\s*var\(--sd-warning\)/);
+    expect(rule(".session-dot-unread")).toMatch(/background:\s*var\(--sd-accent\)/);
+  });
+
+  it("弹层定位祖先联动复核（Issue 108 根因 2——同源① 头部列化后 containing block 不变）：.header-actions 保持 position:relative 且弹层仍殿后挂其内", () => {
+    expect(rule(".header-actions")).toMatch(/position:\s*relative/);
+    openMenu();
+    expect(menuEl().parentElement?.className).toBe("header-actions");
+    expect(menuEl()!.parentElement!.lastElementChild).toBe(menuEl()); // 殿后位保持（① 同锚复证）
+    closeMenuByOutsideClick();
+  });
+
+  it("次行消息数守卫：0 条消息不杜撰段（时间独占次行）；正数条目随首帧计数入行", () => {
+    const base = frames()[0].sessions; // 原始首帧（A=6 分钟前 / B=2 分钟前，各 1 条）
+    pushFrame(base.map((s) => ({ ...s, messageCount: 0 })), "sess-b"); // 计数清零帧
+    openMenu();
+    expect(itemByTitle("会话 A").querySelector(".session-item-meta")!.textContent).toBe("6 分钟前"); // 0 条无段
+    pushFrame(base, "sess-b"); // 复位（后续块不承污染）
+    openMenu();
+    expect(itemByTitle("会话 B").querySelector(".session-item-meta")!.textContent).toBe("2 分钟前 · 1 条消息");
+    closeMenuByOutsideClick();
   });
 });

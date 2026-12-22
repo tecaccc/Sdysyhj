@@ -115,13 +115,14 @@ describe("Issue #69 ② 五档全量采用（71 处硬编码收敛）", () => {
     expect(componentRules).not.toMatch(/font-size:\s*\d+px/);
   });
 
-  it("五档消费算术自洽：xs 15 / sm 36 / md 21 / lg 1 / xl 1 = 73（#73 头部钮 SVG 化：字符钮 font-size 面退役，xl 消费 2→1；#78 模型行元信息 chip 新增 xs 一处；TASK-056 #89：组头计数徽标 xs +1 + 总耗时/展开段 sm +2；TASK-057 #85：插话自绘行 .send-mode-item md +1 + .send-mode-item-desc xs +1；【#86 重锚】#session-sidebar-title 随侧栏整体退役 sm -1（37→36））", () => {
+  it("五档消费算术自洽：xs 15 / sm 35 / md 18 / lg 1 / xl 1 = 70（#73 头部钮 SVG 化：字符钮 font-size 面退役，xl 消费 2→1；#78 模型行元信息 chip 新增 xs 一处；TASK-056 #89：组头计数徽标 xs +1 + 总耗时/展开段 sm +2；TASK-057 #85：插话自绘行 .send-mode-item md +1 + .send-mode-item-desc xs +1；【#86 重锚】#session-sidebar-title 随侧栏整体退役 sm -1（37→36）；【Issue #106 重锚】代码文本面 mono 改道 md -3（21→18）；【#107 重锚】.status-line 规则随状态行整行退役 sm -1（36→35））", () => {
     const count = (token: string): number =>
       (componentRules.match(new RegExp(`font-size:\\s*var\\(${token}\\)`, "g")) ?? []).length;
     expect(count("--sd-font-xs")).toBe(15);
     // 【#86 重锚】37 → 36：#session-sidebar-title（会话标题行）随侧栏形态整体退役；
     // 其余 sm 消费面零增减（.session-empty 等迁移面改名不改档）。
-    expect(count("--sd-font-sm")).toBe(36);
+    // 【#107 重锚】36 → 35：.status-line（状态行 font-sm 消费）随状态行整行退役。
+    expect(count("--sd-font-sm")).toBe(35);
     // 【#86 重锚】22 → 21：#session-sidebar-toggle（折叠钮）随侧栏形态整体退役；
     // .session-item 迁移面改名不改档（md 消费保持）。
     // 【Issue #106 重锚】21 → 18：三处代码文本面 mono 载体（.md pre.code-block 组块/
@@ -226,20 +227,21 @@ describe("Issue #87 ② font-synthesis: none（禁合成粗体/斜体）", () =>
 });
 
 describe("Issue #87 ③ 字距铺开（小字号标签面 ≥8 处——Issue 下限锚 + 精确计数）", () => {
-  it("应用面计数：var(--sd-letter-spacing) 引用 14 处（#69 正文 1 + #87 新铺 13：时间戳/徽标/节标签/状态行/卡头 status）", () => {
+  it("应用面计数：var(--sd-letter-spacing) 引用 13 处（【#107 重锚】.status-line 随状态行整行退役 14→13——载体退役非铺开面回退）", () => {
     const refs = componentRules.match(/letter-spacing:\s*var\(--sd-letter-spacing\)/g) ?? [];
     // Issue #87 下限锚（方案节「目标应用面 ≥8 处（静态断言下限锚定）」）+ 精确现值锚：
-    // .message-body 1（#69 正文）+ #87 新铺 13——.message-time/.status-line/.usage-line/
-    // .toolcard-status/.toolcard-elapsed/.toolcard-section-label/.paste-badge/.model-item-chip/
+    // .message-body 1（#69 正文）+ #87 铺开 12——.message-time/.usage-line/.toolcard-status/
+    // .toolcard-elapsed/.toolcard-section-label/.paste-badge/.model-item-chip/
     // .toolcard-group-count/.settings-scope-badge/.model-group-label + #86 迁移面
-    // .session-item-meta/.session-group-label。
+    // .session-item-meta/.session-group-label。【#107 重锚】.status-line 随状态行整行退役
+    // （14→13——退役归因非铺开面回退，下限锚不动）。
     expect(refs.length).toBeGreaterThanOrEqual(8); // Issue 下限锚
-    expect(refs.length).toBe(14); // 精确现值锚（回退即红）
+    expect(refs.length).toBe(13); // 精确现值锚（回退即红）
   });
 
-  it("微标签代表面逐规则锚（时间戳/状态行/节标签/徽标四类代表）", () => {
+  it("微标签代表面逐规则锚（时间戳/会话次行/节标签/徽标四类代表；【#107 重锚】状态行代表位随载体退役 → .session-item-meta 同档小字面承接）", () => {
     expect(cssRule(".message-time")).toMatch(/letter-spacing:\s*var\(--sd-letter-spacing\)/);
-    expect(cssRule(".status-line")).toMatch(/letter-spacing:\s*var\(--sd-letter-spacing\)/);
+    expect(cssRule(".session-item-meta")).toMatch(/letter-spacing:\s*var\(--sd-letter-spacing\)/);
     expect(cssRule(".toolcard-section-label")).toMatch(/letter-spacing:\s*var\(--sd-letter-spacing\)/);
     expect(cssRule(".model-item-chip")).toMatch(/letter-spacing:\s*var\(--sd-letter-spacing\)/);
   });

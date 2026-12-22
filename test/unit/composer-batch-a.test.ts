@@ -110,7 +110,9 @@ const inputEl = (): HTMLTextAreaElement => document.getElementById("input") as H
 const sendBtn = (): HTMLButtonElement => document.getElementById("btn-send") as HTMLButtonElement;
 const asideBtn = (): HTMLButtonElement => document.getElementById("btn-aside") as HTMLButtonElement;
 const sendModeEl = (): HTMLSelectElement => document.getElementById("send-mode") as HTMLSelectElement;
-const statusLineEl = (): HTMLElement => document.getElementById("status-line") as HTMLElement;
+// Issue #107：状态行整行退役——A-④ 速度可见面重锚至用量指示 hover title（usageTitleText
+// 聚合段「生成速度：N tok/s」；usage-line 元素在 main.ts A-③ 手术由 span 升级 div，id 原样）。
+const usageTitle = (): string => (document.getElementById("usage-line") as HTMLElement).title;
 const modelBtnEl = (): HTMLButtonElement => document.getElementById("model-selector") as HTMLButtonElement;
 const usageElm = (): HTMLElement => document.getElementById("usage-line") as HTMLElement;
 const queueRowEl = (): HTMLElement => document.getElementById("queue-row") as HTMLElement;
@@ -326,21 +328,25 @@ describe("Issue #98（U-07）usage 计量表：role=button 承载交互 + valuen
 
 // ---------- A-④ 生成速度 ----------
 // 时钟口径：vi.spyOn(Date, "now") 定步进（样本间 elapsed = 测试字面量，tok/s 数值可精确锚定）。
+// 【#107 重锚】状态行整行退役：A-④ 速度消费面自 status-line 文本迁移至用量指示 hover title
+// （「生成速度：N tok/s」追加段——running + liveSpeed 非空才附）；idle 翻转段即撤（定格段
+// 「上轮」随状态行载体退役——定格值唯一消费面 = #79 信息卡「上轮速度」行，usage-detail-card
+// 零改动全绿为证）；不闪 0 / 无测量不附段 / 历史重放零污染语义原样（载体迁移非语义放宽）。
 
-describe("A-④ 生成速度（usage_info 差值 tok/s；实时/定格/静默隐藏）", () => {
+describe("A-④ 生成速度（usage_info 差值 tok/s → 用量指示 hover title 承接段；【#107 重锚】）", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it("running 实时段：增量样本差值上屏（+2000 tok / 2s = 1000 tok/s）；首样本无段", () => {
+  it("running 实时段：增量样本差值入 title（+2000 tok / 2s = 1000 tok/s）；首样本无段", () => {
     let now = 1_000_000;
     vi.spyOn(Date, "now").mockImplementation(() => now);
     setRunState("starting");
     sendUsage(1_000, 200_000);
-    expect(statusLineEl().textContent).not.toContain("tok/s"); // 首样本无差值 → 不闪 0
+    expect(usageTitle()).not.toContain("tok/s"); // 首样本无差值 → 不闪 0
     now += 2000;
     sendUsage(3_000, 200_000);
-    expect(statusLineEl().textContent).toMatch(/1000 tok\/s$/);
+    expect(usageTitle()).toContain("生成速度：1000 tok/s");
     setRunState("idle");
   });
 
@@ -351,36 +357,34 @@ describe("A-④ 生成速度（usage_info 差值 tok/s；实时/定格/静默隐
     sendUsage(5_000, 200_000);
     now += 1000;
     sendUsage(5_000, 200_000); // 零增量 → 静默保持无段
-    expect(statusLineEl().textContent).not.toContain("tok/s");
+    expect(usageTitle()).not.toContain("tok/s");
     now += 1000;
     sendUsage(9_000, 200_000); // +4000 / 1s
-    expect(statusLineEl().textContent).toMatch(/4000 tok\/s$/);
+    expect(usageTitle()).toContain("生成速度：4000 tok/s");
     now += 1000;
     sendUsage(9_000, 200_000); // 再零增量 → 保持原段（不闪 0）
-    expect(statusLineEl().textContent).toMatch(/4000 tok\/s$/);
+    expect(usageTitle()).toContain("生成速度：4000 tok/s");
     setRunState("idle");
   });
 
-  it("完成定格：running→idle 改「上轮 N tok/s」定格末值；新一轮 starting 重置基线无段", () => {
+  it("【#107 重锚】running→idle 段即撤（「上轮」定格段随状态行载体退役——定格值消费面 = #79 信息卡）；新一轮 starting 重置基线无段", () => {
     let now = 3_000_000;
     vi.spyOn(Date, "now").mockImplementation(() => now);
     setRunState("starting");
     sendUsage(1_000, 200_000);
     now += 4000;
     sendUsage(5_000, 200_000); // +4000 / 4s = 1000 tok/s
-    expect(statusLineEl().textContent).toMatch(/1000 tok\/s$/);
-    expect(statusLineEl().textContent).not.toContain("上轮");
+    expect(usageTitle()).toContain("生成速度：1000 tok/s");
     setRunState("idle");
-    expect(statusLineEl().textContent).toMatch(/上轮 1000 tok\/s$/);
+    expect(usageTitle()).not.toContain("tok/s"); // 段随载体退役即撤（不留「上轮」段）
     // 新一轮：starting 重置（下一轮测量前无段）
     setRunState("starting");
-    expect(statusLineEl().textContent).not.toContain("tok/s");
+    expect(usageTitle()).not.toContain("tok/s");
     setRunState("idle");
-    // 无测量轮完成：定格 null → 无段（不杜撰）
-    expect(statusLineEl().textContent).not.toContain("上轮");
+    expect(usageTitle()).not.toContain("tok/s"); // 无测量轮完成：不杜撰段
   });
 
-  it("格式契约：<10 一位小数（源码锚）；≥10 取整（运行时可锚 8.3）", () => {
+  it("格式契约：<10 一位小数（源码锚）；≥10 取整（运行时可锚 1830）", () => {
     const src = read("webview/main.ts");
     expect(src).toMatch(/v < 10 \? v\.toFixed\(1\) : String\(Math\.round\(v\)\)/);
     let now = 4_000_000;
@@ -389,25 +393,26 @@ describe("A-④ 生成速度（usage_info 差值 tok/s；实时/定格/静默隐
     sendUsage(1_000, 200_000);
     now += 4000;
     sendUsage(8_320, 200_000); // +7320 / 4s = 1830 tok/s → 取整
-    expect(statusLineEl().textContent).toMatch(/1830 tok\/s$/);
-    // 小值一位小数：<10 → 8.3（+0.83 tok/ms → 用长 elapsed 构造小速率）
+    expect(usageTitle()).toContain("生成速度：1830 tok/s");
+    // 小值一位小数：<10 → 2.1（+830 / 400s = 2.075 tok/s；载体迁移后格式契约面不变）
     now += 400_000;
-    sendUsage(9_150, 200_000); // +830 / 400s = 2.075 tok/s
+    sendUsage(9_150, 200_000);
+    expect(usageTitle()).toContain("生成速度：2.1 tok/s");
     setRunState("idle");
   });
 
   it("idle 态 usage_info 不入速度测量面（历史重放零污染）", () => {
     let now = 5_000_000;
     vi.spyOn(Date, "now").mockImplementation(() => now);
-    // 基线清零：无测量轮 starting→idle（定格置 null，防前用例遗留段污染判据）
+    // 基线清零：无测量轮 starting→idle（防前用例遗留段污染判据）
     setRunState("starting");
     setRunState("idle");
-    expect(statusLineEl().textContent).not.toContain("tok/s");
+    expect(usageTitle()).not.toContain("tok/s");
     sendUsage(1_000, 200_000);
     now += 1000;
     sendUsage(5_000, 200_000);
-    expect(statusLineEl().textContent).not.toMatch(/\d+(\.\d+)? tok\/s$/); // 无实时段
-    expect(statusLineEl().textContent).not.toContain("上轮"); // 无定格污染
+    expect(usageTitle()).not.toMatch(/生成速度：\d+(\.\d+)? tok\/s/); // 无实时段
+    expect(usageTitle()).not.toContain("上轮"); // 无定格污染
   });
 });
 

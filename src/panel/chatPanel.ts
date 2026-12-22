@@ -662,6 +662,12 @@ export class ChatPanel implements vscode.WebviewViewProvider {
   <div id="app-shell">
     <div id="chat-main">
       <header id="header">
+    <!-- Issue #107 头部内容列化：内层 .content-col（960px 同源，#header-col）——session-name/
+         会话钮/新建/设置与消息列/输入列三列同基准对齐（面板更宽时两侧留白）；底边线保持全宽
+         （分隔线是面板级视觉，内容对齐是列级视觉——#header 保留全宽 border-bottom 与 padding）。
+         状态行第二行随整行退役（#107）：idle 态不再占行（纯占位噪音退役）；运行态由发送钮
+         双态（#77）承载；实时 tok/s 并入用量指示 hover title（main.ts usageTitleText 聚合段）。 -->
+    <div class="content-col" id="header-col">
     <div class="header-row">
       <span id="session-name" class="session-name" title="点击重命名">未命名会话</span>
       <span class="header-actions">
@@ -684,11 +690,6 @@ export class ChatPanel implements vscode.WebviewViewProvider {
         <div id="sessions-menu" class="sessions-menu" role="listbox" aria-label="历史会话" hidden></div>
       </span>
     </div>
-    <div class="header-row">
-      <!-- Issue #83：状态行转纯展示（title 语义更新——原「点击切换模型」随 click/dblclick
-           双监听退役；模型切换行内唯一入口 = 底部模型菜单，命令面板 sdysyhj.switchModel/switchThinking 保留）。
-           Issue #104：模型段随拼段退役——title 收敛纯状态语义（运行状态 · 速度），与 refreshStatusLine 瘦身后同构。 -->
-      <span id="status-line" class="status-line" title="会话状态（运行状态 · 速度）">—</span>
     </div>
   </header>
   <main id="messages" aria-live="polite"><div id="messages-col" class="content-col"></div></main>

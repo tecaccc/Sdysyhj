@@ -43,7 +43,6 @@ const inputEl = document.getElementById("input") as HTMLTextAreaElement;
 const sendBtn = document.getElementById("btn-send") as HTMLButtonElement;
 const newBtn = document.getElementById("btn-new") as HTMLButtonElement;
 const settingsBtn = document.getElementById("btn-settings") as HTMLButtonElement;
-const statusLine = document.getElementById("status-line") as HTMLElement;
 const sessionNameEl = document.getElementById("session-name") as HTMLElement;
 // Issue #85：#send-mode 裸 <select> → combobox 触发钮（value 属性承载当前模式，初值 steer =
 // 旧 select 首选项默认面；config 载荷/行选中两挂点赋值——FR-CHAT-06 读值面零改动）。
@@ -252,7 +251,9 @@ const DRAFTS_MAX = 20;
 /** A-④ 生成速度：usage_info 相邻样本差值（tokens/秒）实测。null = 无增量不展示（不闪 0）。 */
 let lastUsageSample: { tokens: number; at: number } | null = null;
 let liveSpeed: number | null = null;
-/** 完成定格「上轮 N tok/s」（settled 后保留至被下一轮新测量替换） */
+/** 完成定格「上轮 N tok/s」（settled 后保留至被下一轮新测量替换）。
+ *  Issue #107：状态行载体退役后定格段唯一消费面 = #79 信息卡「上轮速度」行（renderUsageCard）
+ *  ——hover title 只附实时段（running + liveSpeed 非空），idle 后不留段。 */
 let frozenSpeed: number | null = null;
 
 /** Issue #79：最近一条助手消息全量 Usage 明细（usage_info.usage 携带；null = 无四维快照）。 */
@@ -714,13 +715,10 @@ function endNewSessionFeedback(): void {
 
 // ---------- 状态展示 ----------
 
-const STATE_TEXT: Record<RunState, string> = {
-  idle: "空闲",
-  starting: "启动中",
-  streaming: "运行中",
-  aborted: "已中止",
-  error: "错误",
-};
+// Issue #107：状态行整行退役——STATE_TEXT 拼段面与 refreshStatusLine() 随 #status-line DOM
+// 全删（idle 态「空闲」占行噪音退役）；运行态由发送钮双态（#77）承载，实时 tok/s 并入
+// 用量指示 hover title（usageTitleText 聚合段）。宿主侧 VS Code 状态栏（extension.ts
+// refreshStatusBar）不在本退役面——webview 内头部状态行唯一载体退役。
 
 function refreshHeader(model: string, thinkingLevel: string, sessionName: string): void {
   sessionNameEl.textContent = sessionName || "未命名会话";
@@ -740,20 +738,6 @@ function refreshHeader(model: string, thinkingLevel: string, sessionName: string
 /** A-④ 生成速度文本：<10 一位小数（"8.3"），≥10 取整（"43"）。 */
 function formatSpeed(v: number): string {
   return v < 10 ? v.toFixed(1) : String(Math.round(v));
-}
-
-/** 状态行分段重组（A-④：running 实时 tok/s / 完成定格「上轮 N tok/s」；无测量不附段，不闪 0）。
- *  Issue #104（#83 勘误）：模型名/thinking 拼段退役——状态行 = 运行状态 + tok/s；模型名/thinking
- *  唯一常驻位 = 底部模型钮（#81 交付面），hover 兜底 = #79 信息卡 title；「(未设置模型)」占位
- *  随拼段退役（未设置态由底部模型钮占位文本承载）。 */
-function refreshStatusLine(): void {
-  let text = STATE_TEXT[runState];
-  if (isRunning()) {
-    if (liveSpeed !== null) text += ` · ${formatSpeed(liveSpeed)} tok/s`;
-  } else if (frozenSpeed !== null) {
-    text += ` · 上轮 ${formatSpeed(frozenSpeed)} tok/s`;
-  }
-  statusLine.textContent = text;
 }
 
 function setRunState(state: RunState): void {
@@ -799,7 +783,9 @@ function setRunState(state: RunState): void {
   // A-⑥ 队列状态机：正常收敛（running→idle）即时投递；新一轮 starting 时补投（停止后保留的条目随新轮投递）。
   // aborted/error 不入投递点：用户已表达中断，保留至下次运行（#46 语义对齐）。
   if ((wasRunning && state === "idle") || state === "starting") drainQueuedMessages();
-  refreshStatusLine();
+  // Issue #107：状态行退役后运行态翻转的 tok/s 段可见性随用量 title 重聚（running 段附/离场段
+  // 撤——usageTitleText 聚合段单源；idle 后不留段，定格值消费面 = #79 信息卡）。
+  usageEl.title = usageTitleText(lastUsageTokens);
   refreshSendEnabled();
 }
 
@@ -1147,13 +1133,21 @@ function usageTier(percent: number): string {
 }
 
 /** Issue #81：计量表 hover 三行聚合 title（当前模型 / thinking / 会话名——model_info/session_name
- *  既有状态数据聚合，零协议新增）。refreshHeader / session_name 到达即重聚（单一聚合函数单源）。 */
+ *  既有状态数据聚合，零协议新增）。refreshHeader / session_name 到达即重聚（单一聚合函数单源）。
+ *  Issue #107：状态行退役后实时 tok/s 承接入此（追加段，running + liveSpeed 非空才附——
+ *  无测量不附段不闪 0；idle 后不留段）。 */
 function usageTitleText(totalTokens: number | null): string {
   const tokensLine =
     totalTokens === null
       ? "上下文用量：当前会话尚无助手消息"
       : `上下文用量：最近一条助手消息 ${totalTokens.toLocaleString()} tokens`;
-  return [tokensLine, `当前模型：${currentModel || "(未设置)"} · thinking ${currentThinkingLevel || "—"}`, `会话：${sessionNameEl.textContent || "未命名会话"}`].join("\n");
+  const lines = [
+    tokensLine,
+    `当前模型：${currentModel || "(未设置)"} · thinking ${currentThinkingLevel || "—"}`,
+    `会话：${sessionNameEl.textContent || "未命名会话"}`,
+  ];
+  if (isRunning() && liveSpeed !== null) lines.push(`生成速度：${formatSpeed(liveSpeed)} tok/s`);
+  return lines.join("\n");
 }
 
 /** Issue #79：缓存命中率（cacheRead/(input+cacheRead+cacheWrite)；仅分母 >0 时渲染）。 */
@@ -1273,7 +1267,9 @@ function handleUsageInfo(totalTokens: number | null, contextWindow: number | nul
     if (elapsedSec > 0) liveSpeed = (totalTokens - lastUsageSample.tokens) / elapsedSec;
   }
   lastUsageSample = { tokens: totalTokens, at: now };
-  refreshStatusLine();
+  // Issue #107：状态行退役后 tok/s 段随用量 title 重聚（liveSpeed 已更新——段值取当拍实测；
+  // refreshUsage 先行重聚的是旧值，此处覆盖为当拍值）。
+  usageEl.title = usageTitleText(totalTokens);
 }
 
 // Issue #53 阶段三:粘贴折叠徽标(超阈值折叠为「[粘贴 N 行]」,点击展开预览;发送仍为全文)
@@ -3017,8 +3013,9 @@ function closeSessionsMenu(): void {
   sessionsMenu.close();
 }
 
-/** 单条目构建：名称 + 相对时间 + 状态点 + 当前态勾选（model-menu 家族 ✓ 标记）+ 键盘高亮行
- *  （#97：↑/↓ 环绕位——selection 视觉档，与 :hover 同块）；点击发既有 switch_session 消息。 */
+/** 单条目构建：两行卡式结构（Issue #108 参考对齐）——主行（状态点 + 会话名 ellipsis +
+ *  当前态 ✓ 同行）+ 次行（相对时间 + 消息数 muted 小字）；键盘高亮行（#97：↑/↓ 环绕位——
+ *  selection 视觉档，与 :hover 同块）；点击发既有 switch_session 消息（数据面零改动）。 */
 function buildSessionRow(item: SessionSidebarItem): HTMLButtonElement {
   const isActive = item.id === activeSessionId;
   const running = isActive && isRunning();
@@ -3039,23 +3036,32 @@ function buildSessionRow(item: SessionSidebarItem): HTMLButtonElement {
   row.appendChild(dot);
   const main = document.createElement("span");
   main.className = "session-item-main";
+  // Issue #108：主行容器（title 行——名称与当前 ✓ 同行；flex 收口守卫见 .session-item-title-row）
+  const titleRow = document.createElement("span");
+  titleRow.className = "session-item-title-row";
   const titleEl = document.createElement("span");
   titleEl.className = "session-item-title";
   titleEl.textContent = item.title;
-  const metaEl = document.createElement("span");
-  metaEl.className = "session-item-meta";
-  metaEl.textContent = formatRelativeTime(item.modifiedAt, Date.now());
-  main.appendChild(titleEl);
-  main.appendChild(metaEl);
-  row.appendChild(main);
+  titleRow.appendChild(titleEl);
   if (isActive) {
-    // 当前会话勾选标记（Issue #86：当前态勾选——model-menu 家族标记规格复用）
+    // 当前会话勾选标记（Issue #86：当前态勾选——model-menu 家族标记规格复用；
+    // Issue #108：随主行（名称行同行右侧，参考两行卡式形态））
     const check = document.createElement("span");
     check.className = "model-item-check";
     check.setAttribute("aria-hidden", "true");
     check.textContent = "✓";
-    row.appendChild(check);
+    titleRow.appendChild(check);
   }
+  main.appendChild(titleRow);
+  const metaEl = document.createElement("span");
+  metaEl.className = "session-item-meta";
+  // Issue #108：次行 = 相对时间 + 消息数（muted 小字——条目内信息密度补强；0 条不杜撰段）
+  metaEl.textContent =
+    item.messageCount > 0
+      ? `${formatRelativeTime(item.modifiedAt, Date.now())} · ${item.messageCount} 条消息`
+      : formatRelativeTime(item.modifiedAt, Date.now());
+  main.appendChild(metaEl);
+  row.appendChild(main);
   row.addEventListener("click", () => selectSessionRow(item.id));
   return row;
 }

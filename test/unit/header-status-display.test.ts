@@ -1,30 +1,34 @@
-// Issue #83 头部状态行纯展示单测（TASK-057 批次 D：范式统一三连之①）：
-//   ① 状态行零监听——click/dblclick 零派发亲测（jsdom 事件驱动 + postMessage 捕获计数）+
-//     源码锚（main.ts 可执行源零 statusLine 监听）；
-//   ② 纯展示锚——title 语义更新（「点击切换模型」退役 → 状态语义说明）+ CSS 纯展示面
-//     （cursor 归位 default、:hover 下划线规则退役）+ 状态内容功能保持（refreshStatusLine
-//     拼段随 run_state 联动——运行状态 · 模型文本在位）；
-//   ③ 命令通道保留锚——sdysyhj.switchModel/switchThinking 命令（package.json contributes +
-//     extension.ts 注册面）+ hostActions showModelPicker/showThinkingPicker QuickPick 实现 +
-//     chatPanel 委托成员；宿主消息路由退役锚（chatPanel case 分支删除——协议成员保留作
-//     兼容窗口，#73 历史钮退役口径同族：UI 派发退役、命令通道保留）；
-//   ④ 行盒 28px 校准——.header-row min-height 28px（#73 图标钮 28×28 行盒重校）+ 双钮
-//     28×28 恒等（静态断言）+ .header-actions 显式 inline-flex/align-items center（双钮
-//     水平排布——display:grid 钮无容器规则时纵向堆叠的根因修）+ .session-name line-height
-//     28px（13px 文字与 28px 行盒/按钮中线视觉共线）。
-//
-// Issue #104（批 G1 勘误增量，TASK-062）：#83 规格「内容功能保持」经人类意图澄清勘误为
-// 「拼段退役」——模型名/thinking 唯一常驻位 = 底部模型钮（#81 交付面），状态行 = 运行状态 +
-// tok/s（A-④ 交付面）；② 块断言同步改写：title 模型段退役 + model_info 后零拼段 +
-// 底部模型钮零回退 + 退役面源码锚（refreshStatusLine 函数域 grep 零命中）+ tok/s 段回归。
+// Issue #107 头部内容列化 + 状态行整行退役单测（TASK-064 批 G3；#107 正文 = 权威规格——
+// 建号方根因分析在案：头部从未纳入 content-col 体系 + #104 瘦身后状态行仅剩「空闲 · tok/s」
+// 纯占位噪音）。
+//   ① 状态行整行退役——#status-line DOM 零存在 + 头部恰一 .header-row（idle 态不占行，
+//     无空占行）+ 全源退役 grep 零命中（chatPanel 模板 / main.ts 可执行源 / styles.css
+//     规则本体：status-line / refreshStatusLine / STATE_TEXT——注释性退役注记不计，
+//     #D-10 去注释口径）；#83 零监听面随元素整体消解（无元素即无监听面——原「click/dblclick
+//     零派发」用例随载体退役，非语义放宽：可交互面归零判据 = DOM 零存在）。
+//   ② 头部内容列化——#header-col = .content-col 同源第四消费面：三列基准对齐静态锚
+//     （.content-col 同 max-width 960px + margin auto 居中链 + width 100%——#messages-col/
+//     #input-col 同规则单源；#header 与 #messages 同 padding var(--sd-gap) → 左缘同基准）
+//     + 挂载 DOM 三 col 同类链 + #header 全宽底边线保持（面板级视觉——列化不铺满面板）。
+//   ③ 命令通道保留锚——sdysyhj.switchModel/switchThinking 命令 + hostActions QuickPick +
+//     协议兼容窗（#83 交付面；#107 未触碰——原样保持锚）。
+//   ④ 行盒 28px 校准——.header-row min-height 28px + 双钮 28×28 恒等 + .header-actions
+//     inline-flex + .session-name line-height 28px（#83 交付面；【#107 重锚】双行 → 单行
+//     ——行韵律口径保持，列化零行高改动）。
+//   ⑤ tok/s 承接锚——running 态用量指示 hover title 含「生成速度：N tok/s」追加段
+//     （usage_info 相邻样本差值，首样本无段不闪 0）；idle 翻转段即撤（状态行退役后唯一
+//     可见面；同源④ #109 圆环 hover title 联动位）；底部模型钮零回退锚保持（#81/#104
+//     交付面：模型名/thinking 唯一常驻位）。
 // 挂载口径：ChatPanel.getHtml 真实模板（resolveWebviewView 提取，vscode 模块经 vitest alias 桩）
 // → jsdom body → 动态 import webview/main.ts（冻结入口源码直载，header-convergence 同链路）。
+// 历史归因：本文件前身 = #83 状态行纯展示单测（TASK-057 批次 D）+ #104 拼段退役增量
+// （TASK-062 批 G1）；#107 状态行整行退役后 ①② 面重写为退役判据 + 列化锚，③④ 原样保持，
+// ⑤ 重锚 tok/s 承接位（composer-batch-a A-④ 同面）。
 // P-10 变异自证红点锚定（/tmp 备份→变异→定向跑→还原，逐轮 sha256 核证，留痕
-//   docs/tasks/TASK-057-batchD-paradigm.md §4）：
-//   变异 1「监听复活」= main.ts 恢复 statusLine click 派发 → ① 零派发计数用例红；
-//   变异 2「行盒回退」= styles.css .header-row min-height 28px → 24px → ④ 静态锚红。
-//   变异 3「拼段复活」（Issue #104）= main.ts refreshStatusLine 恢复 currentModel/thinking
-//   前缀拼段 → ② 瘦身断言红（/tmp 变异→还原，sha256 核证，TASK-062-batchG1-fix.md 留痕）。
+//   docs/tasks/TASK-064-batchG3-header.md §3）：
+//   变异 A「状态行复活」= chatPanel.ts 模板恢复 #status-line 行 → ① 退役锚红（DOM 零存在断裂）；
+//   变异 B「列化回退」= chatPanel.ts #header-col content-col 类摘除 → ② 三列同类链锚红；
+//   变异 C「tok/s 断链」= main.ts usageTitleText 去 running 段 → ⑤ 承接锚红。
 
 // @vitest-environment jsdom
 
@@ -46,9 +50,9 @@ function fileUrlToDir(u: string): string {
 }
 const root = path.join(fileUrlToDir(import.meta.url), "..", "..");
 const read = (rel: string): string => fs.readFileSync(path.join(root, rel), "utf8");
-/** 去注释可执行源（注释性提及不计——design-tokens 同口径；退役注记含旧派发字面不计）。 */
+/** 去注释可执行源（注释性提及不计——design-tokens 同口径；退役注记含旧字面不计）。 */
 const execSource = (rel: string): string =>
-  read(rel).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  read(rel).replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "").replace(/<!--[\s\S]*?-->/g, "");
 
 /** 提取单条 CSS 规则块（选择器声明域 {...}；本文件断言面的选择器均单次出现）。 */
 function cssRule(css: string, selector: string): string {
@@ -113,7 +117,9 @@ afterAll(() => {
 
 // ---------- DOM 引用与驱动 ----------
 
-const statusLineEl = (): HTMLElement => document.getElementById("status-line") as HTMLElement;
+const headerEl = (): HTMLElement => document.getElementById("header") as HTMLElement;
+const headerCol = (): HTMLElement => document.getElementById("header-col") as HTMLElement;
+const usageEl = (): HTMLElement => document.getElementById("usage-line") as HTMLElement;
 const modelNameEl = (): HTMLElement => document.getElementById("model-selector-name") as HTMLElement;
 const modelThinkingEl = (): HTMLElement => document.getElementById("model-selector-thinking") as HTMLElement;
 
@@ -136,111 +142,83 @@ function setRunState(state: string): void {
   window.dispatchEvent(new MessageEvent("message", { data: { kind: "run_state", state } }));
 }
 
-// ---------- ① 状态行零监听（零派发亲测） ----------
+// ---------- ① 状态行整行退役（#107） ----------
 
-describe("Issue #83 ① 状态行转纯展示：click/dblclick 零监听零派发", () => {
-  it("click/dblclick 亲测零派发（postMessage 计数零——无 QuickPick 触发链；#48 时代 click→switch_model/dblclick→switch_thinking 双残留退役）", () => {
-    sent.length = 0;
-    setRunState("idle"); // 事件驱动前先稳定态（ready 后 run_state 联动不误计——计数归零在投递后）
-    sent.length = 0;
-    statusLineEl().click();
-    statusLineEl().dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
-    expect(sent).toHaveLength(0); // 零派发（任一协议消息均不应产生）
-    setRunState("idle");
+describe("Issue #107 ① 状态行整行退役（idle 态不占行；全源零命中）", () => {
+  it("DOM 零存在：#status-line 无节点 + 头部恰一 .header-row（idle 态无空占行——单行头部）", () => {
+    expect(document.getElementById("status-line")).toBeNull();
+    const rows = headerEl().querySelectorAll(".header-row");
+    expect(rows.length).toBe(1); // 第二行（状态行占行）整行退役——头部单行
   });
 
-  it("webview/main.ts 可执行源零 statusLine 监听（无死接线悬空面；注释退役注记不计）", () => {
+  it("宿主模板源零命中：chatPanel.ts 可执行源无 status-line/statusLine 字面（模板写域退役判据）", () => {
+    const src = execSource("src/panel/chatPanel.ts");
+    expect(src).not.toContain("status-line");
+    expect(src).not.toContain("statusLine");
+  });
+
+  it("webview 消费链退役：main.ts 可执行源零 statusLine 引用/监听 + refreshStatusLine/STATE_TEXT 全灭（无死接线悬空面）", () => {
     const src = execSource("webview/main.ts");
-    expect(src).not.toMatch(/statusLine\.addEventListener/);
+    expect(src).not.toMatch(/statusLine/);
+    expect(src).not.toContain("refreshStatusLine");
+    expect(src).not.toContain("STATE_TEXT");
     // 派发字面零命中（switch_model/switch_thinking 全仓 webview 侧退役——见 ③ 协议兼容窗）
     expect(src).not.toContain('post({ kind: "switch_model" })');
     expect(src).not.toContain('post({ kind: "switch_thinking" })');
   });
+
+  it("CSS 规则本体退役：styles.css 剥注释后零 .status-line 规则（#83 纯展示面随整行退役；退役注记含旧字面不计——#D-10 口径）", () => {
+    const css = read("webview/styles/styles.css").replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(css).not.toMatch(/\.status-line\s*[,{]/);
+    expect(css).not.toMatch(/\.status-line:hover\s*\{/); // hover 交互规则不复活
+    expect(css).not.toMatch(/#status-line/);
+  });
 });
 
-// ---------- ② 纯展示锚（#83）+ 信息瘦身锚（#104 勘误） ----------
+// ---------- ② 头部内容列化（三列同基准对齐——不铺满面板） ----------
 
-describe("Issue #83 ②/#104 状态行：纯展示锚 + 信息瘦身（模型名/thinking 拼段退役）", () => {
-  it("title 语义：纯状态语义说明（运行状态 · 速度）——点击语义与模型段字面双退役", () => {
-    const title = statusLineEl().getAttribute("title") ?? "";
-    expect(title).not.toContain("点击"); // 交互语义字面退役（#83）
-    expect(title).not.toContain("模型"); // 模型段随拼段退役——title 收敛状态语义（#104）
-    expect(title).toContain("会话状态");
-    // 模板源码锚（宿主模板写域——title 字面唯一合法源）
-    expect(read("src/panel/chatPanel.ts")).not.toContain('title="点击切换模型"');
-    expect(read("src/panel/chatPanel.ts")).toContain('title="会话状态（运行状态 · 速度）"');
+describe("Issue #107 ② 头部内容列化（#header-col 同源 .content-col——与消息列/输入列同基准；底边线全宽保持）", () => {
+  it(".content-col 同源规则静态锚：max-width 960px + margin auto 居中链 + width 100%（三列单源——FR-CHAT-10① 口径）", () => {
+    const rule = cssRule(read("webview/styles/styles.css"), ".content-col");
+    expect(rule).not.toBe("");
+    expect(rule).toMatch(/max-width:\s*960px/);
+    expect(rule).toMatch(/margin-left:\s*auto/);
+    expect(rule).toMatch(/margin-right:\s*auto/);
+    expect(rule).toMatch(/width:\s*100%/);
   });
 
-  it("CSS 纯展示面：cursor 归位 default + .status-line:hover 下划线规则退役（源码锚）", () => {
-    const css = read("webview/styles/styles.css");
-    const rule = cssRule(css, ".status-line");
-    expect(rule).toMatch(/cursor:\s*default/);
-    expect(rule).not.toMatch(/cursor:\s*pointer/);
-    expect(css).not.toMatch(/\.status-line:hover\s*\{/); // hover 交互规则整体退役
-  });
-
-  it("信息瘦身（#104，#83 勘误）：model_info 后状态行零模型名/thinking 拼段；run_state 联动运行状态在位", () => {
-    sendModelInfo("glm-4.7", "high", "瘦身锚会话");
-    setRunState("streaming");
-    const text = statusLineEl().textContent ?? "";
-    expect(text).toContain("运行中"); // 运行状态单源在位（保留面）
-    expect(text).not.toContain("glm-4.7"); // 模型名拼段退役
-    expect(text).not.toContain("high"); // thinking 拼段退役
-    setRunState("aborted");
-    expect(statusLineEl().textContent).toContain("已中止");
-    setRunState("idle");
-  });
-
-  it("「(未设置模型)」占位随拼段退役：空 model_info 后状态行零占位字面（未设置态由底部模型钮承载）", () => {
-    sendModelInfo("", "off", "未设置锚会话");
-    setRunState("idle");
-    expect(statusLineEl().textContent).not.toContain("(未设置模型)");
-    expect(statusLineEl().textContent).toContain("空闲");
-    // 未设置态唯一承载位 = 底部模型钮占位文本（#81 交付面语义不动）
-    expect(modelNameEl().textContent).toBe("(未设置模型)");
-    expect(modelThinkingEl().textContent).toBe("");
-  });
-
-  it("底部模型钮零回退（#81 交付面 = 模型名/thinking 唯一常驻位）：model_info 按钮消费保持", () => {
-    sendModelInfo("glm-4.7", "high", "按钮锚会话");
-    expect(modelNameEl().textContent).toBe("glm-4.7");
-    expect(modelThinkingEl().textContent).toBe("· high");
-  });
-
-  it("退役面源码锚：refreshStatusLine 函数域零 currentModel/currentThinkingLevel/占位字面 + refreshHeader 状态行消费删除（按钮消费保持）", () => {
-    const src = execSource("webview/main.ts");
-    const fn = src.slice(src.indexOf("function refreshStatusLine"), src.indexOf("function setRunState"));
-    expect(fn).toContain("function refreshStatusLine"); // 切片完整性（函数在位）
-    expect(fn).not.toContain("currentModel"); // 退役面 grep 零命中（函数域）
-    expect(fn).not.toContain("currentThinkingLevel");
-    expect(fn).not.toContain("(未设置模型)"); // 占位随拼段退役
-    expect(fn).toContain("STATE_TEXT[runState]"); // 运行状态单源在位
-    // model_info 双写点：状态行消费删除 + 按钮消费保持（协议零改动）
-    const header = src.slice(src.indexOf("function refreshHeader"), src.indexOf("function formatSpeed"));
-    expect(header).toContain("function refreshHeader"); // 切片完整性（函数在位）
-    expect(header).not.toContain("refreshStatusLine()"); // 状态行消费退役（不随 model_info 重聚）
-    expect(header).toContain('modelNameEl.textContent = model || "(未设置模型)"'); // 按钮消费保持
-    expect(header).toContain("modelThinkingEl.textContent"); // #81 次文本消费保持
-  });
-
-  it("运行态 tok/s 段回归（A-④ 交付面随瘦身保持——状态行仍含实时速度段；composer-batch-a A-④ 同面）", () => {
-    let now = 7_000_000;
-    vi.spyOn(Date, "now").mockImplementation(() => now);
-    try {
-      setRunState("starting");
-      sendUsage(1_000, 200_000);
-      expect(statusLineEl().textContent).not.toContain("tok/s"); // 首样本无差值不闪 0
-      now += 2000;
-      sendUsage(3_000, 200_000); // +2000 tok / 2s = 1000 tok/s（期望值推导：样本差 / 时间差）
-      expect(statusLineEl().textContent).toMatch(/1000 tok\/s$/);
-      setRunState("idle");
-    } finally {
-      vi.restoreAllMocks();
+  it("挂载 DOM 三 col 同类链：#header-col / #messages-col / #input-col 均持 content-col 类（同规则同基准）", () => {
+    for (const id of ["header-col", "messages-col", "input-col"]) {
+      const el = document.getElementById(id) as HTMLElement | null;
+      expect(el, `#${id} 应在位`).not.toBeNull();
+      expect(el!.classList.contains("content-col"), `#${id} 应持 content-col 类`).toBe(true);
     }
+    // 列化容器位次：#header-col 为 #header 唯一内容子节点（列化内层——不铺满面板）
+    expect(headerCol().parentElement).toBe(headerEl());
+    expect(headerEl().querySelectorAll(".content-col").length).toBe(1);
+  });
+
+  it("头部行入列：.header-row 为 #header-col 子节点（列内单行——session-name/会话/新建/设置四元素与消息列同左缘基准）", () => {
+    const row = headerEl().querySelector(".header-row") as HTMLElement;
+    expect(row.parentElement).toBe(headerCol());
+    expect(row.querySelector("#session-name")).not.toBeNull();
+    expect(row.querySelectorAll(".header-actions button").length).toBe(3); // 会话/新建/设置
+  });
+
+  it("左缘同基准推导锚：#header 与 #messages 同 padding var(--sd-gap)（列容器等内边距 → 同 max-width + 同 margin auto = 左缘恒重合）", () => {
+    const css = read("webview/styles/styles.css");
+    expect(cssRule(css, "#header")).toMatch(/padding:\s*var\(--sd-gap\)/);
+    expect(cssRule(css, "#messages")).toMatch(/padding:\s*var\(--sd-gap\)/);
+  });
+
+  it("底边线全宽保持：#header 规则保留 border-bottom 面板级分隔线（列级对齐不吞并面板级视觉——列化不铺满面板判据）", () => {
+    const rule = cssRule(read("webview/styles/styles.css"), "#header");
+    expect(rule).toMatch(/border-bottom:\s*1px solid var\(--sd-border\)/);
+    expect(rule).not.toMatch(/max-width/); // 宽度收口在内层 col——#header 本体不设宽度上限
   });
 });
 
-// ---------- ③ 命令通道保留锚（QuickPick 通道不删） ----------
+// ---------- ③ 命令通道保留锚（QuickPick 通道不删；#83 交付面零改动） ----------
 
 describe("Issue #83 ③ 命令通道保留（sdysyhj.switchModel/switchThinking；#73 历史钮退役口径同族）", () => {
   it("命令面三锚：package.json contributes + extension.ts 注册 + chatPanel 委托成员", () => {
@@ -273,12 +251,12 @@ describe("Issue #83 ③ 命令通道保留（sdysyhj.switchModel/switchThinking�
   });
 });
 
-// ---------- ④ 行盒 28px 校准（双钮水平对齐） ----------
+// ---------- ④ 行盒 28px 校准（双钮水平对齐；【#107 重锚】双行 → 单行——口径保持） ----------
 
 describe("Issue #83 ④ 行盒 28px 校准（.header-row 行盒 = 按钮高；双钮水平排布 + 中线共线）", () => {
   const css = read("webview/styles/styles.css");
 
-  it(".header-row min-height 28px（24px 字符钮时代遗留值重校——行盒/按钮高度差消除）", () => {
+  it(".header-row min-height 28px（24px 字符钮时代遗留值重校——行盒/按钮高度差消除；#107 列化单行独用，口径保持）", () => {
     const rule = cssRule(css, ".header-row");
     expect(rule).toMatch(/min-height:\s*28px/);
     expect(rule).not.toMatch(/min-height:\s*24px/);
@@ -289,9 +267,9 @@ describe("Issue #83 ④ 行盒 28px 校准（.header-row 行盒 = 按钮高；�
     const rule = cssRule(css, ".header-actions button");
     expect(rule).toMatch(/width:\s*28px/);
     expect(rule).toMatch(/height:\s*28px/);
-    // 挂载 DOM 三钮在位（header-convergence 同锚——【#86 重锚】两钮 → 三钮：会话钮入首位）
+    // 挂载 DOM 三钮在位（header-convergence 同锚——#86 会话钮入首位）
     const buttons = [...document.querySelectorAll(".header-actions button")];
-    expect(buttons.map((b) => b.id)).toEqual(["btn-sessions", "btn-new", "btn-settings"]); // 【#86 重锚】会话钮入首位（头部全局导航三钮）
+    expect(buttons.map((b) => b.id)).toEqual(["btn-sessions", "btn-new", "btn-settings"]);
   });
 
   it(".header-actions 显式行向容器：inline-flex + align-items center + gap xs（display:grid 钮块级堆叠根因修——双钮恒水平并列）", () => {
@@ -304,5 +282,48 @@ describe("Issue #83 ④ 行盒 28px 校准（.header-row 行盒 = 按钮高；�
   it(".session-name line-height 28px 校准（13px/600 行内文字与 28px 行盒/按钮中线视觉共线）", () => {
     const rule = cssRule(css, ".session-name");
     expect(rule).toMatch(/line-height:\s*28px/);
+  });
+});
+
+// ---------- ⑤ tok/s 承接锚（#107：状态行退役后 running 态速度唯一可见面 = 用量指示 title） ----------
+
+describe("Issue #107 ⑤ 实时 tok/s 并入用量指示 hover title（④ #109 联动位；A-④ 测量面语义原样）", () => {
+  it("running 态样本差值入 title 追加段（+2000 tok / 2s = 1000 tok/s）；首样本无段不闪 0", () => {
+    let now = 7_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    try {
+      setRunState("starting");
+      sendUsage(1_000, 200_000);
+      expect(usageEl().title).not.toContain("tok/s"); // 首样本无差值 → 无段
+      now += 2000;
+      sendUsage(3_000, 200_000); // +2000 tok / 2s = 1000 tok/s（样本差 / 时间差）
+      expect(usageEl().title).toContain("生成速度：1000 tok/s");
+      // 三行聚合基线保持（#81 交付面）——tok/s 为追加段不吞并原三行
+      const lines = usageEl().title.split("\n");
+      expect(lines[0]).toContain("上下文用量");
+      expect(lines[1]).toContain("当前模型");
+      expect(lines[2]).toContain("会话");
+      setRunState("idle");
+      expect(usageEl().title).not.toContain("tok/s"); // idle 翻转段即撤（不留「上轮」段）
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("底部模型钮零回退（#81/#104 交付面 = 模型名/thinking 唯一常驻位）：model_info 按钮消费保持", () => {
+    sendModelInfo("glm-4.7", "high", "按钮锚会话");
+    expect(modelNameEl().textContent).toBe("glm-4.7");
+    expect(modelThinkingEl().textContent).toBe("· high");
+    // 模型名/thinking 零状态行回潮：头部单行内无模型字面（状态行载体已退役）
+    expect(headerEl().textContent ?? "").not.toContain("glm-4.7");
+  });
+
+  it("「(未设置模型)」占位唯一承载位 = 底部模型钮（#104 拼段退役口径随 #107 载体退役保持）", () => {
+    sendModelInfo("", "off", "未设置锚会话");
+    setRunState("idle");
+    expect(modelNameEl().textContent).toBe("(未设置模型)");
+    expect(modelThinkingEl().textContent).toBe("");
+    expect(headerEl().textContent ?? "").not.toContain("(未设置模型)");
+    expect(headerEl().textContent ?? "").not.toContain("空闲"); // idle 占行字面零回潮
   });
 });

@@ -201,7 +201,9 @@ body {
 
 /* ---------- 内容列（FR-CHAT-10 ①） ---------- */
 /* 消息区与输入区（含底部模型选择器与上下文用量行）共享同一内容列：
-   最大宽度 960px，水平居中（左右外边距 auto），面板更宽时两侧留白相等。 */
+   最大宽度 960px，水平居中（左右外边距 auto），面板更宽时两侧留白相等。
+   Issue #107 头部入列：#header-col 同源第四消费面（三列同基准对齐——头部内容列化，
+   底边线保持全宽——列级对齐与面板级分隔线分层）。 */
 
 .content-col {
   max-width: 960px;
@@ -213,6 +215,8 @@ body {
 /* ---------- 头部（FR-CHAT-08 状态区） ---------- */
 
 #header {
+  /* Issue #107 头部内容列化：宽度对齐交给内层 .content-col（#header-col，960px 同源）——
+     头部元素与消息列/输入列三列同基准；本规则保留面板级视觉（padding + 全宽底边线 + 背景）。 */
   padding: var(--sd-gap);
   border-bottom: 1px solid var(--sd-border);
   background: var(--sd-bg);
@@ -224,7 +228,7 @@ body {
   justify-content: space-between;
   gap: var(--sd-gap);
   /* Issue #83：行盒 28px 校准——#73 图标钮 28×28 落地后行盒未重校（24px 字符钮时代遗留值）；
-     容纳按钮高，消除行盒/按钮高度差（双行 header-row 共用同口径，行韵律一致）。 */
+     容纳按钮高，消除行盒/按钮高度差（#107 列化后单行独用，行韵律口径保持）。 */
   min-height: 28px;
 }
 
@@ -279,19 +283,9 @@ body {
   background: var(--sd-hover-fill);
 }
 
-/* Issue #83：状态行转纯展示——click→switch_model/dblclick→switch_thinking 双监听退役
-   （模型切换行内唯一入口 = 底部模型菜单 #78 域；命令面板 sdysyhj.switchModel/switchThinking
-   通道保留）。cursor:pointer 与 hover 下划线随交互面退役；refreshStatusLine 拼段零改动。 */
-.status-line {
-  font-size: var(--sd-font-sm);
-  /* Issue #87 ③：小字号标签面字距收紧（状态行面）。 */
-  letter-spacing: var(--sd-letter-spacing);
-  opacity: 0.85;
-  cursor: default;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+/* Issue #107 状态行整行退役：.status-line 规则随 #status-line DOM/监听全删（idle 态「空闲」
+   占行噪音退役——运行态由发送钮双态（#77）承载；实时 tok/s 并入用量指示 hover title，
+   承接实现 = webview/main.ts usageTitleText 聚合段）。 */
 
 /* ---------- 消息流 ---------- */
 
@@ -2111,6 +2105,10 @@ pre code.hljs {
   align-items: center;
   gap: 6px;
   width: 100%;
+  /* Issue 108 布局收口（min 宽守卫族，105 双轴守卫同款纪律）：行级 min-width:0 +
+     overflow:hidden——长标题/长元信息撞不开行盒（jsdom 布局盲区，静态锚兜底）。 */
+  min-width: 0;
+  overflow: hidden;
   text-align: left;
   background: transparent;
   border: none;
@@ -2121,6 +2119,12 @@ pre code.hljs {
   font-size: var(--sd-font-md);
   /* Issue #87 ④：列表条目紧凑档行高（1.45——列表面分档）。 */
   line-height: var(--sd-leading-compact);
+}
+
+/* Issue 108 条目间分隔线（border-subtle）：两行卡式结构的视觉分层（分组标签/新建入口
+   自带分隔位不叠加——新建入口 .session-new-row 既有 border-top 同值域收敛）。 */
+.session-item + .session-item {
+  border-top: 1px solid var(--sd-border-subtle);
 }
 
 .session-item:hover,
@@ -2137,14 +2141,28 @@ pre code.hljs {
 .session-item-main {
   flex: 1;
   min-width: 0;
+  /* Issue 108：列级收口（title 行/meta 行溢出面归零——meta 超长截断不撞开行盒）。 */
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 1px;
 }
 
+/* Issue 108 两行卡式主行（参考对齐）：状态点 + 会话名 ellipsis + 当前 ✓ 同行——
+   行内 flex 收口守卫族与外层同款（min-width:0）。 */
+.session-item-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
 .session-item-title {
   /* Issue #87 ⑤：列表条目名 UI 字重 500（与正文 400 形成层级）。 */
   font-weight: var(--sd-font-medium);
+  /* Issue 108：主行名列收口（flex:1 + min-width:0 + 三件套——长会话名截断不撞行）。 */
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2154,6 +2172,9 @@ pre code.hljs {
   font-size: var(--sd-font-xs);
   color: var(--sd-fg-muted);
   white-space: nowrap;
+  /* Issue 108：次行收口（相对时间 + 消息数——超长截断不撞开行盒）。 */
+  overflow: hidden;
+  text-overflow: ellipsis;
   /* Issue #87 ③：小字号标签面字距收紧（时间戳面）。 */
   letter-spacing: var(--sd-letter-spacing);
 }
@@ -2170,11 +2191,16 @@ pre code.hljs {
   font-weight: var(--sd-font-medium);
 }
 
-/* 状态点：默认空心环；运行中脉动；完成未读实心 */
+/* 状态点：默认空心环；运行中脉动；完成未读实心。
+   Issue 108 对齐归族（与工具卡状态色系统一——同行首行文字带）：两行卡式下点随主行——
+   align-self:flex-start + margin-top 光学居中（title 行盒 ≈ 17px（md 12px × 1.45 紧凑档），
+   (17−8)/2 ≈ 4.7 → 取 5px；行级 align-items:center 遂行覆盖）。 */
 .session-dot {
   width: 8px;
   height: 8px;
   flex-shrink: 0;
+  align-self: flex-start;
+  margin-top: 5px;
   border-radius: 50%;
   background: transparent;
   border: 1px solid var(--sd-fg-faint);
