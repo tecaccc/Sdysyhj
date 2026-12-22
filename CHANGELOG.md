@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.27 — 无障碍/键盘批 B(#97~#100)
+
+- **模型弹层键盘 3/3**(#97,U-06):CommandMenuState 第三实例全套——↑↓ 环绕导航 + Enter 选中(selectModelItem 单源内聚 #80 运行态守卫:锁定行聚焦零派发) + Esc 关闭还焦 + models_list 晚到同步
+- **计量表角色分离**(#98,U-07):#usage-line role=button(交互)+ valuenow/min/max 迁内层 .usage-bar-fill(role=meter)+ aria-valuetext 全量描述保留
+- **反馈区 live region**(#99,U-08):#errors role=log + 错误卡 role=alert + toast/banner role=status——屏幕阅读器不再静默(对照 #messages aria-live 先例)
+- **焦点反馈 22 面**(#100,U-09)::focus-visible 清单 14→22 面(补 #btn-send/#usage-line/.settings-三钮/.toolcard-copy/.toolcard-fold-toggle/.error-dismiss),零死选择器
+- 追溯:任务单 TASK-055(批次 B,断点恢复轮——429 配额中断 + 变异残留事故 §6-7 留痕,/tmp 备份还原 sha256 核证);核验 report-batchB-t97-100 PASS(独立核验 fresh context/r12 干净检出;五向变异红含自创守卫载荷红;对抗回归 8 文件 127 例全绿;重锚 6/6 判从严)
+
 ## 0.1.26 — 行为缺陷修正批 A + #82 hidden 守卫(#92~#95)
 
 - **发送钮判据并入 chip 面**(#92,U-01):nothingToCompose 共享判据,发送/搁置单源同读——空正文+chip>0 钮亮可发(点击与 Enter 一致);空且零 chip 仍禁用
