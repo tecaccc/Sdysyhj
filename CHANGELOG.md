@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.33 — 全清批 G2:统一滚动容器 + 字体可配置(#103/#106)
+
+- **统一滚动容器**(#103):#app-shell 唯一滚动(overflow-y:auto + scrollbar-gutter:stable)+ #messages 内层滚动双退 + 输入区入流末元素——滚动条贯穿全高可拉到文本框下方;FR-CHAT-09 跟随锚点迁壳层(MutationObserver 观察面扩展);#105 min-height 守卫双锚并立兼容保留
+- **字体大小可配置**(#106):五档字阶相对化系数 0.77/0.85/0.92/1.0/1.08(13px 基号零漂移)+ `sdysjhj.fontSize`/`sdysyhj.monospaceFontSize` 两配置键(设置屏「外观」分组双 stepper + 上界铡止 + 写后热推 + 外部直改监听 + webview 热更链)+ config 载荷两可选字段(union 28 不变,纯追加)
+- 追溯:任务单 TASK-063(全清批末单,「全部处理掉」批收官);核验 report-batchG2-t103-106 PASS(r18 干净检出;#103 八面锚 + #106 九面锚;4 轮变异 8 红含两自创;协议 diff 恰 +7 行纯追加亲证;对抗回归 10 文件 176 例)
+
 ## 0.1.32 — 滚动链修复+状态行瘦身批 G1(#105/#104)
 
 - **旧会话输入框被裁修复**(#105,BUG):#chat-main 补 min-height:0(与 min-width:0 成对)——#86 单列回归的 flex 滚动链断裂终结(长历史会话内容撑爆把输入区挤出视口);#messages 链完整零新增
