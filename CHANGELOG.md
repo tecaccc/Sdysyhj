@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.30 — 队列末批 E:侧栏头部化 + 排版五项(#86/#87)
+
+- **会话列表收敛头部下拉**(#86):#session-sidebar 整体退役(220px 展开/30px 图标条 + 420px 断点种子 + matchMedia 守卫)→ #btn-sessions(SVG 列表形 + caret + 运行徽标点) + sessions-menu 弹层(CommandMenuState 第五实例,#97 键盘协议复用;头部向下锚变体);--sd-transition-move 随侧栏唯一消费面同步退役(P-09 双清单:退役完备 grep 判据 + 22 例能力去向声明);sessions_list/switch_session/new_session 协议零改动
+- **排版舒适度五项**(#87):font-size-adjust 0.5 跨平台 x-height 归一(body+input,24 处 mono 载体 none 复位对锁防代码区缩码)/font-synthesis:none 禁合成粗体/字距应用面 1→14(时间戳/徽标/节标签)/UI 行高 1.4+1.45 双档铺开/UI 字重 500 铺 8 处——正文行高 1.7 零回退
+- 追溯:任务单 TASK-058(队列末批);核验 report-batchE-t86-87 PASS(独立核验 fresh context/r15 干净检出;五向变异 9 红含自创对锁/弹层锚;对抗回归 13 文件 245 例;CommandMenuState 恰五实例 + 协议域零触碰亲证)
+
 ## 0.1.29 — 范式统一批 D(#83/#84/#85)
 
 - **状态行纯展示**(#83):QuickPick 双残留退役(click/dblclick 监听 + 宿主 switch case,协议成员保留兼容),命令面板通道保留,title 语义更新,行盒 28px 校准(display:grid 纵向堆叠根因修)——FR-MOD-01① 载体澄清随批落地(requirements v0.10/澄清 #20:状态栏纯展示 + 双等价操作入口)
