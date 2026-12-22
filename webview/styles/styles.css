@@ -545,12 +545,15 @@ body {
 }
 
 /* Issue #53 阶段三:附件 chip 行(Composer 上下文可视化;发送时展开为正文文本) */
+/* Issue #94（U-03）：行迁「壳之上」族位（#input-col 内、.input-shell 之前——DOM 序由
+   main.ts 注入；行内不再与 textarea 行向争宽）+ 收缩面 min-width:0（窄面板可收缩不溢出）。 */
 .att-chip-row {
   display: flex;
   flex-wrap: wrap;
   gap: var(--sd-space-xs);
   align-items: center;
   margin-bottom: var(--sd-space-xs);
+  min-width: 0;
 }
 
 .att-chip {
@@ -1028,10 +1031,17 @@ body {
   min-width: 0;
 }
 
+/* Issue #78：模型行主行 name 列。Issue #95（U-04）：补 ellipsis 三件套
+   （overflow:hidden + text-overflow:ellipsis + min-width:0）——与同卡次行
+   .model-item-desc 同标（修复前仅 nowrap：长 id ≈288px > 菜单净宽 244px 横滚溢出），
+   全名兜底由 buildItem 的 title 承载（main.ts）。 */
 .model-item-name {
   font-family: var(--sd-font-mono);
   font-weight: var(--sd-font-semibold);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 /* Issue #78：当前模型实心勾选标记（替换原 ✓ 文字前缀——标记样式类，主题色）。 */
@@ -1374,8 +1384,10 @@ body {
 }
 
 /* A-⑦：恢复自草稿的 chip（含长粘贴原文）以 ellipsis 收口，防长文撑破 chip 行。 */
+/* Issue #94（U-03）：max-width 收窄 280px → min(280px, 50%)——宽面板 280px 帽不变，
+   窄面板随列宽 50% 收缩（行已迁壳上，此处再保险窄面板单 chip 不推溢）。 */
 .att-chip {
-  max-width: 280px;
+  max-width: min(280px, 50%);
 }
 
 .att-chip-label {

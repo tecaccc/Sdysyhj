@@ -202,7 +202,7 @@ describe("Issue #76 ① 触发与状态机（@ 前字符行首/空白判别保�
     expect(fileMenuEl().hidden).toBe(false);
   });
 
-  it("①-5 选中插入：@token 整段替换 + 光标归位尾后 + att-chip 联动（Enter 与 mousedown 双通道）", () => {
+  it("①-5 选中插入：@token 整段替换 + 光标归位尾后 + 行内引用单载体（Enter 与 mousedown 双通道）", () => {
     sent.length = 0;
     typeTo("帮我看 @ma");
     pushFileList(OPEN, WORKSPACE);
@@ -210,16 +210,17 @@ describe("Issue #76 ① 触发与状态机（@ 前字符行首/空白判别保�
     expect(inputEl().value).toBe("帮我看 @src/main.ts ");
     expect(inputEl().selectionStart).toBe(inputEl().value.length); // 光标归位（token 尾后）
     expect(fileMenuEl().hidden).toBe(true); // 选中后关闭（cmd-menu ③④ 同构）
-    // att-chip 联动（去重复用；@选择面零改动——webview-batch-c file_ref 例同判）
-    const chips = [...document.querySelectorAll(".att-chip")];
-    expect(chips.length).toBeGreaterThan(0);
-    expect((chips[0] as HTMLElement).textContent).toContain("src/main.ts");
-    // 再次选中同文件：chip 去重零增（addAttachChip 去重内建）
-    const chipCount = chips.length;
+    // 【#93/U-02 重锚归因】原断言锚定「att-chip 联动（chip 同步加）」——该行为本体即
+    // chipPrefix 同串双载缺陷（选中后 prompt 中该路径两份）；Issue #93 裁决方向 a：行内
+    // 引用单载体，选中不再加 chip（粘贴展开先例同构；裁决注记 docs/tasks/
+    // TASK-054-batchA-behavior.md §1）。重锚断言语义不减：行内终态在位 + 零 chip。
+    expect([...document.querySelectorAll(".att-chip")]).toHaveLength(0);
+    // 再次选中同文件：零 chip 维持（【#93 重锚】单载体下重复选中只重写行内 token）
     typeTo("帮我看 @ma");
     pushFileList(OPEN, WORKSPACE);
     pressKey("Enter");
-    expect([...document.querySelectorAll(".att-chip")].length).toBe(chipCount);
+    expect(inputEl().value).toBe("帮我看 @src/main.ts ");
+    expect([...document.querySelectorAll(".att-chip")]).toHaveLength(0);
   });
 
   it("①-6 无匹配隐藏 + 空组数据隐藏（菜单开合单源 = 状态机 isOpen）", () => {
@@ -380,8 +381,9 @@ describe("Issue #76 ④ 目录语义（尾 / 浏览态 + ./ 根语义）", () =>
     pressKey("Enter");
     expect(inputEl().value).toBe("@src/main.ts "); // 前缀保持 + 闭合空格（entry.path 全路径）
     expect(fileMenuEl().hidden).toBe(true);
-    const chips = [...document.querySelectorAll(".att-chip")];
-    expect((chips[chips.length - 1] as HTMLElement).textContent).toContain("src/main.ts");
+    // 【#93/U-02 重锚归因】原断言锚定 chip 联动（选中后 att-chip 含 src/main.ts）——
+    // Issue #93 方向 a：行内引用单载体，选中不加 chip（重锚语义不减：行内终态 + 零 chip）
+    expect([...document.querySelectorAll(".att-chip")]).toHaveLength(0);
   });
 });
 
@@ -467,12 +469,16 @@ describe("Issue #76 ⑤ 拖拽投放（input-shell drop 目标 + 宿主解析 + 
     expect(document.querySelectorAll(".att-chip").length).toBe(chipsBefore + 1);
   });
 
-  it("⑤-6 @ 选择面 file_ref（无 source）零回退：chip + 光标插入既有行为保持", () => {
+  it("⑤-6 @ 选择面 file_ref（无 source）单载体：行内光标插入保持 + 零 chip（#93 重锚）", () => {
+    // 基线清零：⑤-5 遗留 chip 经生产删除钮移除（attachChips 状态与 DOM 同步）
+    for (const x of [...document.querySelectorAll(".att-chip-x")]) (x as HTMLElement).click();
     inputEl().value = "";
-    inputEl().setSelectionRange(0, 0);
     hostMessage({ kind: "file_ref", path: "src/a.ts" });
     expect(inputEl().value).toContain("@src/a.ts "); // 行内光标插入保持（webview-batch-c 判据同源）
-    expect([...document.querySelectorAll(".att-chip")].length).toBeGreaterThan(0);
+    // 【#93/U-02 重锚归因】原断言「chip + 光标插入既有行为保持」锚定双载体行为本体（chip
+    // 同步加 = chipPrefix 同串双载）；Issue #93 方向 a：无 source 分支仅行内插入（chip 撤）。
+    // 宿主侧该分支已不可达（#76 后仅回发 source:"drop"），防御性同向单载体化。
+    expect([...document.querySelectorAll(".att-chip")]).toHaveLength(0);
   });
 });
 

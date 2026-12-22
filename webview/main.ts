@@ -51,7 +51,10 @@ const attChipRow = document.createElement("div");
 attChipRow.id = "att-chip-row";
 attChipRow.className = "att-chip-row";
 attChipRow.hidden = true;
-document.getElementById("input-shell")!.insertBefore(attChipRow, document.getElementById("input")!);
+// Issue #94（U-03）：注入位迁「壳之上」族位（#input-col 内、.input-shell 之前）——原注
+// 入行在 .input-shell 内 #input 之前（行向 flex 无 wrap：chip 与 textarea 争宽溢出）。
+// 实际挂载在下方 shell-output-row 注入之后（壳上族位殿后行，保持与旧位紧邻输入框的
+// 视觉邻接）；此处仅声明，见 main.ts 壳上族位注入处（带 #94 归因）。
 const cmdMenuEl = document.getElementById("cmd-menu") as HTMLElement;
 const modelBtn = document.getElementById("model-selector") as HTMLButtonElement;
 const modelNameEl = document.getElementById("model-selector-name") as HTMLElement;
@@ -409,6 +412,16 @@ shellOutputRow.className = "shell-output-row";
 shellOutputRow.hidden = true;
 inputCol.insertBefore(shellOutputRow, inputShell);
 
+// Issue #94（U-03）：附件 chip 行迁出输入壳——「壳之上」族位注入（#input-col 内、
+// .input-shell 之前；queue-row/draft-row/shell-output-row 同域先例见上方 insertBefore 链）。
+// 原注入位在 .input-shell 内 #input 之前：壳为行向 flex 无 wrap，窄面板下 .att-chip
+// （max-width 帽）与 #input min-content 行向争宽溢出（U-03 量化：300px 面板溢出 ≈202px
+// 被 body overflow:hidden 裁切）。迁出后壳内仅余 textarea + 弹层（cmd-menu/file-menu），
+// 行向争宽面退役；族内殿后行（shell-output-row 之后、壳之前）保持与旧位紧邻输入框的视觉
+// 邻接。载体 id/类不变——paste-badge/file-menu/merge-send-stop 域断言面零回退（DOM 序
+// 重锚归因 #94，新位锚在 test/unit/webview-batchA-behavior.test.ts ①）。
+inputCol.insertBefore(attChipRow, inputShell);
+
 function refreshShellOutputRow(): void {
   shellOutputRow.innerHTML = "";
   if (!shellIncludeInContext || shellOutputs.length === 0) {
@@ -741,6 +754,11 @@ function setRunState(state: RunState): void {
 function refreshSendEnabled(): void {
   const running = isRunning();
   const empty = inputEl.value.trim().length === 0;
+  // Issue #92（U-01）：发送/搁置钮共源判据「无物可组帧」= 空正文且零 chip。此前双标：
+  // sendBtn 仅看正文、一行之下 asideBtn 兼看 chip 面——「idle×空正文×chip>0」钮死而 Enter
+  // 可发（sendInput chipPrefix 组帧照发）。提取共享判据单源同读（防再漂移）；钮亮后点击
+  // 与 Enter 行为一致。#48 反向语义不回潮：空正文且零 chip 仍 disabled。
+  const nothingToCompose = empty && attachChips.length === 0;
   sendBtn.classList.toggle("running", running); // 双态单源：盘色/图标/呼吸随类切换（CSS 域）
   if (running) {
     sendBtn.disabled = stopAbortInFlight; // 停止恒态：仅在途禁用（空输入不影响可停止性）
@@ -748,12 +766,12 @@ function refreshSendEnabled(): void {
     sendBtn.setAttribute("aria-label", label);
     sendBtn.title = label;
   } else {
-    sendBtn.disabled = empty;
+    sendBtn.disabled = nothingToCompose; // Issue #92：并入 chip 面（与 asideBtn 单源）
     sendBtn.setAttribute("aria-label", "发送");
     sendBtn.title = "发送";
   }
-  // A-⑦：搁置钮可用性 = 输入框或 chip 行有内容（空输入无物可搁）
-  asideBtn.disabled = empty && attachChips.length === 0;
+  // A-⑦：搁置钮可用性 = 输入框或 chip 行有内容（空输入无物可搁；#92 共源判据同读）
+  asideBtn.disabled = nothingToCompose;
 }
 
 /** Issue #48：textarea 自动增高——JS 只测内容高（scrollHeight），
@@ -1592,10 +1610,13 @@ function renderFileMenu(): void {
 }
 
 /**
- * 选中插入（@token 整段替换 + att-chip 联动零改动）：文件项 → token 替换为
- * `@` + 相对路径 + 空格（光标归位尾后，与既有 file_ref 插入终态同形）+ addAttachChip
- * 去重复用；目录项 → token 替换为 `@` + 目录路径（尾 /，不闭合——续浏览态）。
- * 选中后经 updateFileMenu 自源重算（文件项 token 闭合 → 菜单关；目录项 → 子项列取）。
+ * 选中插入（@token 整段替换，行内引用单载体）：文件项 → token 替换为
+ * `@` + 相对路径 + 空格（光标归位尾后，与既有插入终态同形）；目录项 → token 替换为
+ * `@` + 目录路径（尾 /，不闭合——续浏览态）。选中后经 updateFileMenu 自源重算
+ * （文件项 token 闭合 → 菜单关；目录项 → 子项列取）。
+ * Issue #93（U-02）：行内替换后不再 addAttachChip——sendInput chipPrefix 会把同串再拼
+ * 一份（2N 行双载）。@ 选中正文即为载体，与粘贴展开先例（展开 = 原文回输入框 + 撤 chip）
+ * 同构单载体；chip 通道保留给无光标语语境（拖放 file_ref(source:"drop")/粘贴折叠/草稿恢复）。
  */
 function selectFileMenuItem(node: FileMenuNode): void {
   const value = inputEl.value;
@@ -1611,7 +1632,8 @@ function selectFileMenuItem(node: FileMenuNode): void {
   const tokenEnd = Math.min(at + 1 + mentionWord.length, value.length);
   inputEl.value = value.slice(0, at) + "@" + insertText + closing + value.slice(tokenEnd);
   inputEl.selectionStart = inputEl.selectionEnd = at + 1 + insertText.length + closing.length;
-  if (node.type === "group") addAttachChip(`@${node.entry.path}`); // att-chip 联动（去重内建零改动）
+  // Issue #93（U-02）：行内引用单载体——不加 chip（chipPrefix 同串双载修复；裁决注记见
+  // docs/tasks/TASK-054-batchA-behavior.md §1，方向 a）
   refreshShellMode(); // 程序化改值同源刷新变身态（insertAtCursor 同口径）
   updateFileMenu();
   inputEl.focus();
@@ -1923,6 +1945,9 @@ function renderModelMenu(models: ModelSummary[] | null): void {
     const name = document.createElement("span");
     name.className = "model-item-name";
     name.textContent = label;
+    // Issue #95（U-04）：长 id 截断后的全名兜底——title 与 textContent 同源全 label（静态
+    // 属性挂载即达，无需事件层；hover 全名可达性与 chip title 同口径）
+    name.title = label;
     main.appendChild(name);
     if (isCurrent) {
       // 当前模型实心勾选标记（替换原 ✓ 文字前缀——标记样式类，主题色）
@@ -2919,8 +2944,11 @@ function handleHostMessage(raw: unknown): void {
         addAttachChip(`@${msg.path}`);
         break;
       }
-      // Issue #53 阶段三:附件 chip 可视化(既有回填正文保留,chip 同步生成)——@ 选择面零改动
-      addAttachChip(`@${msg.path}`);
+      // Issue #93（U-02）：无 source 的 file_ref 同为「chip + 行内」同串双载注入点（旧宿主
+      // 机制，#76 后宿主仅回发 source:"drop"，本分支防御性保持）——行内引用单载体化：仅
+      // insertAtCursor（chipPrefix 同串双载撤）；chip 通道保留给拖放分支（source:"drop"）。
+      // 亲读裁决注记：docs/tasks/TASK-054-batchA-behavior.md §1（TASK-031-stage3:12 规格句
+      // 随批澄清方向同步在档）。
       insertAtCursor(`@${msg.path} `, true); // insertAtCursor 内刷新 C-⑩ 变身态
       break;
     }

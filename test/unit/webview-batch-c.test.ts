@@ -532,9 +532,11 @@ describe("R-52/F-1 空正文拦发：待发送 shell 输出在场 × 空输入 E
 
   it("附件 chip 面豁留（阶段三语义）：空输入 × chip 在场 Enter 照常发（chip = 用户显式附加动作，非自动入待发面）", () => {
     resetShellFixtures();
-    window.dispatchEvent(new MessageEvent("message", { data: { kind: "file_ref", path: "src/a.ts" } }));
-    // file_ref → attach chip + 光标插入 @src/a.ts（insertAtCursor 注入正文）——豁留判读的
-    // 前提是 chip 显式动作面；本用例锚定「chip 前缀 + 正文」既有通道不受 F-1 拦发影响
+    window.dispatchEvent(new MessageEvent("message", { data: { kind: "file_ref", path: "src/a.ts", source: "drop" } }));
+    // 【#93 重锚归因】chip 构造通道改用 file_ref(source:"drop")——拖放 chip 单载体（原
+    // 无 source 分支已随 #93 方向 a 单载体化：仅行内插入、chip 撤）。豁留判读的前提是
+    // chip 显式动作面（本用例意图不变：chip 在场 × 空输入 Enter 照常发，chip 前缀 + 正文
+    // 既有通道不受 F-1 拦发影响）
     typeText("");
     inputEl().setSelectionRange(0, 0);
     // 显式构造纯 chip 承载面：正文清空、chip 在场（粘贴折叠同构）
