@@ -6,8 +6,11 @@
 //     clamp 双向（一行基线地板 / 视口 60% 上限——jsdom clientHeight 0 → 176 下限档确定值）；
 //     双击复位一行基线；拖拽期 body.input-resizing 禁选区类开合。
 //   ③ 持久化闭环：setState 载荷 inputRestHeight 字段 + getState 恢复（形状校验）。
-//   ④ CSS 契约：.input-resizer 命中条/把手 token 全引用 + #input 一行基线推导式与
+//   ④ CSS 契约：.input-resizer 命中条 token 全引用 + #input 一行基线推导式与
 //     max-height:none（上限单源 JS 锚——剥注释可执行源）。
+// 【#118 重锚（人类观感修订：三横条常显丑）】把手退役：④ 把手存在断言重锚为退役断言
+//   （CSS 规则零残留 + DOM 零注入）；边界 hover ns-resize 通道保持锚定（隐形化后唯一
+//   可发现性通道——命中条 cursor 即拖拽通道，拖拽逻辑零改动）。
 // 挂载口径：ChatPanel.getHtml 真实模板 + 冻结入口源码直载（input-area.test.ts 同链路）。
 // P-10 变异自证红点（演练留痕任务单）：
 //   变异 1「去地板」= autoGrowInput 去 max(content, rest) → ① 地板复位用例红；
@@ -108,10 +111,10 @@ function drag(clientFrom: number, clientTo: number): void {
 // ---------- ① 一行基线（boot 归一 + autoGrow 地板语义） ----------
 
 describe("Issue #117 ① 一行基线 + autoGrow 地板语义", () => {
-  it("boot 归一：模块载入即显式地板 px（模板 rows=2 初值收敛）+ 拖拽把手在位（壳内首位）", () => {
+  it("boot 归一：模块载入即显式地板 px（模板 rows=2 初值收敛）+ 拖拽命中条在位（壳内首位）", () => {
     const bootHeight = inputEl().style.height;
     expect(bootHeight, "boot 应为显式地板 px").toMatch(/^\d+(\.\d+)?px$/);
-    expect(resizerEl(), "拖拽把手应在位").not.toBeNull();
+    expect(resizerEl(), "拖拽命中条应在位（#118 隐形把手——逻辑面零改动）").not.toBeNull();
     expect(resizerEl().parentElement?.id).toBe("input-shell"); // 壳顶命中条
     expect(inputShellFirst()).toBe("input-resizer"); // 壳内首位（绝对定位命中条不参与行内序）
   });
@@ -206,7 +209,7 @@ describe("Issue #117 ③ 持久化闭环", () => {
 // ---------- ④ CSS 契约（命中条 / 把手 / 一行基线推导式 / 上限单源 JS 锚） ----------
 
 describe("Issue #117 ④ CSS 契约 + 上限单源锚", () => {
-  it(".input-resizer 命中条：壳顶 8px 全宽 + ns-resize + touch-action none + 把手 token 全引用（零裸色）", () => {
+  it(".input-resizer 命中条：壳顶 8px 全宽 + ns-resize + touch-action none（#118 把手退役——隐形把手）", () => {
     const css = read("webview/styles/styles.css");
     const rule = (css.match(/\.input-resizer\s*\{[^}]*\}/) ?? [""])[0];
     expect(rule).not.toBe("");
@@ -214,12 +217,21 @@ describe("Issue #117 ④ CSS 契约 + 上限单源锚", () => {
     expect(rule).toMatch(/top:\s*0/);
     expect(rule).toMatch(/cursor:\s*ns-resize/);
     expect(rule).toMatch(/touch-action:\s*none/);
-    const grip = (css.match(/\.input-resizer-grip\s*\{[^}]*\}/) ?? [""])[0];
-    expect(grip).toMatch(/background:\s*var\(--sd-fg-muted\)/); // muted 常显可发现性
-    const hover = (css.match(/\.input-resizer:hover \.input-resizer-grip\s*\{[^}]*\}/) ?? [""])[0];
-    expect(hover).toMatch(/background:\s*var\(--sd-fg\)/); // hover 转全 fg（单色族色阶）
     const resizing = (css.match(/body\.input-resizing\s*\{[^}]*\}/) ?? [""])[0];
     expect(resizing).toMatch(/user-select:\s*none/); // 拖拽期禁选区
+  });
+
+  it("Issue #118 把手退役：三横条 DOM/CSS 双退役锄 + 边界 hover ns-resize 通道保持", () => {
+    // DOM 退役锄：命中条在位但零把手子节点（变异「把手复活」= 重新注入 grip DOM 即红）
+    expect(resizerEl().querySelector(".input-resizer-grip"), "#118 三横条把手 DOM 退役").toBeNull();
+    expect(resizerEl().firstElementChild, "#118 命中条零子节点").toBeNull();
+    // CSS 退役锄：把手规则零残留（常显三横条 + hover 变色规则同步退役——复活即红）
+    const css = read("webview/styles/styles.css");
+    expect(css.match(/\.input-resizer-grip/), "#118 把手 CSS 规则零残留").toBeNull();
+    // 边界 hover 通道：壳顶 8px 命中条保持 ns-resize（把手隐形化后唯一可发现性通道）
+    const rule = (css.match(/\.input-resizer\s*\{[^}]*\}/) ?? [""])[0];
+    expect(rule).toMatch(/height:\s*8px/); // 边界边缘带几何（top:0 锚见上例）
+    expect(rule).toMatch(/cursor:\s*ns-resize/); // 输入壳顶部边缘 hover 即拖拽通道
   });
 
   it("上限单源 JS 锚：inputMaxHeightPx = max(176, 视口 60%)（#48 上限语义保留为下限档）+ #input max-height:none", () => {

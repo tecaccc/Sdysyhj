@@ -910,17 +910,17 @@ function currentInputHeightPx(): number {
 
 // ---------- Issue #117：输入框拖拽调高（壳顶命中条 + window 级 move/up 接线） ----------
 
-/** 拖拽把手（.input-resizer 壳顶 8px 全宽命中条；webview 层手术创建——chatPanel 模板零改动，
+/** 拖拽命中条（.input-resizer 壳顶 8px 全宽；webview 层手术创建——chatPanel 模板零改动，
  *  #58 批次 A 同口径）。window 级 pointermove/pointerup 接线（不依赖 setPointerCapture——
  *  jsdom 无 PointerEvent 构造器，测试以 MouseEvent 载体同型触发；生产 Chromium 原生指针事件）。
- *  上拽增高 / 下拽收低；双击复位一行基线；拖拽期 body.input-resizing 全局禁选区。 */
+ *  上拽增高 / 下拽收低；双击复位一行基线；拖拽期 body.input-resizing 全局禁选区。
+ *  Issue #118：三横条把手 DOM 退役（纯装饰面 pointer-events:none 零功能）——可发现性
+ *  转边界 hover cursor:ns-resize 通道（styles.css .input-resizer）+ title 教学承载；
+ *  拖拽逻辑/监听零改动（观感修订，非行为修订）。 */
 const inputResizerEl = document.createElement("div");
 inputResizerEl.id = "input-resizer";
 inputResizerEl.className = "input-resizer";
 inputResizerEl.title = "拖拽调整输入框高度 · 双击复位";
-const inputResizerGripEl = document.createElement("span");
-inputResizerGripEl.className = "input-resizer-grip";
-inputResizerEl.appendChild(inputResizerGripEl);
 inputShell.prepend(inputResizerEl); // 绝对定位命中条不参与行内序（cmd/file 弹层同壳共存）
 
 /** 拖拽起点（pointerdown 快照；move 期目标高 = 起点 + 位移，实时应答直接操纵感）。 */

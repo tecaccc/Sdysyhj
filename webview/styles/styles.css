@@ -868,13 +868,12 @@ body {
   outline: none;
 }
 
-/* Issue #117 输入框拖拽调高手柄：壳顶 8px 全宽命中条（cursor ns-resize + touch-action none
-   防触摸滚动劫持），上拽增高 / 下拽收低（jsdom 无 PointerEvent 亦兼容 MouseEvent 载体——
-   window 级 move/up 接线，不依赖 setPointerCapture）；把手三横条 = 2px 条 + 上下 3px
-   box-shadow 同色（零圆角——999px pill 哨兵计数面不扰动），muted 常显可发现性 +
-   hover 转全 fg（单色交互族色阶，无 hover-fill 背景面——命中条贴输入壳上缘，背景填充
-   观感突兀故仅把手变色）；双击复位一行基线（title 教学承载）。拖拽期 body 类
-   .input-resizing 全局禁选区（防拖动划选文本）。 */
+/* Issue #117 输入框拖拽调高 + Issue #118 把手隐形化（人类观感修订：三横条常显丑→退役）：
+   壳顶 8px 全宽命中条（cursor ns-resize = 边界 hover 可发现性唯一视觉通道 + touch-action
+   none 防触摸滚动劫持），上拽增高 / 下拽收低（jsdom 无 PointerEvent 亦兼容 MouseEvent 载体——
+   window 级 move/up 接线，不依赖 setPointerCapture）；双击复位一行基线（title 教学承载）。
+   拖拽期 body 类 .input-resizing 全局禁选区（防拖动划选文本）。#118 把手（三横条 2px+上下
+   3px box-shadow + hover 变色 + flex 居中三件套）DOM/CSS 双退役——拖拽逻辑零改动。 */
 .input-resizer {
   position: absolute;
   top: 0;
@@ -883,22 +882,6 @@ body {
   height: 8px;
   cursor: ns-resize;
   touch-action: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.input-resizer-grip {
-  width: 18px;
-  height: 2px;
-  background: var(--sd-fg-muted);
-  box-shadow: 0 -3px 0 var(--sd-fg-muted), 0 3px 0 var(--sd-fg-muted);
-  pointer-events: none;
-}
-
-.input-resizer:hover .input-resizer-grip {
-  background: var(--sd-fg);
-  box-shadow: 0 -3px 0 var(--sd-fg), 0 3px 0 var(--sd-fg);
 }
 
 body.input-resizing {
