@@ -26,13 +26,19 @@ const lineCount = (rel: string): number => read(rel).split("\n").length - 1; // 
 const SPLIT_THRESHOLD_LINES = 3000;
 
 // ---------- ② 行数守恒算术（拆分交付实测 pin；算式见任务单 §等价性算术） ----------
-const MAIN_TS_LINES = 2623; // 拆分后 webview/main.ts 实测（原拆分前 = 3488）
+// 【#115/#116/#117 重锚】main.ts 2623 → 2764（+141）：#115 为 CSS 域改动（main.ts 零增量）+
+//   #116 圆环缩制 16×16 与压缩钮迁卡（构造注记重写 + renderUsageCard 动作行段 +
+//   refreshCompactBtn 标签同步段）+ #117 输入框一行基线与拖拽调高（autoGrowInput 改版 +
+//   oneLine/max/clamp/rest/current 五函数 + 拖拽把手 DOM/接线 + boot 归一/恢复 + 持久化字段
+//   + applyFontScaleConfig 联动）；其余两文件零改动（625/280 不动）——三文件之和 3528 → 3669。
+const MAIN_TS_LINES = 2764; // 拆分后 webview/main.ts 实测（原拆分前 = 3488；#113 拆分后 2623 →【#115/#116/#117】2764）
 const SETTINGS_SCREEN_LINES = 625; // 拆分后 webview/main/settingsScreen.ts 实测
 const SESSIONS_MENU_LINES = 280; // 拆分后 webview/main/sessionsMenu.ts 实测
-// 守恒式：2623 + 625 + 280 = 3528 = 3488（拆分前 main.ts）+ 41（接线/归因新增行：main.ts +17
+// 守恒式：2764 + 625 + 280 = 3669 = 3488（拆分前 main.ts）+ 41（#113 接线/归因新增行：main.ts +17
 //   = import 块 11 + 双 seam 注记 6；settingsScreen.ts 头部块+撤销转发函数 +15；sessionsMenu.ts
-//   头部块 +9）− 1（原 :3200 分隔空行随拆分退役）= 净增恰 40；逐行算术 = 任务单 §等价性算术
-const EXPECTED_SPLIT_TOTAL_LINES = 3528;
+//   头部块 +9）− 1（原 :3200 分隔空行随拆分退役）+ 141（#115/#116/#117 合法演化净增）
+//   = 3669；逐行算术 = 任务单 §等价性算术
+const EXPECTED_SPLIT_TOTAL_LINES = 3669;
 const ORIGINAL_MAIN_TS_LINES = 3488; // 拆分前基线（wc -l 实测留档任务单；趋势基线 R-65 = 3469 为第 52 轮值，本批开工亲测 3488）
 
 describe("Issue #113 拆分等价性锚（main.ts 凝聚域拆分——R-65 阈值治理）", () => {

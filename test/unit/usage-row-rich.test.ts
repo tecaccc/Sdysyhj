@@ -91,7 +91,7 @@ function sendUsage(tokens: number | null, contextWindow: number | null): void {
 }
 
 describe("Issue #81 ① 行序与成员（#74/#77 布局序保持；本批仅成员内改造）", () => {
-  it("底部行 DOM 序：model-selector → usage-line → (btn-compact B-⑧ 冻结面) → spacer → steer-chip → aside → send（弹层殿后）", () => {
+  it("【#116 重锚】底部行 DOM 序：model-selector → usage-line → spacer → steer-chip → aside → send（弹层殿后）；压缩钮迁卡后底行零 btn-compact", () => {
     const bottom = document.getElementById("input-bottom")!;
     const ids = [...bottom.children].map((c) => c.id || c.className);
     const idx = (mark: string): number => ids.indexOf(mark);
@@ -102,9 +102,10 @@ describe("Issue #81 ① 行序与成员（#74/#77 布局序保持；本批仅成
     expect(idx("send-mode")).toBeGreaterThan(idx("input-bottom-spacer"));
     expect(idx("btn-aside")).toBeGreaterThan(idx("send-mode"));
     expect(idx("btn-send")).toBeGreaterThan(idx("btn-aside"));
-    // B-⑧ 压缩钮 = #79 边界「不动 compact 按钮」冻结面（usage 与 spacer 之间既有位）
-    expect(idx("btn-compact")).toBeGreaterThan(idx("usage-line"));
-    expect(idx("btn-compact")).toBeLessThan(idx("input-bottom-spacer"));
+    // 【#116 重锚】B-⑧ 压缩钮迁卡（#79 边界冻结面随人类裁决「移入用量信息页」解除）：
+    // 底行零 btn-compact 直驻（usage-line 后一位 = spacer——旁挂位退役锄）
+    expect(idx("btn-compact")).toBe(-1); // 底行直驻退役锚（回退旁挂即红）
+    expect(ids[idx("usage-line") + 1]).toBe("input-bottom-spacer"); // usage-line 紧邻位 = spacer（旁挂退役面）
     // 两弹层（model-menu/usage-card）绝对定位殿后、不参与行内序
     expect(idx("model-menu")).toBeGreaterThan(idx("btn-send"));
     expect(idx("usage-card")).toBeGreaterThan(idx("btn-send"));
@@ -197,11 +198,11 @@ describe("Issue #81 ④ hover title 三行聚合（模型/thinking/会话名）"
   });
 });
 
-describe("Issue #81 ⑤ 窄面板截断 CSS →【#109 重锚】恒 28px 零文本占宽净收益", () => {
-  it("【#109 重锚】圆环恒 28px：svg width/height=28 + .usage-line flex-shrink:0（零收缩面）；原计量条 min-width 24px 退役", () => {
+describe("Issue #81 ⑤ 窄面板截断 CSS →【#109/#116 重锚】恒 16px 环 + padding 命中区零文本占宽净收益", () => {
+  it("【#116 重锚】圆环缩制恒 16px：svg width/height=16 + .usage-line flex-shrink:0（零收缩面）+ padding 4px 命中区 24px；原计量条 min-width 24px 退役", () => {
     const ring = usageEl().querySelector("svg.usage-ring") as unknown as SVGElement;
-    expect(ring.getAttribute("width")).toBe("28"); // 恒 28px（验收 4：窄面板零收缩）
-    expect(ring.getAttribute("height")).toBe("28");
+    expect(ring.getAttribute("width")).toBe("16"); // 【#116】缩制恒 16px（窄面板零收缩口径保持）
+    expect(ring.getAttribute("height")).toBe("16");
     const css = read("webview/styles/styles.css");
     const line = (css.match(/\.usage-line\s*\{[^}]*\}/) ?? [""])[0];
     expect(line).toMatch(/flex-shrink:\s*0/); // 【#109 重锚】零文本占宽（原 min-width 24px 计量条 + 微文本对占宽退役）

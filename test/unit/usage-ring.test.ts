@@ -112,16 +112,16 @@ function setRunState(state: string): void {
 /** 全字段快照（#79 信息卡回归用——信息卡内容零改动锚）。 */
 const FULL = { input: 12_300, output: 4_500, cacheRead: 8_100, cacheWrite: 0, costInput: 0.01, costOutput: 0.02, costTotal: 0.0123 };
 
-// ---------- ① 圆环结构锚（28×28 SVG 双环——照搬口径） ----------
+// ---------- ① 圆环结构锚（【#116 重锚】16×16 SVG 双环——缩制口径） ----------
 
-describe("Issue #109 ① 圆环结构锚：28×28 SVG 双环（底环 + 进度环；参考实现同源取证口径）", () => {
-  it("svg.usage-ring 28×28 渲染（width/height 属性字面锚）+ viewBox 16 盒（r=7 双 circle 几何同参考源）", () => {
+describe("Issue #109 ① 圆环结构锚：【#116 重锚】16×16 SVG 双环（底环 + 进度环；TUI 直搬 28×28 → 13px 字阶行内缩制）", () => {
+  it("svg.usage-ring 16×16 渲染（width/height 属性字面锚——1:1 缩放描边有效 2px）+ viewBox 16 盒（r=7 双 circle 几何同参考源）", () => {
     sendUsage(45_000, 200_000);
     const svg = ringEl();
     expect(svg).not.toBeNull();
     expect(svg.tagName).toBe("svg");
-    expect(svg.getAttribute("width")).toBe("28"); // 恒 28px（验收 4 窄面板零收缩面）
-    expect(svg.getAttribute("height")).toBe("28");
+    expect(svg.getAttribute("width")).toBe("16"); // 【#116】缩制恒 16px（窄面板零收缩口径保持）
+    expect(svg.getAttribute("height")).toBe("16");
     expect(svg.getAttribute("viewBox")).toBe("0 0 16 16");
   });
 
@@ -320,10 +320,18 @@ describe("Issue #109 ⑥ 通道零改动：hover title 数值+tok/s / aria 全�
     expect(usageEl().getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("B-⑧ compact 钮旁挂零语义改动（圆环旁——usage-line 之后同排保持）", () => {
-    const compact = document.getElementById("btn-compact") as HTMLElement;
-    expect(compact).not.toBeNull();
-    expect(compact.previousElementSibling?.id).toBe("usage-line");
+  it("【#116 重锚】B-⑧ compact 钮迁卡（#usage-card 卡尾动作行——旁挂位退役；钮宿卡非宿行）", () => {
+    sendUsage(45_000, 200_000);
+    usageEl().click(); // 开卡（renderUsageCard 重建 → 动作行殿后挂载单例钮）
+    const inCard = document.getElementById("btn-compact") as HTMLElement;
+    expect(inCard).not.toBeNull();
+    expect(inCard.closest("#usage-card")).not.toBeNull();
+    expect(inCard.closest(".usage-card-actions")).not.toBeNull(); // 卡尾动作行（border-subtle 分隔线域）
+    // 旁挂退役锚：钮不再宿 #input-bottom 行内（usage-line 兄弟位退役——人类裁决迁入用量信息页）
+    expect(usageEl().nextElementSibling?.id).not.toBe("btn-compact");
+    expect(inCard.parentElement?.parentElement?.id).toBe("usage-card");
+    usageEl().click(); // 收卡（钮随卡 hidden——非销毁，单例节点随下次开卡重挂复用）
+    expect((document.getElementById("usage-card") as HTMLElement).hidden).toBe(true);
   });
 });
 

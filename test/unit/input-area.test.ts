@@ -368,24 +368,28 @@ describe("Issue #48 ③ 空输入禁用态（对齐 Enter 语义；running 永�
   });
 });
 
-describe("Issue #48 ③ textarea 自动增高接线（JS 测内容高；行数收口在 CSS min/max-height）", () => {
-  it("input 事件驱动 height = scrollHeight；清空/发送后复位", () => {
+describe("Issue #48 ③ textarea 自动增高接线（【#117 重锚】静止高度地板模型：JS 测内容高 max(内容, 静止高)，收口在 JS clamp——CSS min/max 随上限单源迁 JS 退役）", () => {
+  it("【#117 重锚】input 事件驱动 height = clamp(max(scrollHeight, 静止高))；清空/发送后复位静止高（boot 高自参照锚——jsdom 无布局口径下地板值环境确定）", () => {
     setRunState("idle");
+    // boot 归一锚：模块载入即一行基线（模板 rows=2 初值已归一；#D-10 jsdom 无布局——地板值 =
+    // computed 兜底链落点，以 boot 高自参照锚定，不与实现常量耦合）
+    const bootHeight = inputEl().style.height;
+    expect(bootHeight, "boot 归一应为显式 px 地板").toMatch(/^\d+(\.\d+)?px$/);
     // jsdom scrollHeight 恒 0（无布局引擎）——实例级 mock 注入内容高度（#D-10 口径声明）
     Object.defineProperty(inputEl(), "scrollHeight", { value: 120, configurable: true });
     typeText("多行内容");
-    expect(inputEl().style.height).toBe("120px");
+    expect(inputEl().style.height).toBe("120px"); // 内容 120 > 静止地板 → 随内容增高（#48 语义保持）
     Object.defineProperty(inputEl(), "scrollHeight", { value: 0, configurable: true });
     typeText("更高内容");
-    expect(inputEl().style.height).toBe("auto"); // 内容高 0（jsdom 基线）→ 复位 auto，由 CSS min-height 兜底
+    expect(inputEl().style.height).toBe(bootHeight); // 内容 0（jsdom 基线）→ 回静止高地板（#117：默认一行）
     Object.defineProperty(inputEl(), "scrollHeight", { value: 90, configurable: true });
     typeText("再增高");
     expect(inputEl().style.height).toBe("90px");
-    // 发送后清空 → autoGrow 复位（scrollHeight 0 → auto）
+    // 发送后清空 → autoGrow 复位（scrollHeight 0 → 静止高地板）
     Object.defineProperty(inputEl(), "scrollHeight", { value: 0, configurable: true });
     sendBtn().click();
     expect(inputEl().value).toBe("");
-    expect(inputEl().style.height).toBe("auto");
+    expect(inputEl().style.height).toBe(bootHeight);
   });
 });
 
@@ -496,12 +500,14 @@ describe("Issue #48 ④ CSS 契约：输入壳 / textarea / chip / 溢出守卫"
     expect(rule).toMatch(/padding:\s*var\(--sd-space-sm\)/);
   });
 
-  it("#input：自动增高行数收口（min 2 行 ~44px / 上限 ~8 行 ~176px 内滚动）+ 去 resize 把手", () => {
+  it("【#117 重锚】#input：一行基线 min-height 推导式（1.4 行高 + 8px 内距字面——脚本未跑前兜底）+ max-height: none（CSS 上限随拖拽调高退役——上限单源迁 JS）+ overflow-y:auto 内滚保持 + 去 resize 把手", () => {
     const rule = cssRule(css, "#input");
     expect(rule).toMatch(/resize:\s*none/);
-    expect(rule).toMatch(/min-height:\s*44px/);
-    expect(rule).toMatch(/max-height:\s*176px/);
-    expect(rule).toMatch(/overflow-y:\s*auto/);
+    expect(rule).toMatch(/min-height:\s*calc\(var\(--sd-leading-ui\) \* 1em \+ 8px\)/); // 【#117】一行基线（44px 两行基线退役）
+    expect(rule).not.toMatch(/min-height:\s*44px/); // 旧两行基线退役锄（回退即红）
+    expect(rule).toMatch(/max-height:\s*none/); // 【#117】CSS 上限退役（拖拽高与 176px 截顶冲突——上限单源 JS inputMaxHeightPx）
+    expect(rule).not.toMatch(/max-height:\s*176px/); // 旧上限退役锄（回退即红）
+    expect(rule).toMatch(/overflow-y:\s*auto/); // 内滚语义保持（内容超当前高即滚，拖高即释放）
   });
 
   it("chip 药丸化：.steer-chip 999px + hover + inline-flex 触发钮排布（Issue #85 载体替换）；hidden 语义经 #82 全局守卫保持", () => {

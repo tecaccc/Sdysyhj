@@ -221,6 +221,16 @@ body {
   padding: var(--sd-gap);
   border-bottom: 1px solid var(--sd-border);
   background: var(--sd-bg);
+  /* Issue #115 头部 sticky 化（Issue 103 统一滚动容器的「sticky 二期」补课——任务单当年留
+     「头部入流随滚（sticky 二期）」未做，长会话头部随滚离场、设置钮须滚顶才可达——人类实机
+     反馈「必须滚动到最上方才可以点击配置按钮」）。top:0 锚视口顶缘，滚动流从头部底边线下方
+     穿行；实底背景 + 全宽底边线（上方既有声明）天然满足 sticky 遮流条件。z-index 30 高于
+     流内内容与弹层（#sessions-menu z20 在头部层叠上下文内随头部整体浮起）。短会话零滚动
+     范围 = sticky 恒等价于原位（零观感差）；Issue 103 两原始诉求（两列恒宽、滚动条贯穿全高）
+     原样保持——#app-shell 仍是唯一滚动容器。 */
+  position: sticky;
+  top: 0;
+  z-index: 30;
 }
 
 .header-row {
@@ -294,8 +304,13 @@ body {
   /* Issue 103（统一滚动容器）：内层滚动退役——flex:1 与 overflow-y:auto 随滚动容器上移
      至 #app-shell（唯一滚动容器口径）退役，内容自然高度、#messages-col 恒 content-col；
      两列有效宽恒等与滚动条贯穿全高由壳层滚动一解承接。padding 保持（滚动流内边距
-     语义不变；flex:1 退役后输入区/队列/草稿行增高不再压缩正文区——溢出场景随流扩展）。 */
+     语义不变；flex:1 退役后输入区/队列/草稿行增高不再压缩正文区——溢出场景随流扩展）。
+     Issue 115（sticky 双锚补课）：flex:1 条件性恢复（不带 overflow——内层滚动双退口径
+     不回潮）：短/空会话自由空间由本区吸收（输入区结构上贴视口底，杜绝「输入框悬在
+     页面上部、下方大片死白」的 Issue 103 派生观感）；长会话 min-content 守卫使本区恒内容高，
+     flex:1 无感（溢出随流扩展语义零漂移）。 */
   padding: var(--sd-gap);
+  flex: 1;
 }
 
 .message {
@@ -780,6 +795,15 @@ body {
   border-top: 1px solid var(--sd-border);
   padding: var(--sd-gap);
   background: var(--sd-bg);
+  /* Issue #115 输入区 sticky 化（Issue 103 补课对称面——头部 top 锚的镜像）：bottom:0 锚视口
+     底缘，长会话输入框恒可见可达（不再「滚到最下方才可以输入」——人类实机反馈原文）；实底
+     背景 + 全宽顶边线（上方既有声明）天然满足遮流条件。z-index 30 与 #header 同档（行内弹层
+     #model-menu/#usage-card/#send-mode-menu z20 在本层叠上下文内随本区整体浮起，与头部互不
+     争层——DOM 后位仅在极端短内容下可能与头部相邻重叠，此时无滚动无交互冲突）。短会话零
+     滚动范围 = 恒等价于原位；Issue 103 两原始诉求（两列恒宽、滚动条贯穿全高）原样保持。 */
+  position: sticky;
+  bottom: 0;
+  z-index: 30;
 }
 
 /* FR-CHAT-10 ②：输入框容器圆角 8px（冻结值；Issue #70 ③收编为 --sd-radius-lg 引用，lg 档 = 8px 字面锚，值不变）；③：发送为图标按钮（无文字标签）。 */
@@ -813,13 +837,21 @@ body {
   outline: 1px solid var(--sd-focus-border);
 }
 
-/* Issue #48：textarea 自动增高（JS 测内容高，行数收口在此）——min 2 行 / 上限 ~8 行内滚动；
-   去 resize: vertical 把手（自动增高后把手冗余且过时）。 */
+/* Issue #48：textarea 自动增高（JS 测内容高）→ Issue #117 高度模型改版：默认一行 +
+   手动拖拽调高（静止高度地板）+ 上限单源迁 JS（max(176, 视口 60%)——CSS max-height 与拖拽高
+   截顶冲突退役）——JS autoGrowInput 单源收口，本规则仅保留脚本未跑前的一行基线兕底；
+   resize: none 保持（拖拽把手由独立 .input-resizer 承担，非原生把手）。 */
 
 #input {
   flex: 1;
-  min-height: 44px;
-  max-height: 176px;
+  /* Issue #117 一行基线推导式（min-height 非档值扫描域）：#48 的 44px 两行基线退役——
+     默认一行（--sd-leading-ui 1.4 行高 + 8px 垂直内距字面，与 JS oneLineHeightPx 同口径互为
+     兕底：真浏览器 JS 恒显式高、本声明仅脚本未跑前的基线面）；max-height 176px 退役
+     （CSS 上限与拖拽高冲突——拖到 300px 会被 176 截死），上限单源迁 JS inputMaxHeightPx
+     （= max(176, 视口 60%)，#48 上限语义保留为下限档）；overflow-y 保持内滚（内容超当前高
+     即滚，拖高即释放）。 */
+  min-height: calc(var(--sd-leading-ui) * 1em + 8px);
+  max-height: none;
   overflow-y: auto;
   background: transparent;
   color: var(--sd-input-fg);
@@ -834,6 +866,44 @@ body {
 
 #input:focus {
   outline: none;
+}
+
+/* Issue #117 输入框拖拽调高手柄：壳顶 8px 全宽命中条（cursor ns-resize + touch-action none
+   防触摸滚动劫持），上拽增高 / 下拽收低（jsdom 无 PointerEvent 亦兼容 MouseEvent 载体——
+   window 级 move/up 接线，不依赖 setPointerCapture）；把手三横条 = 2px 条 + 上下 3px
+   box-shadow 同色（零圆角——999px pill 哨兵计数面不扰动），muted 常显可发现性 +
+   hover 转全 fg（单色交互族色阶，无 hover-fill 背景面——命中条贴输入壳上缘，背景填充
+   观感突兀故仅把手变色）；双击复位一行基线（title 教学承载）。拖拽期 body 类
+   .input-resizing 全局禁选区（防拖动划选文本）。 */
+.input-resizer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 8px;
+  cursor: ns-resize;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.input-resizer-grip {
+  width: 18px;
+  height: 2px;
+  background: var(--sd-fg-muted);
+  box-shadow: 0 -3px 0 var(--sd-fg-muted), 0 3px 0 var(--sd-fg-muted);
+  pointer-events: none;
+}
+
+.input-resizer:hover .input-resizer-grip {
+  background: var(--sd-fg);
+  box-shadow: 0 -3px 0 var(--sd-fg), 0 3px 0 var(--sd-fg);
+}
+
+body.input-resizing {
+  user-select: none;
+  cursor: ns-resize;
 }
 
 /* Issue #74 发送钮单色反转盘（人类确认照搬口径）：24×24 圆角 --sd-radius-sm；
@@ -1070,16 +1140,19 @@ body {
   opacity: 0.7;
 }
 
-/* Issue #48 溢出守卫 → Issue #109 收口：usage 行常驻文本面随圆环照搬整体退役（#81 微文本
-   对删除——数值收进 hover title/信息卡）——可收缩 ellipsis 守卫无对象退役（nowrap/
-   overflow/ellipsis/min-width:0 四声明随之退役）；行内容恒 28×28 圆环（flex-shrink:0
-   零收缩面——300px 窄面板净收益：线性条 min 24px + 文本对占宽 → 恒 28px，#109 验收 4）。 */
+/* Issue #48 溢出守卫 → Issue #109 收口 → Issue #116 缩制：usage 行常驻文本面随圆环照搬整体退役
+   （#81 微文本对删除——数值收进 hover title/信息卡）——可收缩 ellipsis 守卫无对象退役
+   （nowrap/overflow/ellipsis/min-width:0 四声明随之退役）。行内容恒圆环（flex-shrink:0
+   零收缩面——300px 窄面板净收益保持）；Issue #116 环 28×28 → 16×16 缩制（TUI 终端网格语境
+   直搬口径在 13px 字阶行内过大过重——人类观感反馈），命中区由 padding var(--sd-space-xs)
+   拉回 24px（可视 16 + 上下各 4——#73 图标钮命中规格同档，环小而可点）。 */
 
 .usage-line {
-  /* Issue #58 A-③ 计量表 → #109 单圆环内容（环居中排布） */
+  /* Issue #58 A-③ 计量表 → #109 单圆环内容（环居中排布）→ #116 缩制环 + 命中区 padding */
   display: flex;
   align-items: center;
   flex-shrink: 0;
+  padding: var(--sd-space-xs);
 }
 
 .input-bottom-spacer {
@@ -1366,7 +1439,9 @@ body {
 }
 
 /* A-③ 计量表 → Issue #109 圆形进度指示器照搬（参考源同源双口径：conic 28×28 圆 / SVG 双
-   circle pathLength=100——本仓取 SVG 双环形态）。线性填充条 + 常驻微文本对退役（severity
+   circle pathLength=100——本仓取 SVG 双环形态）→ Issue #116 缩制（16×16 渲染：viewBox 16
+   盒 1:1 缩放，描边 stroke-width 2 有效像素即 2px——28px 时代有效描边 3.5px 的粗重感收敛；
+   codicon 同尺寸坐标系，行高回落行内其他元素同档）。线性填充条 + 常驻微文本对退役（severity
    三档变色语义沿用：描边色切换 <75 accent / ≥75 warning / ≥90 error）；计量表可交互面保持
    （#79：tabindex + cursor pointer + hover）。底环 muted 12%（空态满环示无数据——不闪 0
    不杜撰）；进度环 dashoffset = (1-percent)*100（十二点起，rotate(-90)）。 */
@@ -2053,17 +2128,20 @@ pre code.hljs {
    收进 #chat-main（原节点结构零改动，仅包裹）。 */
 
 #chat-main {
-  flex: 1;
-  /* 双轴收缩守卫（Issue 105 BUG 修复）：min-width = 行布局时代横向守卫；min-height =
-     86 号单列回归后新出现的列轴守卫——列轴 flex 项 min-height:auto = 内容最小高度，
-     旧会话长历史经 messages 容器的 intrinsic 贡献撑开主列、超出 100vh 后底部被
-     overflow:hidden 裁切，输入区出视口；min-height:0 放行收缩，长历史改由 messages 区
-     内部滚动收纳。注：本规则位于零裸色值扫描段内，issue 号一律不带井号书写。
-     Issue 103 兼容裁决：统一滚动容器形态下守卫保持——#chat-main 恒 100vh、长内容自然
-     溢出走 #app-shell 滚动收纳（删除守卫非新形态必需，保留 = 防中间形态回归 + 双轴
-     成对语义完整，任务单裁决注记留痕）。 */
+  /* 双轴收缩守卫（Issue 105 BUG 修复）→ Issue 115（sticky 双锚补课）基系升级：
+     改造前 flex:1（basis 0）+ min-height:0 把本盒锁死恒 100vh、长内容仅以可见溢出
+     延伸，而 sticky 元素的锚定范围受其 containing block（本盒）限制：盒恒 100vh 时底部
+     输入区的 sticky 范围在滚动深处即耗尽、回退流内位置（头部同理）——Issue 115 实测为
+     此形态，sticky 双锚须以「盒随内容高」为前提。
+     Issue 115 双改：
+     · flex: 1 0 auto（basis auto + shrink 0）——短内容 grow 满壳（100vh 底 #messages
+       flex:1 吸收后输入区结构贴底）；长内容盒 = 内容高（sticky 范围贯穿全流）；
+     · min-height: 100vh——原 Issue 105 守卫（0 = 内层滚动时代防裁切收缩面，已随
+       Issue 103 滚动上移退役）语义升级为短会话视口填充面（含设置路由页短内容同样受益）；
+     · min-width: 0 = 行布局时代横向守卫保持（防回归，语义未变）。 */
+  flex: 1 0 auto;
   min-width: 0;
-  min-height: 0;
+  min-height: 100vh;
   display: flex;
   flex-direction: column;
 }
@@ -2260,22 +2338,38 @@ pre code.hljs {
 
 /* ---------- Issue #58 批次 B：宿主小增两项（一键压缩入口 + 模型选择器增强；--sd-* token 引用零裸色） ---------- */
 
-/* B-⑧ 一键压缩：计量表旁图标钮（busy 态 .compacting 承载提示色；running 禁用降权）。 */
+/* B-⑧ 一键压缩 → Issue 116 迁卡改版（人类裁决「重新设计符合 UI 且移入用量信息页」）：钮从底部行
+   usage-line 旁挂迁入 #usage-card 卡尾动作行（renderUsageCard 每次重建后重挂本单例节点）；
+   形态对齐 .settings-head-btn 次级钮族（--sd-btn-secondary 实底 + hover secondary-hover +
+   radius-sm），整宽动作行 + 图标 12px + 文字标签（旁挂时代行内空间紧故图标单源，卡内整宽
+   动作行恢复文字面——aria/title 语义链保持）；busy 态 .compacting 承载提示色；running 禁用
+   降权（pi compact 先 abort 当前轮）。动作行 .usage-card-actions：border-subtle 分隔线与明细域
+   分层（卡内密度 6px 字面域同口径——.usage-card/.session-item 先例）。注：本段位于零裸色值
+   扫描段内，issue 号裸号书写。 */
+.usage-card-actions {
+  display: flex;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--sd-border-subtle);
+}
+
 #btn-compact {
   display: inline-flex;
   align-items: center;
-  background: transparent;
+  justify-content: center;
+  gap: var(--sd-space-xs);
+  flex: 1;
+  background: var(--sd-btn-secondary);
+  color: var(--sd-btn-secondary-fg);
   border: none;
-  color: var(--sd-fg-muted);
-  cursor: pointer;
-  padding: 1px var(--sd-space-xs);
   border-radius: var(--sd-radius-sm);
-  flex-shrink: 0;
+  font-weight: var(--sd-font-medium);
+  cursor: pointer;
+  padding: var(--sd-space-xs) var(--sd-space-sm);
 }
 
 #btn-compact:hover:not(:disabled) {
-  color: var(--sd-fg);
-  background: var(--sd-hover-fill);
+  background: var(--sd-btn-secondary-hover);
 }
 
 #btn-compact.compacting {

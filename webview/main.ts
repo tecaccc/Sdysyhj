@@ -81,7 +81,12 @@ function applyFontScaleConfig(fontSize: number | null | undefined, monoFontSize:
   } else {
     document.documentElement.style.removeProperty("--sd-font-mono-size");
   }
+  // Issue #117：字阶热更后输入框高度随新行高重排（一行基线/静止高均 computed 即时读）。
+  autoGrowInput();
 }
+/** Issue #117：输入框静止高度（用户拖拽偏好 px；null = 一行基线默认）。原值收存，
+ *  clamp 在 inputRestHeightPx 消费面统一执行（字号热更后自动重校）。 */
+let inputRestHeight: number | null = null;
 // Issue #53 阶段三:附件 chip 列表(@文件 → 可删 chip;发送时展开为正文文本)
 interface AttachChip { text: string; }
 const attachChips: AttachChip[] = [];
@@ -122,7 +127,9 @@ usageEl.setAttribute("role", "button"); // Issue #98（U-07）：可展开交互
 usageEl.title = usageSpan.title;
 usageEl.setAttribute("tabindex", "0"); // Issue #79：键盘可达（Enter/Space 开合 + Esc 收起后焦点归位）
 usageEl.setAttribute("aria-expanded", "false"); // Issue #79：卡展开态于计量表（点击展开/收起）
-// Issue #109：28×28 SVG 双环（照搬口径）——底环（muted 12%）+ 进度环
+// Issue #109：SVG 双环 → Issue #116 缩制 16×16（28×28 TUI 终端字符网格语境直搬口径在
+// 13px 字阶 webview 行内过大过重——人类观感反馈；16 盒 1:1 渲染 = codicon 同尺寸坐标系，
+// stroke-width 2 有效像素即 2px，命中区由 .usage-line padding 4px 拉回 24px）——底环（muted 12%）+ 进度环
 // （pathLength="100" stroke-dasharray="100"、stroke-dashoffset = (1-percent)*100、
 // rotate(-90) 十二点起点；severity 三档变色走描边色切换，见 usageTier/refreshUsage）。
 // SVG 命名空间手工建元（svgIcon 为 path 形 16 视框单源，环为 circle 形独立构造）。
@@ -130,8 +137,8 @@ const svgNS = "http://www.w3.org/2000/svg";
 const usageRingEl = document.createElementNS(svgNS, "svg");
 usageRingEl.setAttribute("class", "usage-ring");
 usageRingEl.setAttribute("viewBox", "0 0 16 16");
-usageRingEl.setAttribute("width", "28"); // 恒 28px（窄面板零收缩，#109 验收 4）
-usageRingEl.setAttribute("height", "28");
+usageRingEl.setAttribute("width", "16"); // #116 缩制恒 16px（窄面板零收缩口径保持）
+usageRingEl.setAttribute("height", "16");
 usageRingEl.setAttribute("role", "meter"); // Issue #98（U-07）：量值语义归环本体（#109 前挂内层量条）
 usageRingEl.setAttribute("aria-valuemin", "0");
 usageRingEl.setAttribute("aria-valuemax", "100");
@@ -174,7 +181,12 @@ usageEl.addEventListener("keydown", (event) => {
   }
 });
 
-// Issue #58 B-⑧ 一键压缩入口（计量表旁按钮形态；webview 层手术创建——批次 A 同口径，chatPanel 模板零改动）。
+// Issue #58 B-⑧ 一键压缩入口 → Issue #116 迁卡改版（人类裁决「重新设计符合 UI 且移入用量
+// 信息页」）：钮从底部行 usage-line 旁挂迁入 #usage-card 卡尾动作行（renderUsageCard 每次
+// 重建后重挂本单例节点——监听器/禁用态/类随节点存活零重建，innerHTML 清场仅解挂不灭活）；
+// 形态对齐 .settings-head-btn 次级钮族（--sd-btn-secondary 实底），图标 12px + 文字标签
+// （旁挂时代行内空间紧故图标单源，卡内整宽动作行恢复文字面——refreshCompactBtn 同步标签
+// 文案，aria/title 语义链保持）；webview 层手术创建口径不变，chatPanel 模板零改动。
 // 核验结论 = pi RPC compact 支持 → 全功能路径：点击 post request_compact → 宿主桥层手动压缩；
 // busy/禁用态由 compaction_start/end 既有事件驱动的 toast 文本联动（与 piBridge 翻译同文契约，单测双面锚定）；
 // running 态禁用（pi 侧 compact 会先 abort 当前运行轮，误触即中断）。降级路径（建议新开会话）核验不支持故未启用。
@@ -184,8 +196,7 @@ compactBtn.type = "button";
 compactBtn.title = "压缩上下文（生成前情摘要释放窗口）";
 compactBtn.setAttribute("aria-label", "压缩上下文");
 compactBtn.innerHTML =
-  '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M2.5 4.5h11M2.5 11.5h11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M6.3 6.9 8 8.6l1.7-1.7M6.3 9.1 8 7.4l1.7 1.7" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-usageEl.after(compactBtn);
+  '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false"><path d="M2.5 4.5h11M2.5 11.5h11" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M6.3 6.9 8 8.6l1.7-1.7M6.3 9.1 8 7.4l1.7 1.7" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="btn-compact-label">压缩上下文</span>';
 
 // Issue #77 合并单钮双态（#74 勘误增量，#58 A-⑤ 双钮拆分随之回归同槽）：停止并入
 // #btn-send——running=停止恒态（盘色 --sd-error + 停止图标 12px + 点击幂等 abort），
@@ -516,23 +527,29 @@ function composeShellMarkerBlocks(): string {
 // toast 文本（宿主零新增协议事件 → webview 侧在 toast 接入点同文联动，双面同源收敛）。
 let compactionInFlight = false;
 
-/** B-⑧ 压缩钮态收敛单源：busy（压缩中…）/ running（禁用：pi compact 先 abort 当前运行）/ 常态。 */
+/** B-⑧ 压缩钮态收敛单源：busy（压缩中…）/ running（禁用：pi compact 先 abort 当前运行）/ 常态。
+ *  Issue #116：卡内动作行带文字标签——三态文案随 title/aria 同源同步（旁挂图标单源时代的
+ *  textContent 空面锚随迁卡退役，标签面 = .btn-compact-label 单点）。 */
 function refreshCompactBtn(): void {
+  const labelEl = compactBtn.querySelector(".btn-compact-label");
   if (compactionInFlight) {
     compactBtn.disabled = true;
     compactBtn.title = "上下文压缩中…";
     compactBtn.setAttribute("aria-label", "上下文压缩中");
     compactBtn.classList.add("compacting");
+    if (labelEl) labelEl.textContent = "上下文压缩中…";
   } else if (isRunning()) {
     compactBtn.disabled = true;
     compactBtn.title = "运行中不可压缩（会中断本轮，结束后再试）";
     compactBtn.setAttribute("aria-label", "压缩上下文（运行中不可用）");
     compactBtn.classList.remove("compacting");
+    if (labelEl) labelEl.textContent = "运行中不可压缩";
   } else {
     compactBtn.disabled = false;
     compactBtn.title = "压缩上下文（生成前情摘要释放窗口）";
     compactBtn.setAttribute("aria-label", "压缩上下文");
     compactBtn.classList.remove("compacting");
+    if (labelEl) labelEl.textContent = "压缩上下文";
   }
 }
 
@@ -836,13 +853,118 @@ function refreshSendEnabled(): void {
   asideBtn.disabled = nothingToCompose;
 }
 
-/** Issue #48：textarea 自动增高——JS 只测内容高（scrollHeight），
- * 行数收口（min 2 行 / 上限 ~8 行内滚动）由 #input 的 CSS min/max-height 承担。 */
+/** Issue #117：输入框高度模型——静止高度（resting height）地板 + 内容驱动增高：
+ *  ①一行基线 oneLineHeightPx（computed 行高 + 垂直内距即时读——字号热更（#106）后自动重测）；
+ *  ②静止高度 = 用户拖拽偏好（inputRestHeight，getState 持久化；null = 一行基线默认）；
+ *  ③上限 inputMaxHeightPx（#48 的 176px 语义保留为下限档 + 视口 60% 动态档——CSS max-height
+ *    随迁卡退役，上限单源在 JS）；
+ *  ④目标高 = clamp(max(内容高, 静止高), 一行基线, 上限)——内容超静止高随内容增高（#48 自动
+ *    增高语义保持），内容回落后回落静止高（默认一行——人类裁决「默认只有一行」），超上限
+ *    由 #input overflow-y:auto 内滚（#48 内滚语义保持）。
+ *  Issue #48 的「行数收口由 CSS min/max-height 承担」分工随 #117 上限单源迁 JS 而收编
+ *  （CSS min-height 保留为脚本未跑前的一行基线兕底）。 */
 function autoGrowInput(): void {
   inputEl.style.height = "auto";
   const contentHeight = inputEl.scrollHeight;
-  if (contentHeight > 0) inputEl.style.height = `${contentHeight}px`;
+  inputEl.style.height = `${clampInputHeight(Math.max(contentHeight, inputRestHeightPx()))}px`;
 }
+
+/** Issue #117：一行基线像素（行高 + 垂直内距；jsdom 无布局口径下的兕底档 20px——
+ *  真浏览器 computed 恒有限值，兕底仅为测试环境确定性面）。 */
+function oneLineHeightPx(): number {
+  const cs = getComputedStyle(inputEl);
+  const fontSize = parseFloat(cs.fontSize);
+  const lineHeightRaw = parseFloat(cs.lineHeight);
+  const lineHeight =
+    Number.isFinite(lineHeightRaw) && lineHeightRaw > 0
+      ? lineHeightRaw
+      : Number.isFinite(fontSize) && fontSize > 0
+        ? fontSize * 1.4
+        : 20;
+  const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+  return Math.ceil(lineHeight + padY);
+}
+
+/** Issue #117：高度上限（#48 176px 语义保留为下限档 + 视口 60% 动态档——窄面板不越界）。 */
+function inputMaxHeightPx(): number {
+  return Math.max(176, Math.round(shellScrollEl.clientHeight * 0.6));
+}
+
+/** Issue #117：高度收口（一行基线 ≤ 目标 ≤ 上限；取整防拖拽亚像素抖动）。 */
+function clampInputHeight(px: number): number {
+  return Math.min(Math.max(Math.round(px), oneLineHeightPx()), inputMaxHeightPx());
+}
+
+/** Issue #117：静止高度消费面（拖拽偏好为原值收存，clamp 在此统一执行——字号热更后自动重校）。 */
+function inputRestHeightPx(): number {
+  return clampInputHeight(inputRestHeight ?? oneLineHeightPx());
+}
+
+/** Issue #117：当前渲染高（computed 优先——style 未设/热更后面兕底一行基线）。 */
+function currentInputHeightPx(): number {
+  const raw = parseFloat(getComputedStyle(inputEl).height);
+  if (Number.isFinite(raw) && raw > 0) return raw;
+  const inline = parseFloat(inputEl.style.height);
+  return Number.isFinite(inline) && inline > 0 ? inline : oneLineHeightPx();
+}
+
+// ---------- Issue #117：输入框拖拽调高（壳顶命中条 + window 级 move/up 接线） ----------
+
+/** 拖拽把手（.input-resizer 壳顶 8px 全宽命中条；webview 层手术创建——chatPanel 模板零改动，
+ *  #58 批次 A 同口径）。window 级 pointermove/pointerup 接线（不依赖 setPointerCapture——
+ *  jsdom 无 PointerEvent 构造器，测试以 MouseEvent 载体同型触发；生产 Chromium 原生指针事件）。
+ *  上拽增高 / 下拽收低；双击复位一行基线；拖拽期 body.input-resizing 全局禁选区。 */
+const inputResizerEl = document.createElement("div");
+inputResizerEl.id = "input-resizer";
+inputResizerEl.className = "input-resizer";
+inputResizerEl.title = "拖拽调整输入框高度 · 双击复位";
+const inputResizerGripEl = document.createElement("span");
+inputResizerGripEl.className = "input-resizer-grip";
+inputResizerEl.appendChild(inputResizerGripEl);
+inputShell.prepend(inputResizerEl); // 绝对定位命中条不参与行内序（cmd/file 弹层同壳共存）
+
+/** 拖拽起点（pointerdown 快照；move 期目标高 = 起点 + 位移，实时应答直接操纵感）。 */
+let inputDragStartY = 0;
+let inputDragStartHeight = 0;
+
+function onInputResizeMove(event: PointerEvent): void {
+  const target = clampInputHeight(inputDragStartHeight + (inputDragStartY - event.clientY));
+  inputEl.style.height = `${target}px`;
+}
+
+function onInputResizeEnd(): void {
+  window.removeEventListener("pointermove", onInputResizeMove);
+  document.body.classList.remove("input-resizing");
+  // 松手落定：静止高 = 终值（低于一行基线/超上限已在 move 期 clamp——此处幂等收口），
+  // 持久化随队列/草稿同器（getState/setState）——面板重载后偏好保持。
+  inputRestHeight = clampInputHeight(currentInputHeightPx());
+  persistComposerState();
+}
+
+inputResizerEl.addEventListener("pointerdown", (event) => {
+  event.preventDefault(); // 拖拽起点不聚焦 textarea / 不启动文本选择（命中条非文本面）
+  // 命令/文件弹层随壳顶锚浮动，拖高期间锚随壳动观感漂浮——拖拽前收起（零漂移面）
+  if (cmdMenu.isOpen) {
+    cmdMenu.close();
+    renderCommandMenu();
+  }
+  if (fileMenu.isOpen) {
+    fileMenu.close();
+    renderFileMenu();
+  }
+  inputDragStartY = event.clientY;
+  inputDragStartHeight = currentInputHeightPx();
+  document.body.classList.add("input-resizing");
+  window.addEventListener("pointermove", onInputResizeMove);
+  window.addEventListener("pointerup", onInputResizeEnd, { once: true });
+});
+
+inputResizerEl.addEventListener("dblclick", () => {
+  // 双击复位一行基线（title 教学承载；静止高回默认并即时重排 + 持久化）
+  inputRestHeight = null;
+  autoGrowInput();
+  persistComposerState();
+});
 
 function sendInput(): void {
   // Issue #58 C-⑩：shell 模式 Enter = 宿主执行（不走 pi prompt 通道；发消息需退出变身）
@@ -920,6 +1042,8 @@ function persistComposerState(): void {
   vscode.setState({
     queue: queuedMessages.map((e) => ({ id: e.id, text: e.text, sent: e.sent })),
     drafts: drafts.map((d) => ({ id: d.id, text: d.text, chips: [...d.chips] })),
+    // Issue #117：输入框静止高度随队列/草稿同器持久化（null = 一行基线默认态）。
+    inputRestHeight,
   });
 }
 
@@ -1187,6 +1311,16 @@ function buildUsageDetailRow(label: string, value: string): HTMLDivElement {
   return row;
 }
 
+/** Issue #116：卡尾动作行（.usage-card-actions = 分隔线 + 压缩钮殿后整宽）——两路径恒挂
+ *  （有明细/无明细两分支同源殿后）；compactBtn 为模块级单例，innerHTML 清场仅解挂不
+ *  灭活（监听器/禁用态/busy 类随节点存活），每次重建后重挂即复用。 */
+function appendUsageCardActions(): void {
+  const actions = document.createElement("div");
+  actions.className = "usage-card-actions";
+  actions.appendChild(compactBtn);
+  usageCardEl.appendChild(actions);
+}
+
 /** Issue #79：信息卡重建（每次 usage_info 到达全量重建——明细行按数据有无增减，快照重建确定性高）。 */
 function renderUsageCard(): void {
   usageCardEl.innerHTML = "";
@@ -1203,6 +1337,7 @@ function renderUsageCard(): void {
     note.className = "usage-detail-row";
     note.textContent = "本条消息无明细（旧 pi 未上报四维用量）";
     usageCardEl.appendChild(note);
+    appendUsageCardActions(); // Issue #116：无明细路径动作行恒挂（两分支同源殿后）
     return;
   }
   usageCardEl.appendChild(buildUsageDetailRow("输入 / 输出", `${compactTokenCount(u.input)} / ${compactTokenCount(u.output)}`));
@@ -1218,6 +1353,7 @@ function renderUsageCard(): void {
     const speed = isRunning() ? liveSpeed : frozenSpeed;
     if (speed !== null) usageCardEl.appendChild(buildUsageDetailRow("上轮速度", `${formatSpeed(speed)} tok/s`));
   }
+  appendUsageCardActions(); // Issue #116：有明细路径动作行殿后（明细行全量渲染后收尾）
 }
 
 /** Issue #79：卡展开收起单源（aria-expanded 于计量表 + 卡 hidden 切换）。
@@ -2592,7 +2728,11 @@ window.addEventListener("message", (event: MessageEvent) => {
 // ---------- Issue #58 A-⑥/A-⑦：getState 恢复（setState 持久化对端；形状校验容错） ----------
 
 {
-  const saved = vscode.getState() as { queue?: unknown; drafts?: unknown } | null;
+  const saved = vscode.getState() as { queue?: unknown; drafts?: unknown; inputRestHeight?: unknown } | null;
+  // Issue #117：拖拽偏好恢复（正数形状校验；clamp 在消费面执行——旧值/字号变更后自动重校）
+  if (saved && typeof saved.inputRestHeight === "number" && saved.inputRestHeight > 0) {
+    inputRestHeight = saved.inputRestHeight;
+  }
   if (saved && Array.isArray(saved.queue)) {
     for (const raw of saved.queue) {
       const e = raw as { id?: unknown; text?: unknown; sent?: unknown };
@@ -2619,5 +2759,6 @@ window.addEventListener("message", (event: MessageEvent) => {
 }
 
 // 通知宿主就绪（宿主回放配置/状态/历史）
+autoGrowInput(); // Issue #117：初始高度归一（模板 rows=2 两行初值 → 一行基线/拖拽偏好，首帧即正确高）
 refreshSendEnabled(); // Issue #48：初始空输入即禁用（HTML disabled 属性同初值，双保险；#77 双态初始 idle=发送）
 post({ kind: "ready" });

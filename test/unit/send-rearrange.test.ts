@@ -263,9 +263,9 @@ describe("Issue #74 ④ 搁置钮 ghost 归队（A-⑦ 零语义变更）", () =
 // ---------- ⑤ 既有语义零触碰回归锚（FR-CHAT-10②③ / #48 / #74 反转盘零回退） ----------
 
 describe("Issue #74 ⑤ 既有语义零触碰（#77 后：单钮双态下的反转盘交付面零回退）", () => {
-  it("FR-CHAT-10②③ 零触碰：壳层 --sd-radius-lg 圆角 + textarea min-height 44 + 图标钮无文字（aria 承载）", () => {
+  it("FR-CHAT-10②③ 零触碰（【#117 重锚】min-height 一行推导式）：壳层 --sd-radius-lg 圆角 + textarea 一行基线 + 图标钮无文字（aria 承载）", () => {
     expect(cssRule(".input-shell")).toMatch(/border-radius:\s*var\(--sd-radius-lg\)/);
-    expect(cssRule("#input")).toMatch(/min-height:\s*44px/);
+    expect(cssRule("#input")).toMatch(/min-height:\s*calc\(var\(--sd-leading-ui\) \* 1em \+ 8px\)/); // 【#117 重锚】44px 两行基线 → 一行推导式（默认一行——拖拽调高批）
     for (const id of ["btn-send", "btn-aside"]) {
       const btn = document.getElementById(id) as HTMLButtonElement;
       expect(btn.textContent?.trim(), `${id} 图标钮零文字`).toBe("");

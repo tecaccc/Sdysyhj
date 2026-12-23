@@ -131,7 +131,7 @@ describe("Issue #70 ① space/radius token 定义存在 + 档值字面量锚定�
   });
 });
 
-describe("Issue #70 ② space/radius 全量采用（清零哨兵 + 算术自洽）", () => {
+describe("Issue #70 ② space/radius 全量采用（清零哨兵 + 算术自洽）【#116 重锚：xs 73→75 / sm 34→35：.usage-line padding xs +1（环缩制 16px 命中区拉回 24px）+ #btn-compact 迁卡改版（旧 padding 1px xs 退役 → 新 gap xs + padding xs/sm 三消费，净 xs +1 sm +1）；radius 零增减（旧 radius-sm 退役随新规则同档回补）】", () => {
   it("组件规则域 margin/padding/gap 裸档值清零（2/3/4/8/12/20/32px；回退散写即红）", () => {
     // 白名单三规则先剔除（行内极窄 2px 域），余下面零裸档值——含 2px/3px 归 xs 档的处置面。
     const swept = NARROW_2PX_RULES.reduce(
@@ -174,9 +174,9 @@ describe("Issue #70 ② space/radius 全量采用（清零哨兵 + 算术自洽�
     expect(circles.length).toBe(2);
   });
 
-  it("算术自洽：space 四档消费 73/34/1/1 + 三档圆角 33/1/3 = 109 + 37 全量引用（【#109/#110 重锚】xs +1 sm -1：.toolcard-group-chips gap xs 新增（分布 chips 容器）、.toolcard-group-count padding sm 随计数徽标退役、.usage-bar 族零 token 消费随形态退役；总量 109/37 不变；#78 chip 组 gap/padding xs +2 + 信息卡标题 gap sm +1；#78 chip/#79 信息卡 radius-sm +2；TASK-056 #96/#89：状态段与组头图标集 gap xs +2；TASK-057：#83 .header-actions gap xs +1 + #85 .steer-chip gap xs +1 + .send-mode-menu radius-sm +1；【#86 重锚】侧栏退役 xs -5（77→72）50% 圆 +1 见上用例）", () => {
-    expect(consumption("--sd-space-xs")).toBe(73);
-    expect(consumption("--sd-space-sm")).toBe(34);
+  it("算术自洽：space 四档消费 75/35/1/1 + 三档圆角 33/1/3 = 111 + 37 全量引用（【#109/#110 重锚】xs +1 sm -1：.toolcard-group-chips gap xs 新增（分布 chips 容器）、.toolcard-group-count padding sm 随计数徽标退役、.usage-bar 族零 token 消费随形态退役；【#116 重锚】xs 73→75 / sm 34→35：.usage-line padding xs +1（环缩制命中区）+ #btn-compact 迁卡 gap/padding 消费净 xs +1 sm +1；#78 chip 组 gap/padding xs +2 + 信息卡标题 gap sm +1；#78 chip/#79 信息卡 radius-sm +2；TASK-056 #96/#89：状态段与组头图标集 gap xs +2；TASK-057：#83 .header-actions gap xs +1 + #85 .steer-chip gap xs +1 + .send-mode-menu radius-sm +1；【#86 重锚】侧栏退役 xs -5（77→72）50% 圆 +1 见上用例）", () => {
+    expect(consumption("--sd-space-xs")).toBe(75);
+    expect(consumption("--sd-space-sm")).toBe(35);
     expect(consumption("--sd-space-md")).toBe(1);
     expect(consumption("--sd-space-lg")).toBe(1);
     expect(consumption("--sd-radius-sm")).toBe(33);
@@ -201,9 +201,10 @@ describe("Issue #70 ② space/radius 全量采用（清零哨兵 + 算术自洽�
     // （75→76，双钮水平排布分离度）；#85 .steer-chip combobox 触发钮 gap xs +1（76→77，
     // label/caret 分离度）+ .send-mode-menu 弹层壳 radius-sm +1（32→33，弹层家族口径）；
     // #85 行密度面走 6px/10px/1px 字面域（.sidebar-item 同口径）零新增 space 档值。
-    const spaceSum = [72, 35, 1, 1].reduce((a, b) => a + b, 0);
+    // 【#116 重锚】历史行 [72, 35, 1, 1] 随四档锚（75/35）同步更新；对读总量 109 → 112。
+    const spaceSum = [75, 35, 1, 1].reduce((a, b) => a + b, 0);
     const radiusSum = [33, 1, 3].reduce((a, b) => a + b, 0);
-    expect(spaceSum).toBe(109);
+    expect(spaceSum).toBe(112);
     expect(radiusSum).toBe(37);
   });
 });

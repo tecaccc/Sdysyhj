@@ -54,10 +54,12 @@ const DERIVED_TOKENS = [
   "--sd-tool-surface",
 ] as const;
 
-/** 17 处 surface-hover 分派落点：17 按钮/条目 → hover-fill（选择器字面清单，Issue #68 交付物 ②
+/** 16 处 surface-hover 分派落点：16 按钮/条目 → hover-fill（选择器字面清单，Issue #68 交付物 ②
  *  + Issue #79/TASK-051 计量表 +1。【#86 重锚】19→17：#session-sidebar-toggle:hover 与
  *  .sidebar-item:hover 两面随侧栏退役——会话行迁头部下拉后 hover/键盘高亮走 selection 选中
- *  态（.cmd-item/.model-item 菜单族口径，见 ④ 白名单），不再占 hover-fill 面）。 */
+ *  态（.cmd-item/.model-item 菜单族口径，见 ④ 白名单），不再占 hover-fill 面）。
+ *  【#116 重锚】17→16：#btn-compact:hover 迁卡改版走次级钮族 hover 面
+ *  （--sd-btn-secondary-hover，.settings-head-btn 同族），不再占 hover-fill 面）。 */
 const HOVER_FILL_SELECTORS = [
   ".header-actions button:hover",
   ".att-chip",
@@ -69,7 +71,6 @@ const HOVER_FILL_SELECTORS = [
   ".queue-btn:hover",
   ".draft-item-text",
   ".draft-btn:hover",
-  "#btn-compact:hover:not(:disabled)",
   ".shell-include-toggle:hover",
   ".shell-output-clear:hover",
   ".settings-scope-btn:hover:not(:disabled)",
@@ -132,8 +133,8 @@ describe("Issue #68 ② 角色重定向（组件规则引用派生 token）", ()
     expect(cssRule(".toolcard")).toMatch(/border:\s*1px solid var\(--sd-border-subtle\)/);
   });
 
-  it("17 按钮/条目分派落点逐选择器走 hover-fill（【#86 重锚】19→17：侧栏两 hover 面退役，会话行走菜单族 selection 口径）", () => {
-    expect(HOVER_FILL_SELECTORS.length).toBe(17);
+  it("16 按钮/条目分派落点逐选择器走 hover-fill（【#86 重锚】19→17、【#116 重锚】17→16：侧栏两 hover 面退役 + 压缩钮迁卡走次级钮族 hover）", () => {
+    expect(HOVER_FILL_SELECTORS.length).toBe(16);
     for (const selector of HOVER_FILL_SELECTORS) {
       const rule = cssRule(selector);
       expect(rule, `${selector} 规则缺失`).not.toBe("");
@@ -147,10 +148,10 @@ describe("Issue #68 ③ 21 处重色分派收口（组件规则域哨兵）", ()
     expect(componentRules).not.toMatch(/var\(--sd-surface-hover\)/);
   });
 
-  it("hover-fill 组件消费恰 17 处（【#86 重锚】19→17：侧栏折叠钮与条目两 hover 声明退役——迁移面会话行 hover/highlight 走 selection 选中态；工具卡头 2 处不动）", () => {
+  it("hover-fill 组件消费恰 16 处（【#86 重锚】19→17、【#116 重锚】17→16：侧栏两面退役 + #btn-compact:hover 改走 --sd-btn-secondary-hover）", () => {
     const fills = componentRules.match(/background:\s*var\(--sd-hover-fill\)/g) ?? [];
     const heads = componentRules.match(/background:\s*var\(--sd-tool-surface\)/g) ?? [];
-    expect(fills.length).toBe(17); // 【#86 重锚】19→17（-2 = 侧栏折叠钮/条目 hover 声明退役）
+    expect(fills.length).toBe(16); // 【#86 重锚】19→17（-2 侧栏）；【#116 重锚】17→16（-1 压缩钮迁卡次级钮族 hover）
     expect(heads.length).toBe(2);
   });
 

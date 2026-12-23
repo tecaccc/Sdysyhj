@@ -1,6 +1,6 @@
 // Issue #58 批次 B（TASK-034）webview 层单测——B-⑧ 一键压缩入口（按钮形态）+ B-⑨ 模型选择器增强：
 //   B-⑧（核验结论 = pi RPC compact 支持 → 全功能按钮形态）：
-//     · 计量表旁 #btn-compact（usage-line 之后同排；chatPanel 模板零改动——webview 层手术创建，
+//     · #btn-compact 迁卡（【#116 重锚】usage-line 旁挂 → #usage-card 卡尾动作行；chatPanel 模板零改动——webview 层手术创建，
 //       批次 A 同口径）；
 //     · 点击 post request_compact（非 new_session——核验结论形态判据）；disabled 兑底幂等；
 //     · busy 态 = compaction_start/end 事件翻译的 toast 文本联动（宿主零新增协议事件 →
@@ -102,6 +102,12 @@ afterAll(() => {
 
 const usageEl = (): HTMLElement => document.getElementById("usage-line") as HTMLElement;
 const compactBtn = (): HTMLButtonElement => document.getElementById("btn-compact") as HTMLButtonElement;
+/** 【#116 重锚】迁卡后钮宿 #usage-card——DOM 挂载以卡渲染（renderUsageCard）为前提；开卡幂等。 */
+function ensureUsageCardOpen(): HTMLButtonElement {
+  const card = document.getElementById("usage-card") as HTMLElement;
+  if (card.hidden) usageEl().click();
+  return compactBtn();
+}
 const modelBtnEl = (): HTMLButtonElement => document.getElementById("model-selector") as HTMLButtonElement;
 const modelMenuEl = (): HTMLElement => document.getElementById("model-menu") as HTMLElement;
 
@@ -143,46 +149,52 @@ const MODELS_FIXTURE = [
 
 // ---------- B-⑧ 一键压缩入口 ----------
 
-describe("B-⑧ 一键压缩：计量表旁按钮形态（全功能路径——核验结论支持）", () => {
-  it("#btn-compact 在 usage-line 之后同排（#input-bottom 内）；chatPanel 模板零改动（写域纪律）", () => {
-    const btn = compactBtn();
+describe("B-⑧ 一键压缩：【#116 重锚】卡尾动作行形态（全功能路径——核验结论支持；钮迁 #usage-card）", () => {
+  it("【#116 重锚】#btn-compact 迁卡尾动作行（.usage-card-actions 整宽殿后）；chatPanel 模板零改动（写域纪律）；图标 + 文字标签双承载", () => {
+    const btn = ensureUsageCardOpen();
     expect(btn).not.toBeNull();
-    expect(btn.previousElementSibling?.id).toBe("usage-line");
-    expect(document.getElementById("input-bottom")?.contains(btn)).toBe(true);
+    expect(btn.closest("#usage-card")).not.toBeNull(); // 宿卡非宿行（旁挂退役）
+    expect(btn.closest(".usage-card-actions")).not.toBeNull(); // 卡尾动作行
+    expect(usageEl().nextElementSibling?.id).not.toBe("btn-compact"); // 旁挂位退役锄
     expect(read("src/panel/chatPanel.ts")).not.toContain('id="btn-compact"');
-    // 图标钮口径：单 SVG、无文字标签、aria-label 承载语义
+    // 【#116】卡内整宽动作行恢复文字标签（旁挂时代行内空间紧故图标单源）；单 SVG 承载图形面
     expect(btn.querySelectorAll("svg").length).toBe(1);
-    expect(btn.textContent?.trim()).toBe("");
+    expect(btn.querySelector(".btn-compact-label")?.textContent).toBe("压缩上下文");
     expect(btn.getAttribute("aria-label")).toBe("压缩上下文");
     expect(btn.disabled).toBe(false); // idle 常态可用
   });
 
   it("点击 post request_compact（核验结论形态判据——非 new_session 降级路径）；在途 disabled 兑底幂等", () => {
     sent.length = 0;
-    compactBtn().click();
+    ensureUsageCardOpen().click();
     const kinds = messageKinds();
     expect(kinds).toContain("request_compact");
     expect(kinds).not.toContain("new_session"); // 降级路径未启用（核验 = 支持）
     // disabled 兑底：jsdom .click() 可穿透 disabled，此处兼容断言（生产浏览器 disabled 本身不激活）
-    compactBtn().disabled = true;
-    compactBtn().click();
+    const btn = compactBtn();
+    btn.disabled = true;
+    btn.click();
     expect(messageKinds().filter((k) => k === "request_compact")).toHaveLength(1);
-    compactBtn().disabled = false;
+    btn.disabled = false;
   });
 
-  it("busy 态：compaction_start toast（宿主翻译同文）→ 压缩中… 禁用；compaction_end 完成 toast → 复位", () => {
+  it("busy 态：compaction_start toast（宿主翻译同文）→ 压缩中… 禁用 +【#116】标签同步；compaction_end 完成 toast → 复位", () => {
+    ensureUsageCardOpen();
     sendToast("上下文压缩中…");
     const btn = compactBtn();
     expect(btn.disabled).toBe(true);
     expect(btn.title).toBe("上下文压缩中…");
+    expect(btn.querySelector(".btn-compact-label")?.textContent).toBe("上下文压缩中…"); // 【#116】标签三态同步
     expect(btn.classList.contains("compacting")).toBe(true);
     sendToast("上下文压缩完成");
     expect(btn.disabled).toBe(false);
     expect(btn.title).toBe("压缩上下文（生成前情摘要释放窗口）");
+    expect(btn.querySelector(".btn-compact-label")?.textContent).toBe("压缩上下文"); // 【#116】复位标签
     expect(btn.classList.contains("compacting")).toBe(false);
   });
 
   it("失败/中止路径：compaction_end 失败 toast（原文首行）/已中止/宿主 error 卡均收敛 busy 态", () => {
+    ensureUsageCardOpen();
     sendToast("上下文压缩中…");
     expect(compactBtn().disabled).toBe(true);
     sendToast("上下文压缩失败：Compaction failed: Already compacted");
@@ -200,11 +212,13 @@ describe("B-⑧ 一键压缩：计量表旁按钮形态（全功能路径——�
     expect(compactBtn().disabled).toBe(false);
   });
 
-  it("running 态禁用（pi compact 先 abort 当前运行——误触即中断）；回 idle 复位", () => {
+  it("running 态禁用（pi compact 先 abort 当前运行——误触即中断）+【#116】标签同步；回 idle 复位", () => {
     sent.length = 0; // 用例隔离：清此前用例的载荷残留
+    ensureUsageCardOpen();
     setRunState("streaming");
     expect(compactBtn().disabled).toBe(true);
     expect(compactBtn().title).toContain("运行中不可压缩");
+    expect(compactBtn().querySelector(".btn-compact-label")?.textContent).toBe("运行中不可压缩"); // 【#116】标签三态同步
     compactBtn().click(); // 禁用面零派发
     expect(messageKinds().filter((k) => k === "request_compact")).toHaveLength(0);
     setRunState("idle");
@@ -212,11 +226,14 @@ describe("B-⑧ 一键压缩：计量表旁按钮形态（全功能路径——�
     expect(compactBtn().title).toBe("压缩上下文（生成前情摘要释放窗口）");
   });
 
-  it("CSS 契约：图标钮降权/提示色 token（--sd-* 引用零裸色）", () => {
+  it("【#116 重锚】CSS 契约：次级钮族形态（--sd-btn-secondary 实底 + hover secondary-hover + busy 提示色 + 禁用降权；--sd-* 引用零裸色）", () => {
     const css = read("webview/styles/styles.css");
-    expect(cssRules(css, "#btn-compact")).toMatch(/color:\s*var\(--sd-fg-muted\)/);
-    expect(cssRules(css, "#btn-compact.compacting")).toMatch(/color:\s*var\(--sd-accent\)/);
-    expect(cssRules(css, "#btn-compact:disabled")).toMatch(/opacity:\s*0\.45/);
+    expect(cssRules(css, "#btn-compact")).toMatch(/background:\s*var\(--sd-btn-secondary\)/); // 次级钮族（.settings-head-btn 同源）
+    expect(cssRules(css, "#btn-compact")).toMatch(/color:\s*var\(--sd-btn-secondary-fg\)/);
+    expect(cssRules(css, "#btn-compact:hover:not(:disabled)")).toMatch(/background:\s*var\(--sd-btn-secondary-hover\)/); // hover 面随族（hover-fill 退役）
+    expect(cssRules(css, ".usage-card-actions")).toMatch(/border-top:\s*1px solid var\(--sd-border-subtle\)/); // 动作行分隔线
+    expect(cssRules(css, "#btn-compact.compacting")).toMatch(/color:\s*var\(--sd-accent\)/); // busy 提示色保持
+    expect(cssRules(css, "#btn-compact:disabled")).toMatch(/opacity:\s*0\.45/); // 禁用降权保持
   });
 });
 

@@ -170,7 +170,9 @@ describe("Issue #69 ③ 字重两档语义 + 正文行高字面锚", () => {
     // （.send-mode-item-label/.session-item-title/.session-new-label）+ 钮文本
     // （.model-selector）+ chip 文本（.att-chip/.steer-chip）+ 队列/草稿条目
     // （.queue-item-text/.draft-item-text）；正文与描述文本保持 400（层级靠字重差）。
-    expect(medium.length).toBe(9);
+    // 【#116 重锚】9 → 10：#btn-compact 迁卡改版带文字标签（次级钮文本档入族——
+    // 旁挂图标单源时代零 font-weight 面，迁卡整宽动作行文字面与 .model-selector 钮文本同类）。
+    expect(medium.length).toBe(10);
   });
 
   it("正文行高 1.7 + 字距 .01em 双联于 .message-body（正文可读性载体）", () => {
@@ -283,8 +285,9 @@ describe("Issue #87 ⑤ UI 字重 500 铺开（上面 ③ 域重锚承接：9 �
     expect(cssRule(".send-mode-item-label")).toMatch(/font-weight:\s*var\(--sd-font-medium\)/);
     expect(cssRule(".model-selector")).toMatch(/font-weight:\s*var\(--sd-font-medium\)/);
     expect(cssRule(".att-chip")).toMatch(/font-weight:\s*var\(--sd-font-medium\)/);
+    expect(cssRule("#btn-compact")).toMatch(/font-weight:\s*var\(--sd-font-medium\)/); // 【#116】迁卡钮文本代表
     const medium = componentRules.match(/font-weight:\s*var\(--sd-font-medium\)/g) ?? [];
-    expect(medium.length).toBe(9); // 精确计数（1 + 8 重锚，见 ③ 域注记）
+    expect(medium.length).toBe(10); // 精确计数（1 + 8 重锚 +【#116】迁卡压缩钮 +1，见 ③ 域注记）
     // 正文与描述文本保持 400：无新增裸 font-weight 数字（白名单域外清零保持）
     expect(componentRules).not.toMatch(/font-weight:\s*\d+/);
   });
