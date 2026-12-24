@@ -214,7 +214,7 @@ describe("Issue #92（U-01）发送钮判据并入 chip 面（共源判据；钮
   it("①-5 共源判据源码锚：发送与搁置钮同读 nothingToCompose（防再漂移；双标准字面退役）", () => {
     const src = read("webview/main.ts");
     expect(src).toContain("const nothingToCompose = empty && attachChips.length === 0;");
-    expect(src).toContain("sendBtn.disabled = nothingToCompose;");
+    expect(src).toContain("sendBtn.disabled = nothingToCompose || shellCommandEmpty;"); // 【#120 重锚】判据并入 shell 空命令面（#92 共源口径不宽：撞置钮仍单读 nothingToCompose）
     expect(src).toContain("asideBtn.disabled = nothingToCompose;");
     // 双标本体退役：旧判据字面（sendBtn 独看正文）不再出现于可执行源
     const exec = src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");

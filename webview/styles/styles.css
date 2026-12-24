@@ -1585,12 +1585,18 @@ body.input-resizing {
   border-radius: var(--sd-radius-sm);
 }
 
-.queue-btn:hover {
+/* Issue #121（U-13）：已投递条目操作钮禁用态——hover 反馈停供 + cursor 回默认
+   （#btn-aside:disabled 同族口径；行级 .queue-item-sent opacity .55 已压暗，钮面不叠加）。 */
+.queue-btn:disabled {
+  cursor: default;
+}
+
+.queue-btn:not(:disabled):hover {
   background: var(--sd-hover-fill);
   color: var(--sd-fg);
 }
 
-.queue-btn.queue-remove:hover {
+.queue-btn.queue-remove:not(:disabled):hover {
   color: var(--sd-error);
 }
 

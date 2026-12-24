@@ -83,6 +83,9 @@ function applyFontScaleConfig(fontSize: number | null | undefined, monoFontSize:
   }
   // Issue #117：字阶热更后输入框高度随新行高重排（一行基线/静止高均 computed 即时读）。
   autoGrowInput();
+  // Issue #124（U-18）：字阶热更路径的 shell 高亮覆盖层几何同步（此前缺口：唯一同步点 =
+  // 键入路径——高度变更×零键入时覆盖层 left/top/width/height 冻结旧值，至下次键入自愈）。
+  if (shellModeActive()) syncShellOverlay();
 }
 /** Issue #117：输入框静止高度（用户拖拽偏好 px；null = 一行基线默认）。原值收存，
  *  clamp 在 inputRestHeightPx 消费面统一执行（字号热更后自动重校）。 */
@@ -117,8 +120,10 @@ const inputShell = document.getElementById("input-shell") as HTMLElement;
 // Issue #79：计量表升级可交互展开钮（tabindex + aria-expanded + click/Enter/Space 开合信息卡）。
 // Issue #98（U-07）：交互载体 role=button（WAI-ARIA 1.2 meter 为非交互角色、不支持
 // aria-expanded；button 支持）——valuenow 族语义保留：valuemin/valuenow/valuemax 挂内层
-// 量值元素（#109：role=meter 于 .usage-ring 环本体，量值语义载体不随视觉形态迁移），
-// aria-valuetext 全量描述保留在可交互元素（button）上（AT 焦点达钮即宣告全量状态）。
+// 量值元素（#109：role=meter 于 .usage-ring 环本体，量值语义载体不随视觉形态迁移）。
+// Issue #122（U-14）：aria-valuetext 全量描述同迁环本体（ARIA 1.2 aria-valuetext 支持
+// 角色不含 button——原挂可交互元素 = 支持角色错位；meter ∈ 支持角色，环为钮内容子树
+// AT 达钮时依序宣告环 meter 值语义）。
 const usageSpan = document.getElementById("usage-line") as HTMLElement;
 const usageEl = document.createElement("div");
 usageEl.id = "usage-line";
@@ -760,6 +765,17 @@ function refreshHeader(model: string, thinkingLevel: string, sessionName: string
   modelNameEl.textContent = model || "(未设置模型)";
   // Issue #81：模型钮 thinking 次文本（model_info 既有数据零新增协议；空/off = 空次文本不占位）
   modelThinkingEl.textContent = thinkingLevel && thinkingLevel !== "off" ? `· ${thinkingLevel}` : "";
+  // Issue #123（U-15）：模型钮 aria-label 双承载——次文本 span aria-hidden 为 chatPanel
+  // 模板字面（写域不可及，本批修向 = aria-label 双承载非去 hidden），按钮 name 计算对
+  // thinking 可达 1/2（澄清 #22「模型名+thinking 唯一常驻展示位」对 AT 缺半）；aria-label
+  // 覆盖 name-from-content 后模型名+thinking 双字段入 name。文案词汇与 usageTitleText
+  // 模型行同源（当前模型：… · thinking …）。
+  modelBtn.setAttribute(
+    "aria-label",
+    thinkingLevel && thinkingLevel !== "off"
+      ? `当前模型：${model || "(未设置模型)"} · thinking ${thinkingLevel}`
+      : `当前模型：${model || "(未设置模型)"}`
+  );
   // Issue #104：状态行拼段退役——refreshHeader（model_info 双写点）不再重聚状态行，
   // 按钮消费保持（模型名/thinking 唯一常驻位 = 底部模型钮）；运行态/速度消费在
   // setRunState/usage_info 路径不变。
@@ -838,6 +854,11 @@ function refreshSendEnabled(): void {
   // 可发（sendInput chipPrefix 组帧照发）。提取共享判据单源同读（防再漂移）；钮亮后点击
   // 与 Enter 行为一致。#48 反向语义不回潮：空正文且零 chip 仍 disabled。
   const nothingToCompose = empty && attachChips.length === 0;
+  // Issue #120（U-12）：shell 变身空命令态（! / !␣）发送判据收窄——sendShellCommand 对
+  // 空命令体零派发（slice(1).trim() 空 return），钮恒亮 = 可点态 1 × 实际派发 0 的语义
+  // 错位；此判据与派发判据同源单读（钮亮 ⇔ 点击/Enter 双路径均有实际派发）。chip 面
+  // 不并入：shell 派发不消费 chip（撞置钮 A-⑦ 语义保持，! 草稿仍可撞置）。
+  const shellCommandEmpty = shellModeActive() && inputEl.value.slice(1).trim().length === 0;
   sendBtn.classList.toggle("running", running); // 双态单源：盘色/图标/呼吸随类切换（CSS 域）
   if (running) {
     sendBtn.disabled = stopAbortInFlight; // 停止恒态：仅在途禁用（空输入不影响可停止性）
@@ -845,7 +866,7 @@ function refreshSendEnabled(): void {
     sendBtn.setAttribute("aria-label", label);
     sendBtn.title = label;
   } else {
-    sendBtn.disabled = nothingToCompose; // Issue #92：并入 chip 面（与 asideBtn 单源）
+    sendBtn.disabled = nothingToCompose || shellCommandEmpty; // Issue #92/#120：chip 面 + shell 空命令态（判据与派发对齐）
     sendBtn.setAttribute("aria-label", "发送");
     sendBtn.title = "发送";
   }
@@ -930,6 +951,10 @@ let inputDragStartHeight = 0;
 function onInputResizeMove(event: PointerEvent): void {
   const target = clampInputHeight(inputDragStartHeight + (inputDragStartY - event.clientY));
   inputEl.style.height = `${target}px`;
+  // Issue #124（U-18）：拖拽调高路径的覆盖层几何同步（此前缺口：收缩拖拽时覆盖层按旧高
+  // 超界渲染——textarea 透明文字 + 覆盖层溢出壳底，至下次键入自愈；变身在位×改高×零键入
+  // 的同步面与键入路径同源 syncShellOverlay 单读）。
+  if (shellModeActive()) syncShellOverlay();
 }
 
 function onInputResizeEnd(): void {
@@ -963,6 +988,8 @@ inputResizerEl.addEventListener("dblclick", () => {
   // 双击复位一行基线（title 教学承载；静止高回默认并即时重排 + 持久化）
   inputRestHeight = null;
   autoGrowInput();
+  // Issue #124（U-18）：复位重排同族路径同步（高度变更×零键入——拖拽调高同缺口补齐）。
+  if (shellModeActive()) syncShellOverlay();
   persistComposerState();
 });
 
@@ -1011,6 +1038,7 @@ function clearComposerAfterSend(): void {
 /**
  * C-⑩ shell 命令执行：去 ! 前缀 → post run_shell（宿主 child_process 工作区直跑）。
  * 空命令零派发；执行不消耗待发送输出条目（标记块随下一条普通消息附加，与执行独立）。
+ * Issue #120（U-12）：空命令零派发判据与 refreshSendEnabled 钮禁用同源单读（可点态 ⇔ 实际派发）。
  */
 function sendShellCommand(): void {
   const command = inputEl.value.slice(1).trim();
@@ -1083,7 +1111,17 @@ function dequeueByUserEcho(text: string): void {
   persistComposerState();
 }
 
+/** Issue #121（U-13）：已投递条目本地操作拒绝 toast 文案（禁用钮语义之外的反馈兑底面
+ *  ——程序化 click / 键盘穿透路径不再静默 return）。 */
+const QUEUED_SENT_TOAST = "已投递条目已进入 pi 队列，本地操作不再生效（等待消息流回声出列）";
+
 function moveQueueEntry(index: number, delta: number): void {
+  // Issue #121（U-13）：已投递条目拒绝本地移序（顺序已入 pi 队列不可达）；钮已 disabled，
+  // 此处 toast 为程序化路径反馈兑底（与 #62 静默 return 缺口同族修法）。
+  if (queuedMessages[index]?.sent) {
+    showToast(QUEUED_SENT_TOAST);
+    return;
+  }
   const target = index + delta;
   if (target < 0 || target >= queuedMessages.length) return;
   const [entry] = queuedMessages.splice(index, 1);
@@ -1094,16 +1132,27 @@ function moveQueueEntry(index: number, delta: number): void {
 
 function removeQueueEntry(index: number): void {
   if (index < 0 || index >= queuedMessages.length) return;
+  // Issue #121（U-13）：已投递条目拒绝本地移除（出列唯一通道 = 消息流回声 dequeueByUserEcho
+  // ——本地 splice 对 pi 队列零效果，恒全亮钮为语义错位）。
+  if (queuedMessages[index].sent) {
+    showToast(QUEUED_SENT_TOAST);
+    return;
+  }
   queuedMessages.splice(index, 1);
   renderQueueRow();
   persistComposerState();
 }
 
 /** 转 steer 单发：未投递条目立即单发（running 态以 steer 即发；idle 态经宿主 idle 分支
- * 成新 run）并出列。已投递条目不允许改道（pi 队列无单条撤销通道，重发必双份——幂等拒绝）。 */
+ * 成新 run）并出列。已投递条目不允许改道（pi 队列无单条撤销通道，重发必双份——幂等拒绝；
+ * Issue #121（U-13）：拒绝从静默 return 升级 toast 反馈，钮已 disabled 程序化路径兑底）。 */
 function sendQueuedAsSteer(index: number): void {
   const entry = queuedMessages[index];
-  if (!entry || entry.sent) return;
+  if (!entry) return;
+  if (entry.sent) {
+    showToast("已投递条目不可转 steer：pi 队列无单条撤销通道，重发会产生双份消息");
+    return;
+  }
   post({ kind: "prompt", text: entry.text, mode: isRunning() ? "steer" : "auto" });
   queuedMessages.splice(index, 1);
   renderQueueRow();
@@ -1125,6 +1174,7 @@ function buildQueueItem(entry: QueuedMessage, index: number): HTMLElement {
     btn.textContent = label;
     btn.title = title;
     btn.setAttribute("aria-label", `${title}（第 ${index + 1} 条）`);
+    btn.disabled = entry.sent; // Issue #121（U-13）：已投递条目操作钮禁用（本地操作对 pi 队列零效果——恒全亮语义错位锄点）
     btn.addEventListener("click", onClick);
     return btn;
   };
@@ -1378,7 +1428,7 @@ function refreshUsage(totalTokens: number | null, contextWindow: number | null):
   const tokensKnown = totalTokens !== null && typeof totalTokens === "number";
   const windowKnown = contextWindow !== null && typeof contextWindow === "number" && contextWindow > 0;
   if (!tokensKnown || !windowKnown) {
-    usageEl.removeAttribute("aria-valuetext");
+    usageRingEl.removeAttribute("aria-valuetext"); // Issue #122（U-14）：valuetext 迁环本体后的空态撤除面
     usageRingEl.removeAttribute("aria-valuenow"); // 空数据态不杜擒值（不闪 0）
     usageRingFillEl.setAttribute("class", "usage-ring-fill");
     usageRingFillEl.setAttribute("stroke-dashoffset", "100"); // (1-0)*100 → 零弧：底环满环即空态语义
@@ -1390,8 +1440,11 @@ function refreshUsage(totalTokens: number | null, contextWindow: number | null):
   const remainingText = `剩 ${compactTokenCount(remaining)}`;
   usageRingEl.setAttribute("aria-valuenow", String(percent)); // Issue #98（U-07）：量值语义归环本体（#109 形态迁移）
   // Issue #81：余量/百分比收敛入 aria-valuetext（无障碍面保留全量描述；#109 可见文本退役后唯一全量文本口）
-  // Issue #98：aria-valuetext 保留在可交互元素（button）上——AT 焦点达钮即宣告全量状态
-  usageEl.setAttribute("aria-valuetext", `${formatContextUsage(totalTokens, contextWindow)} · ${remainingText}`);
+  // Issue #122（U-14）：valuetext 自可交互元素（button）迁环本体——ARIA 1.2 aria-valuetext
+  // 支持角色不含 button（仅 meter/progressbar/scrollbar/separator/slider/spinbutton），
+  // 挂 button = AT 宣告链失效风险；meter ∈ 支持角色且环在位（valuemin/max/now 族同载体，
+  // 环为钮内容子树——AT 达钮时依序宣告环 meter 值语义，全量描述不丢）。
+  usageRingEl.setAttribute("aria-valuetext", `${formatContextUsage(totalTokens, contextWindow)} · ${remainingText}`);
   usageRingFillEl.setAttribute("class", usageTier(percent));
   // Issue #109 dashoffset 计算式：(1-percent)*100 ≡ 100-percent（percent 为整数百分比；
   // 裁 0..100——超窗用量弧满环不外溢）

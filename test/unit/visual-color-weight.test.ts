@@ -68,7 +68,7 @@ const HOVER_FILL_SELECTORS = [
   ".steer-chip:hover",
   "#btn-aside:not(:disabled):hover",
   ".queue-item",
-  ".queue-btn:hover",
+  ".queue-btn:not(:disabled):hover", // 【#121 重锚】已投递条目钮 disabled——hover 反馈停供（#btn-aside 同族守卫口径）
   ".draft-item-text",
   ".draft-btn:hover",
   ".shell-include-toggle:hover",

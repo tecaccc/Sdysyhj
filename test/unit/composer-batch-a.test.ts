@@ -150,12 +150,17 @@ function lastState(): { queue?: Array<{ id: string; text: string; sent: boolean 
 }
 
 /**
- * 队列/草稿复位（A-⑥/A-⑦ 用例间隔离）：经生产操作面清空——队列逐条移除、草稿逐条删除
- * （不点撤销，undo toast 由真实 5s 计时器自消；复位时同步摘除在场 toast 节点防误查）、
- * 输入面清空。状态基线确定性 = 断言不被前置用例遗留污染。
+ * 队列/草稿复位（A-⑥/A-⑦ 用例间隔离）：队列经 session_reset 权威清空（#121 后已投递
+ * 条目本地移除钮 disabled/拒绝——remove click 循环对 sent 条目失效，清队列唯一生产
+ * 路径 = 会话切换 reset）、草稿逐条删除（不点撤销，undo toast 由真实 5s 计时器自消；
+ * 复位时同步摘除在场 toast 节点防误查）、输入面清空。状态基线确定性 = 断言不被前置用例遗留污染。
  */
 function resetComposerFixtures(): void {
   setRunState("idle");
+  // Issue #121（U-13）：已投递条目本地移除被拒 → session_reset 权威清队列（生产语义面）
+  window.dispatchEvent(
+    new MessageEvent("message", { data: { kind: "session_reset", sessionId: "reset-fixture", name: "reset" } })
+  );
   for (let guard = 0; guard < 40; guard++) {
     const items = queueRowEl().querySelectorAll(".queue-item");
     if (items.length === 0) break;
@@ -247,25 +252,28 @@ describe("A-③ 上下文计量表（【#109 重锚】圆形进度指示器照�
   it("无数据/窗口未知：aria-valuenow 撤除（环本体）+ 底环满环零弧（【#109 重锚】原填充条隐藏 → 空态满环灰；空计量不杜撰）", () => {
     sendUsage(null, 200_000);
     const el = usageElm();
-    expect(el.getAttribute("aria-valuetext")).toBeNull();
+    expect(el.getAttribute("aria-valuetext")).toBeNull(); // 【#122 重锚】按钮本体恒零 valuetext（载体迁环）
     const ring = el.querySelector(".usage-ring") as unknown as SVGElement;
     const fill = el.querySelector(".usage-ring-fill") as unknown as SVGElement;
     expect(ring.getAttribute("aria-valuenow")).toBeNull(); // 【#109 重锚】valuenow 族随环迁移
+    expect(ring.getAttribute("aria-valuetext")).toBeNull(); // 【#122 重锚】空态双撤除面随环迁移
     expect(fill.getAttribute("stroke-dashoffset")).toBe("100"); // 零弧（底环满环示空态）
     expect(el.title).toContain("暂无用量数据"); // 【#109 重锚】空态提示 title（不闪 0）
     sendUsage(12_345, null);
     expect(el.getAttribute("aria-valuetext")).toBeNull();
     expect((el.querySelector(".usage-ring") as unknown as SVGElement).getAttribute("aria-valuenow")).toBeNull();
+    expect((el.querySelector(".usage-ring") as unknown as SVGElement).getAttribute("aria-valuetext")).toBeNull();
     expect((el.querySelector(".usage-ring-fill") as unknown as SVGElement).getAttribute("stroke-dashoffset")).toBe("100");
   });
 
-  it("常规用量：valuenow 在环本体 + aria-valuetext 全量描述保留在按钮（【#98 重锚】） + 【#109 重锚】微文本对退役（数值收进 title/valuetext/信息卡）+ dashoffset 95", () => {
+  it("常规用量：valuenow 在环本体 + aria-valuetext 全量描述随 #122 迁环本体（meter ∈ 支持角色；按钮载体锄点） + 【#109 重锚】微文本对退役（数值收进 title/valuetext/信息卡）+ dashoffset 95", () => {
     sendUsage(10_000, 200_000);
     const el = usageElm();
     expect((el.querySelector(".usage-ring") as unknown as SVGElement).getAttribute("aria-valuenow")).toBe("5"); // 【#109 重锚】随环迁移
     expect(el.getAttribute("aria-valuenow")).toBeNull(); // 按钮本体零 valuenow 族
-    expect(el.getAttribute("aria-valuetext")).toContain("10k / 200k (5%)"); // 【#98 重锚】全量描述保留可交互元素（断言面不变）
-    expect(el.getAttribute("aria-valuetext")).toContain("剩 190k");
+    expect((el.querySelector(".usage-ring") as unknown as SVGElement).getAttribute("aria-valuetext")).toContain("10k / 200k (5%)"); // 【#122 重锚】全量描述随环迁移（meter 支持 valuetext；断言语义不变——载体更新）
+    expect((el.querySelector(".usage-ring") as unknown as SVGElement).getAttribute("aria-valuetext")).toContain("剩 190k");
+    expect(el.getAttribute("aria-valuetext")).toBeNull(); // 【#122 重锚】ARIA 1.2 button ∉ valuetext 支持角色——钮上复活即红
     // Issue #109：可见文本退役（原微文本对 10k/200k 删除——零文本节点；数值入 title）
     expect(el.querySelector(".usage-label")).toBeNull(); // 【#109 重锚】常驻文本退役
     expect(el.querySelector(".usage-remaining")).toBeNull(); // 元素退役（余量入 aria-valuetext）
@@ -304,7 +312,7 @@ describe("A-③ 上下文计量表（【#109 重锚】圆形进度指示器照�
 // ---------- Issue #98（U-07）：计量表交互载体角色修正（role=meter → button + valuenow 族移位） ----------
 
 describe("Issue #98（U-07）usage 计量表：role=button 承载交互 + valuenow 族移位内层 + aria-expanded 保留", () => {
-  it("角色协议：button 挂 aria-expanded/tabindex/valuetext；环本体 .usage-ring 挂 role=meter + valuenow/min/max（【#109 重锚】量条 → 双环；按钮本体零 valuenow 族）", () => {
+  it("角色协议：button 挂 aria-expanded/tabindex；环本体 .usage-ring 挂 role=meter + valuenow/min/max/valuetext（【#109 重锚】量条 → 双环；按钮本体零 valuenow 族；【#122 重锚】valuetext 随环）", () => {
     sendUsage(50_000, 200_000);
     const el = usageElm();
     expect(el.getAttribute("role")).toBe("button"); // 【#98】可展开交互控件 → button
@@ -318,7 +326,8 @@ describe("Issue #98（U-07）usage 计量表：role=button 承载交互 + valuen
     expect(el.getAttribute("aria-valuenow")).toBeNull(); // 按钮本体零 valuenow 族
     expect(el.getAttribute("aria-valuemin")).toBeNull();
     expect(el.getAttribute("aria-valuemax")).toBeNull();
-    expect(el.getAttribute("aria-valuetext")).toContain("50k / 200k (25%)"); // 【#98】全量描述保留可交互元素
+    expect(ring.getAttribute("aria-valuetext")).toContain("50k / 200k (25%)"); // 【#122 重锚】全量描述随环迁移（meter ∈ 支持角色）
+    expect(el.getAttribute("aria-valuetext")).toBeNull(); // 【#122 重锚】按钮载体锄点（支持角色错位零回潮）
   });
 
   it("交互面零回退：Enter 开合信息卡照常（#79 键盘路径，角色修正不改行为）", () => {

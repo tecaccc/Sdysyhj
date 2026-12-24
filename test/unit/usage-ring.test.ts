@@ -239,7 +239,8 @@ describe("Issue #109 ⑤ 空态：tokens 未知 → 底环 muted 满环零弧 + 
     expect(ringEl()).not.toBeNull(); // 环不隐藏（空态满环灰）
     expect(fillEl().getAttribute("stroke-dashoffset")).toBe("100");
     expect(ringEl().getAttribute("aria-valuenow")).toBeNull(); // 不闪 0
-    expect(usageEl().getAttribute("aria-valuetext")).toBeNull();
+    expect(ringEl().getAttribute("aria-valuetext")).toBeNull(); // 【#122 重锚】空态撤除面随载体迁环
+    expect(usageEl().getAttribute("aria-valuetext")).toBeNull(); // 【#122 重锚】钮恒零 valuetext
     expect(usageEl().title).toContain("暂无用量数据");
     expect(usageEl().title).toContain("尚无助手消息"); // #81 空态语义面保留（title 聚合首行）
   });
@@ -286,7 +287,7 @@ describe("Issue #109 ⑥ 通道零改动：hover title 数值+tok/s / aria 全�
     expect(usageEl().title).not.toContain("tok/s");
   });
 
-  it("无障碍面全保留：role=meter 挂环本体（【#98/#109 迁移归因】原内层量条→环）+ valuenow/min/max + button aria-valuetext", () => {
+  it("无障碍面全保留：role=meter 挂环本体（【#98/#109 迁移归因】原内层量条→环）+ valuenow/min/max/valuetext（【#122 重锚】valuetext 随环——meter ∈ 支持角色）", () => {
     sendUsage(50_000, 200_000);
     const svg = ringEl();
     expect(svg.getAttribute("role")).toBe("meter");
@@ -294,10 +295,11 @@ describe("Issue #109 ⑥ 通道零改动：hover title 数值+tok/s / aria 全�
     expect(svg.getAttribute("aria-valuemax")).toBe("100");
     expect(svg.getAttribute("aria-valuenow")).toBe("25");
     expect(svg.getAttribute("aria-label")).toContain("上下文窗口用量百分比");
-    // button 本体：交互 + 全量描述（#98 面保持——零 valuenow 族在钮上）
+    expect(svg.getAttribute("aria-valuetext")).toContain("50k / 200k (25%)"); // 【#122 重锚】全量描述随环迁移
+    expect(svg.getAttribute("aria-valuetext")).toContain("剩 150k");
+    // button 本体：交互面保持 + 零 valuenow 族/valuetext（【#122 重锚】钮上 valuetext 复活即红）
     expect(usageEl().getAttribute("role")).toBe("button");
-    expect(usageEl().getAttribute("aria-valuetext")).toContain("50k / 200k (25%)");
-    expect(usageEl().getAttribute("aria-valuetext")).toContain("剩 150k");
+    expect(usageEl().getAttribute("aria-valuetext")).toBeNull();
     expect(usageEl().getAttribute("aria-valuenow")).toBeNull();
   });
 

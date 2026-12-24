@@ -77,6 +77,8 @@ afterAll(() => {
 const modelBtnEl = (): HTMLButtonElement => document.getElementById("model-selector") as HTMLButtonElement;
 const modelThinkingEl = (): HTMLElement => document.getElementById("model-selector-thinking") as HTMLElement;
 const usageEl = (): HTMLElement => document.getElementById("usage-line") as HTMLElement;
+/** 【#122 重锚】valuetext/valuenow 族载体 = 环本体（role=meter）。 */
+const usageRing = (): SVGElement => usageEl().querySelector(".usage-ring") as unknown as SVGElement;
 
 function sendModelInfo(model: string, thinkingLevel: string, sessionName = "重构会话"): void {
   window.dispatchEvent(new MessageEvent("message", { data: { kind: "model_info", model, thinkingLevel, sessionName } }));
@@ -144,9 +146,10 @@ describe("Issue #81 ③ 计量表微文本对 →【#109 重锚】常驻文本�
     expect(document.getElementById("usage-label")).toBeNull(); // 【#109 重锚】微文本对删除（验收 2 grep 判据的 DOM 面）
     expect(usageEl().querySelector(".usage-label")).toBeNull();
     expect(usageEl().textContent).toBe(""); // 零文本节点（圆环中心不留文字槽）
-    // 数值承接口：title 首行含 tokens 数值 + aria-valuetext 全量描述（#81/#98 面保持）
+    // 数值承接口：title 首行含 tokens 数值 + aria-valuetext 全量描述（#81/#122 面保持——【#122 重锚】载体迁环本体 meter）
     expect(usageEl().title.split("\n")[0]).toContain("45,000");
-    expect(usageEl().getAttribute("aria-valuetext")).toContain("45k / 200k (23%)");
+    expect(usageRing().getAttribute("aria-valuetext")).toContain("45k / 200k (23%)");
+    expect(usageEl().getAttribute("aria-valuetext")).toBeNull(); // 【#122 重锚】按钮载体锄点（支持角色错位零回潮）
   });
 
   it("【#109 重锚】空态占位：— / ? 微文本不再存在；空态 = 底环满环 + title 暂无用量数据（不杜撰）", () => {
@@ -159,11 +162,11 @@ describe("Issue #81 ③ 计量表微文本对 →【#109 重锚】常驻文本�
     expect((usageEl().querySelector(".usage-ring-fill") as unknown as SVGElement).getAttribute("stroke-dashoffset")).toBe("100");
   });
 
-  it("原长句文本退役：usage-remaining 元素零存在（余量入 aria-valuetext——#81 面保持）", () => {
+  it("原长句文本退役：usage-remaining 元素零存在（余量入 aria-valuetext——#81 面保持；【#122 重锚】载体 = 环本体）", () => {
     sendUsage(45_000, 200_000);
     expect(document.querySelector(".usage-remaining")).toBeNull();
-    expect(usageEl().getAttribute("aria-valuetext")).toContain("45k / 200k (23%)");
-    expect(usageEl().getAttribute("aria-valuetext")).toContain("剩 155k");
+    expect(usageRing().getAttribute("aria-valuetext")).toContain("45k / 200k (23%)");
+    expect(usageRing().getAttribute("aria-valuetext")).toContain("剩 155k");
     expect(usageEl().textContent).not.toContain("%"); // 百分比不在可见文本（【#109 重锚】可见文本面 = 环形进度弧）
   });
 });
