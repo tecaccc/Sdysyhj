@@ -608,9 +608,9 @@ describe("Issue #73 头部钮收敛：结构 + 通道 + 图标钮规格", () => 
     expect(document.getElementById("settings-screen")!.hidden).toBe(true);
   });
 
-  it("CSS 图标钮规格：28×28 命中区 + grid 居中 + --sd-radius-sm + hover --sd-hover-fill + 交互族过渡（#68/#71 同源）", () => {
+  it("CSS 图标钮规格：28×28 命中区 + grid 居中 + --sd-radius-sm + hover --sd-hover-fill + 交互族过渡（#68/#71 同源；【#119 重锚】选择器后代 → 子组合器收窄——合并块成员零变动）", () => {
     const headerCss = read("webview/styles/styles.css");
-    const rule = cssRule(headerCss, ".header-actions button");
+    const rule = cssRule(headerCss, ".header-actions > button");
     expect(rule).toMatch(/width:\s*28px/);
     expect(rule).toMatch(/height:\s*28px/);
     expect(rule).toMatch(/display:\s*grid/);
@@ -619,7 +619,7 @@ describe("Issue #73 头部钮收敛：结构 + 通道 + 图标钮规格", () => 
     expect(rule).toMatch(/padding:\s*0/);
     // 字符钮字面退役：font-size/padding 面收敛为图标钮几何（去 font-size 即去字符渲染基座）
     expect(rule).not.toMatch(/font-size/);
-    expect(cssRule(headerCss, ".header-actions button:hover")).toMatch(/background:\s*var\(--sd-hover-fill\)/);
+    expect(cssRule(headerCss, ".header-actions > button:hover")).toMatch(/background:\s*var\(--sd-hover-fill\)/);
     // 交互族过渡统一（#71 合并块成员零变动）：fast 档 fill/color 双属性
     expect(headerCss).toMatch(
       /\.header-actions button,\s*\n\.att-chip,[\s\S]*?transition:\s*background-color var\(--sd-transition-fast\), color var\(--sd-transition-fast\)/,

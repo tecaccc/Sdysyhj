@@ -275,8 +275,12 @@ body {
    currentColor 单色；#btn-history 随退役删除——侧栏为唯一会话导航界面，QuickPick 走命令通道）。
    28×28 命中区 + grid 居中 + --sd-radius-sm；hover --sd-hover-fill、按压/焦点/fill 过渡走
    #68/#71 既有单色交互族梯度（下方 hover 块与合并过渡块零新增语义）；字符钮的
-   font-size/padding 字面随按钮去文字性退役（组件规则域 --sd-font-xl 消费面同步收缩）。 */
-.header-actions button {
+   font-size/padding 字面随按钮去文字性退役（组件规则域 --sd-font-xl 消费面同步收缩）。
+   Issue #119 命中面收窄：后代形态 → 子组合器（>）。#sessions-menu 弹层殿后挂 .header-actions
+   内，其后代选择器形态曾以 0,1,1 特异性波及 .session-item 行钮（0,1,0）——grid/28×28/
+   padding:0 压塌行钮 flex/width:100%/6px 10px 自声明（当前/高亮态 background 亦被 transparent
+   覆盖）；> 限定三图标钮直系子代，行钮几何归 .session-item 域。 */
+.header-actions > button {
   background: transparent;
   border: none;
   color: var(--sd-fg);
@@ -290,7 +294,9 @@ body {
   border-radius: var(--sd-radius-sm);
 }
 
-.header-actions button:hover {
+/* Issue #119：hover 面同口径子组合器收窄——后代形态（0,2,1）曾覆盖 .session-item:hover
+   选中态（0,2,0 selection-bg）；弹层行钮 hover 归 .session-item:hover 域。 */
+.header-actions > button:hover {
   background: var(--sd-hover-fill);
 }
 

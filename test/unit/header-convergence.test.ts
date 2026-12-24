@@ -172,8 +172,8 @@ describe("Issue #73 ② ＋/⚙ SVG 化（16 视框 + 13×13 渲染 + currentCol
 describe("Issue #73 ③ 头部钮 CSS 图标钮规格（静态源断言；jsdom 无布局引擎，#D-10 口径）", () => {
   const css = read("webview/styles/styles.css");
 
-  it("28×28 命中区 + grid 居中 + padding 0 + --sd-radius-sm（图标钮几何）", () => {
-    const rule = cssRule(css, ".header-actions button");
+  it("28×28 命中区 + grid 居中 + padding 0 + --sd-radius-sm（图标钮几何；【#119 重锚】选择器后代 → 子组合器收窄）", () => {
+    const rule = cssRule(css, ".header-actions > button");
     expect(rule).toMatch(/width:\s*28px/);
     expect(rule).toMatch(/height:\s*28px/);
     expect(rule).toMatch(/display:\s*grid/);
@@ -183,14 +183,14 @@ describe("Issue #73 ③ 头部钮 CSS 图标钮规格（静态源断言；jsdom 
   });
 
   it("字符钮字面退役：font-size 零挂载（去字符渲染基座；token 消费面随 SVG 化收缩）", () => {
-    const rule = cssRule(css, ".header-actions button");
+    const rule = cssRule(css, ".header-actions > button");
     expect(rule).not.toMatch(/font-size/);
     // 字符钮 padding 字面（var(--sd-space-xs) 6px）退役 → 图标钮几何 padding:0
     expect(rule).not.toMatch(/padding:\s*var\(/);
   });
 
-  it("hover --sd-hover-fill + 按压/焦点梯度 + 交互族过渡（#68/#71 同源，零新增语义）", () => {
-    expect(cssRule(css, ".header-actions button:hover")).toMatch(/background:\s*var\(--sd-hover-fill\)/);
+  it("hover --sd-hover-fill + 按压/焦点梯度 + 交互族过渡（#68/#71 同源，零新增语义；【#119 重锚】hover 面子组合器化——合并块成员零变动）", () => {
+    expect(cssRule(css, ".header-actions > button:hover")).toMatch(/background:\s*var\(--sd-hover-fill\)/);
     expect(css).toMatch(
       /\.header-actions button:active,\s*\n\.att-chip:active,[\s\S]*?\.settings-segment:active\s*\{[^}]*background:\s*var\(--sd-pressed-fill\)/,
     );

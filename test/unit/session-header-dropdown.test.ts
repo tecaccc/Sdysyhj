@@ -789,3 +789,49 @@ describe("⑫ Issue #108 条目布局收口 + 两行卡式结构（min 宽守卫
     closeMenuByOutsideClick();
   });
 });
+
+// ---------- ⑬ Issue #119：图标钮几何规则命中面收窄（后代 → 子组合器） ----------
+
+describe("⑬ Issue #119 选择器命中面（.session-item 行钮被 .header-actions button 后代形态波及的根因修）", () => {
+  // 判据面 = 剥注释规则本体（⑫ 同口径——注释性提及不入判据，P-10 变异 D 实证锚定）
+  const cssRules = read("webview/styles/styles.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  /** 提取单条 CSS 规则块（剥注释后选择器首次出现即目标规则；⑫ 同口径）。 */
+  function rule(selector: string): string {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const m = cssRules.match(new RegExp(`${escaped}\\s*\\{[^}]*\\}`));
+    return m ? m[0] : "";
+  }
+
+  it("静态面：几何/hover 规则 = 子组合器 .header-actions > button（后代字面独立规则块清零；行钮几何自声明在位）", () => {
+    const geometry = rule(".header-actions > button");
+    expect(geometry, ".header-actions > button 规则缺失").not.toBe("");
+    expect(geometry).toMatch(/display:\s*grid/);
+    expect(geometry).toMatch(/width:\s*28px/);
+    expect(geometry).toMatch(/height:\s*28px/);
+    expect(geometry).toMatch(/padding:\s*0/);
+    expect(rule(".header-actions > button:hover")).toMatch(/background:\s*var\(--sd-hover-fill\)/);
+    // 负锚（修复前几何根因面）：后代形态独立规则块零命中（0,1,1 特异性波及 .session-item 行钮
+    // 0,1.0——grid/28×28/padding:0 压塌 flex/width:100%/6px 10px；交互族合并块为逗号形态不入此正则）
+    expect(cssRules).not.toMatch(/\.header-actions button\s*\{/);
+    // 负锚（修复前 hover 根因面）：后代 hover 形态零命中（0,2,1 覆盖 .session-item:hover 选中态）
+    expect(cssRules).not.toMatch(/\.header-actions button:hover\s*\{/);
+    // 修复受益面在位：行钮几何自声明（被压塌三件套复原判据——几何归 .session-item 域）
+    const item = rule(".session-item");
+    expect(item).toMatch(/display:\s*flex/);
+    expect(item).toMatch(/width:\s*100%/);
+    expect(item).toMatch(/padding:\s*6px 10px/);
+  });
+
+  it("挂载 DOM 命中面：> 组合器恒三图标钮；开态行钮 = 后代非子钮（修复前 .header-actions button 几何规则即以此面波及行钮）", () => {
+    pushFrame(frames()[0].sessions, "sess-b"); // 状态基线自定（不承前块 ambient 活动态）
+    openMenu();
+    expect(items().length).toBe(2); // 行钮在位（后代面真实存在——回归前提）
+    const childButtons = [...document.querySelectorAll(".header-actions > button")];
+    expect(childButtons.map((b) => b.id)).toEqual(["btn-sessions", "btn-new", "btn-settings"]);
+    // 后代面 ⊃ 子面：三图标钮 + 两会话行 + 新建入口行（后代形态规则若复活即以此 6 钮命中）
+    const descendantButtons = [...document.querySelectorAll(".header-actions button")];
+    expect(descendantButtons.length).toBe(childButtons.length + items().length + 1);
+    expect(descendantButtons.filter((b) => b.classList.contains("session-item")).length).toBe(3);
+    closeMenuByOutsideClick();
+  });
+});

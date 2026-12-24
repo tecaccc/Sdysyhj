@@ -61,7 +61,7 @@ const DERIVED_TOKENS = [
  *  【#116 重锚】17→16：#btn-compact:hover 迁卡改版走次级钮族 hover 面
  *  （--sd-btn-secondary-hover，.settings-head-btn 同族），不再占 hover-fill 面）。 */
 const HOVER_FILL_SELECTORS = [
-  ".header-actions button:hover",
+  ".header-actions > button:hover", // 【#119 重锚】后代 → 子组合器收窄（弹层行钮 hover 归 .session-item:hover 选中态）
   ".att-chip",
   ".paste-badge",
   ".model-selector:hover",

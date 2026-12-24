@@ -263,12 +263,12 @@ describe("Issue #83 ④ 行盒 28px 校准（.header-row 行盒 = 按钮高；�
     expect(rule).toMatch(/align-items:\s*center/); // 行盒居中口径（既有保持）
   });
 
-  it("双钮 28×28 恒等（#73 图标钮规格——.header-actions button 单规则双钮同几何）", () => {
-    const rule = cssRule(css, ".header-actions button");
+  it("双钮 28×28 恒等（#73 图标钮规格——.header-actions > button 单规则双钮同几何；【#119 重锚】后代 → 子组合器收窄）", () => {
+    const rule = cssRule(css, ".header-actions > button");
     expect(rule).toMatch(/width:\s*28px/);
     expect(rule).toMatch(/height:\s*28px/);
     // 挂载 DOM 三钮在位（header-convergence 同锚——#86 会话钮入首位）
-    const buttons = [...document.querySelectorAll(".header-actions button")];
+    const buttons = [...document.querySelectorAll(".header-actions > button")];
     expect(buttons.map((b) => b.id)).toEqual(["btn-sessions", "btn-new", "btn-settings"]);
   });
 
