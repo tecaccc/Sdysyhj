@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.40 — UI 审计 P2 五连批 I(#120~#124)
+
+- **shell 空命令态判据收窄**(#120,U-12):「!」空命令态发送钮禁用——判据与派发同源(钮态=派发语义对齐)
+- **队列已投递钮禁用+反馈**(#121,U-13):sent 条目 4 操作钮 disabled + toast 反馈——可用性与效果倒挂修复
+- **aria-valuetext 迁环本体**(#122,U-14):valuetext 从 role=button 迁至 role=meter 环(ARIA 支持角色修复)
+- **模型钮 thinking AT 可达**(#123,U-15):aria-label 双承载(当前模型+thinking)——澄清 #22「唯一常驻展示位」对 AT 2/2
+- **shell 覆盖层几何同步**(#124,U-18):字号热更/拖拽调高/双击复位三路径追加 syncShellOverlay
+- 追溯:任务单 TASK-071;核验 report-batchI-t120-124 PASS(r23 干净检出;8/8 变异红含两自创;协议 0 行;对抗回归 149 例)
+
 ## 0.1.39 — 会话列表行钮塌缩修复(#119,微批)
 
 - **顶部会话列表展示破损修复**(#119,人类真机报障):`.header-actions button` 后代选择器波及 `.session-item` 行钮(0,1,1 特异性压塌 0,1,0——flex/width/padding 全失效,28×28 grid 塌缩)→ **子组合器收窄**(`.header-actions > button` 两规则)——弹层殿后 button 不再被命中,行钮自声明复原
