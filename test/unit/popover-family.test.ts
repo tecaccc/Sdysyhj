@@ -59,8 +59,8 @@ describe("Issue #84 ① --sd-popover-bg token 锚（定义恰一处 + fallback �
     expect(def).not.toContain("transparent");
   });
 
-  it("实色链兜底有据：--sd-bg 定义在位（sideBar-background → editor-background 双级实色链）", () => {
-    expect(rootBlock).toMatch(/--sd-bg:\s*var\(--vscode-sideBar-background,\s*var\(--vscode-editor-background\)\)/);
+  it("实色链兜底有据：--sd-bg 定义在位（sideBar-background → editor-background → #1e1e1e 三级实色链——【#126 重锚】链尾硬兜底补入，宿主变量全缺位不再 guaranteed-invalid 透明）", () => {
+    expect(rootBlock).toMatch(/--sd-bg:\s*var\(--vscode-sideBar-background,\s*var\(--vscode-editor-background,\s*#1e1e1e\)\)/);
   });
 });
 

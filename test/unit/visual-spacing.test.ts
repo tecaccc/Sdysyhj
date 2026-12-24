@@ -174,8 +174,8 @@ describe("Issue #70 ② space/radius 全量采用（清零哨兵 + 算术自洽�
     expect(circles.length).toBe(2);
   });
 
-  it("算术自洽：space 四档消费 75/35/1/1 + 三档圆角 33/1/3 = 111 + 37 全量引用（【#109/#110 重锚】xs +1 sm -1：.toolcard-group-chips gap xs 新增（分布 chips 容器）、.toolcard-group-count padding sm 随计数徽标退役、.usage-bar 族零 token 消费随形态退役；【#116 重锚】xs 73→75 / sm 34→35：.usage-line padding xs +1（环缩制命中区）+ #btn-compact 迁卡 gap/padding 消费净 xs +1 sm +1；#78 chip 组 gap/padding xs +2 + 信息卡标题 gap sm +1；#78 chip/#79 信息卡 radius-sm +2；TASK-056 #96/#89：状态段与组头图标集 gap xs +2；TASK-057：#83 .header-actions gap xs +1 + #85 .steer-chip gap xs +1 + .send-mode-menu radius-sm +1；【#86 重锚】侧栏退役 xs -5（77→72）50% 圆 +1 见上用例）", () => {
-    expect(consumption("--sd-space-xs")).toBe(75);
+  it("算术自洽：space 四档消费 76/35/1/1 + 三档圆角 33/1/3 = 111 + 37 全量引用（【#109/#110 重锚】xs +1 sm -1：.toolcard-group-chips gap xs 新增（分布 chips 容器）、.toolcard-group-count padding sm 随计数徽标退役、.usage-bar 族零 token 消费随形态退役；【#116 重锚】xs 73→75 / sm 34→35：.usage-line padding xs +1（环缩制命中区）+ #btn-compact 迁卡 gap/padding 消费净 xs +1 sm +1；#78 chip 组 gap/padding xs +2 + 信息卡标题 gap sm +1；#78 chip/#79 信息卡 radius-sm +2；TASK-056 #96/#89：状态段与组头图标集 gap xs +2；TASK-057：#83 .header-actions gap xs +1 + #85 .steer-chip gap xs +1 + .send-mode-menu radius-sm +1；【#86 重锚】侧栏退役 xs -5（77→72）50% 圆 +1 见上用例）", () => {
+    expect(consumption("--sd-space-xs")).toBe(76); // 【#125 重锚】75→76：.message-error-hint margin-top xs +1（hint 承接行）
     expect(consumption("--sd-space-sm")).toBe(35);
     expect(consumption("--sd-space-md")).toBe(1);
     expect(consumption("--sd-space-lg")).toBe(1);

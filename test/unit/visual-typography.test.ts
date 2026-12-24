@@ -115,14 +115,14 @@ describe("Issue #69 ② 五档全量采用（71 处硬编码收敛）", () => {
     expect(componentRules).not.toMatch(/font-size:\s*\d+px/);
   });
 
-  it("五档消费算术自洽：xs 16 / sm 35 / md 18 / lg 1 / xl 1 = 71（#73 头部钮 SVG 化：字符钮 font-size 面退役，xl 消费 2→1；#78 模型行元信息 chip 新增 xs 一处；TASK-056 #89：组头计数徽标 xs +1 + 总耗时/展开段 sm +2；TASK-057 #85：插话自绘行 .send-mode-item md +1 + .send-mode-item-desc xs +1；【#86 重锚】#session-sidebar-title 随侧栏整体退役 sm -1（37→36）；【Issue #106 重锚】代码文本面 mono 改道 md -3（21→18）；【#107 重锚】.status-line 规则随状态行整行退役 sm -1（36→35）；【#110 重锚】计数徽标 xs 消费随分布 chips 升级迁位：.toolcard-group-count -1 + .toolcard-group-chip/.toolcard-group-icons-more +2（15→16））", () => {
+  it("五档消费算术自洽：xs 16 / sm 36 / md 18 / lg 1 / xl 1 = 72（#73 头部钮 SVG 化：字符钮 font-size 面退役，xl 消费 2→1；#78 模型行元信息 chip 新增 xs 一处；TASK-056 #89：组头计数徽标 xs +1 + 总耗时/展开段 sm +2；TASK-057 #85：插话自绘行 .send-mode-item md +1 + .send-mode-item-desc xs +1；【#86 重锚】#session-sidebar-title 随侧栏整体退役 sm -1（37→36）；【Issue #106 重锚】代码文本面 mono 改道 md -3（21→18）；【#107 重锚】.status-line 规则随状态行整行退役 sm -1（36→35）；【#110 重锚】计数徽标 xs 消费随分布 chips 升级迁位：.toolcard-group-count -1 + .toolcard-group-chip/.toolcard-group-icons-more +2（15→16）；【#125 重锚】sm 35→36：.message-error-hint font-size sm +1）", () => {
     const count = (token: string): number =>
       (componentRules.match(new RegExp(`font-size:\\s*var\\(${token}\\)`, "g")) ?? []).length;
     expect(count("--sd-font-xs")).toBe(16);
     // 【#86 重锚】37 → 36：#session-sidebar-title（会话标题行）随侧栏形态整体退役；
     // 其余 sm 消费面零增减（.session-empty 等迁移面改名不改档）。
     // 【#107 重锚】36 → 35：.status-line（状态行 font-sm 消费）随状态行整行退役。
-    expect(count("--sd-font-sm")).toBe(35);
+    expect(count("--sd-font-sm")).toBe(36); // 【#125 重锚】35→36：.message-error-hint font-size sm +1（运行错误 hint 承接行）
     // 【#86 重锚】22 → 21：#session-sidebar-toggle（折叠钮）随侧栏形态整体退役；
     // .session-item 迁移面改名不改档（md 消费保持）。
     // 【Issue #106 重锚】21 → 18：三处代码文本面 mono 载体（.md pre.code-block 组块/

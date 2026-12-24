@@ -750,6 +750,143 @@ function endNewSessionFeedback(): void {
   newSessionPendingEl = null;
 }
 
+// ---------- Issue #125：模型运行错误双通道去重（弹出卡退役面） ----------
+// 根因（Issue #125 正文）：piBridge.ts handleMessageEnd stopReason=error 双写——①ui.errorMessage
+// 随 message_final 渲染为消息内 .message-error 行；②emit("error") 经 chatPanel 全量转发弹出
+// .error-card，同一错误两份并存。FR-CHAT-07 基线「异常在聊天区展示可读信息与修复指引」聊天区
+// 单通道即满足；#D-03 分层口径下模型运行错误（重试/换模型即可化解）不属需消除卡的用户行动面。
+// 修向（webview 消费侧去重——桥接/协议/hostActions 零改动，桥接侧建议方案在研发写域外，
+// 同效达成验收口径）：模型运行错误的弹出卡退役（上方 endNewSessionFeedback/compaction 复位/
+// 设置镜像三面不受影响照常执行——无需移入 message_final）；其余错误源（压缩/设置写/新建会话
+// RPC 失败、子进程崩溃等）无消息流内对应物 → 照常入卡。卡上修复指引 hint 不随卡退役丢失：
+// 暂存后随相邻 message_final 并入消息内错误行 muted 次行（正文实施要点授权选项，经终稿后
+// 处理实现——render/messages.ts 零触碰）。
+
+/** 运行错误事件文本契约前缀（piBridge.ts handleMessageEnd `模型返回错误：${ui.errorMessage}`
+ * 字面——case "toast" 压缩文案同源锚定口径，单测双面锚定防漂移）。 */
+const RUN_ERROR_PREFIX = "模型返回错误：";
+
+/** Issue #125：运行错误 hint 暂存（error 事件先行到达，相邻 message_final 消费并入）。 */
+let pendingRunErrorHint: string | undefined;
+
+/** Issue #125：hint 承接——暂存 hint 随错误终稿并入消息内错误行 muted 次行（FR-CHAT-07
+ * 修复指引不随卡退役静默弱化）。暂存一次性消费：error → message_final 为桥接同函数相邻
+ * 事件对；无 errorMessage 的终稿亦清场（陈旧防御——后续无关错误行不得误挂）。历史重放
+ * （history_loaded）无 error 前驱 → 不挂 hint（消息流内错误行本体照常在位）。 */
+function applyRunErrorHint(view: MessageView, message: UiMessage): void {
+  if (pendingRunErrorHint === undefined) return;
+  const hint = pendingRunErrorHint;
+  pendingRunErrorHint = undefined;
+  if (!message.errorMessage) return;
+  const errorRow = view.root.querySelector<HTMLElement>(".message-error");
+  if (!errorRow) return;
+  const hintEl = document.createElement("div");
+  hintEl.className = "message-error-hint";
+  hintEl.textContent = hint;
+  errorRow.after(hintEl);
+}
+
+// ---------- Issue #126：弹层背景 alpha 地板（boot 一次性行动面） ----------
+// 成因 B（主题低 alpha 直通）：玻璃/透明类主题 editorWidget.background 自带低 alpha——token 链
+// 只治「值缺席」（成因 A = styles.css :root --sd-bg 链尾 #1e1e1e 硬兜底）不治「值存在但透明」。
+// boot 读 computed --sd-popover-bg，alpha < 0.9 时以「该色合成于 --sd-bg」的实色覆写该 var
+// （inline :root 样式；弹层家族经 --sd-popover-bg 单一真源消费 → 一次覆写全族生效：model/cmd/
+// file/send-mode/sessions 菜单 + usage 卡）。正常主题（alpha ≥ 0.9）与不可解析形态零覆写。
+
+/** #126：RGBA 色四元组（0–255 通道 + 0–1 alpha）。 */
+export interface CssColor {
+  r: number;
+  g: number;
+  b: number;
+  a: number;
+}
+
+/** #126：alpha 地板阈值（Issue 正文建议值 0.9）。 */
+const POPOVER_ALPHA_FLOOR = 0.9;
+
+/** #126：链尾硬兜底色（styles.css :root --sd-bg 链尾 #1e1e1e 同值——单源注释互指；
+ * computed --sd-bg 不可解析时承接合成底）。 */
+const POPOVER_BG_HARD_FALLBACK: CssColor = { r: 30, g: 30, b: 30, a: 1 };
+
+/** #126：CSS 色值解析（computed var 已解引用；hex #rgb/#rgba/#rrggbb/#rrggbbaa + rgb()/rgba()
+ * 逗号或空格分隔（斜杠 alpha 现代式兼容）+ transparent）。空值/百分位通道/hsl()/color() 等
+ * 罕见形态 → null：boot 兜底保守不覆写（VS Code 主题面 hex/rgb 两式实测口径）。 */
+export function parseCssColor(value: string): CssColor | null {
+  const v = value.trim().toLowerCase();
+  if (v === "" || v === "none") return null;
+  if (v === "transparent") return { r: 0, g: 0, b: 0, a: 0 };
+  const fn = v.match(/^(rgba?)\(([^)]*)\)$/);
+  if (fn) {
+    const parts = fn[2].split(/[\s,/]+/).filter((p) => p !== "");
+    if (parts.length === 3 || parts.length === 4) {
+      const ch = parts.slice(0, 3).map(Number);
+      if (!ch.every((n) => Number.isFinite(n) && n >= 0 && n <= 255)) return null;
+      let a = 1;
+      if (parts.length === 4) {
+        const raw = parts[3];
+        a = raw.endsWith("%") ? Number(raw.slice(0, -1)) / 100 : Number(raw);
+        if (!Number.isFinite(a) || a < 0 || a > 1) return null;
+      }
+      return { r: Math.round(ch[0]), g: Math.round(ch[1]), b: Math.round(ch[2]), a };
+    }
+    return null;
+  }
+  const hex = v.match(/^#([0-9a-f]+)$/);
+  if (hex && [3, 4, 6, 8].includes(hex[1].length)) {
+    const h = hex[1];
+    if (h.length === 3 || h.length === 4) {
+      const byte = (c: string): number => parseInt(c + c, 16);
+      return {
+        r: byte(h[0]),
+        g: byte(h[1]),
+        b: byte(h[2]),
+        a: h.length === 4 ? parseInt(h[3] + h[3], 16) / 255 : 1,
+      };
+    }
+    return {
+      r: parseInt(h.slice(0, 2), 16),
+      g: parseInt(h.slice(2, 4), 16),
+      b: parseInt(h.slice(4, 6), 16),
+      a: h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1,
+    };
+  }
+  return null;
+}
+
+/** #126：source-over 合成（「该色合成于 --sd-bg」——标准 alpha 合成式）。 */
+export function compositeColorOver(source: CssColor, base: CssColor): CssColor {
+  const outA = source.a + base.a * (1 - source.a);
+  if (outA <= 0) return { r: 0, g: 0, b: 0, a: 0 };
+  const mix = (s: number, d: number): number => Math.round((s * source.a + d * base.a * (1 - source.a)) / outA);
+  return { r: mix(source.r, base.r), g: mix(source.g, base.g), b: mix(source.b, base.b), a: outA };
+}
+
+/** #126：alpha 地板裁决——popover 值不可解析 → null 不覆写；alpha ≥ 阈值 → null（正常主题
+ * 零影响）；低 alpha → 返回「合成于 bg 的实色」覆写值（bg 不可解析 → 链尾硬兜底色承接）。 */
+export function popoverAlphaFloorValue(
+  popoverValue: string,
+  bgValue: string,
+  threshold: number = POPOVER_ALPHA_FLOOR
+): string | null {
+  const source = parseCssColor(popoverValue);
+  if (source === null || source.a >= threshold) return null;
+  const base = parseCssColor(bgValue) ?? POPOVER_BG_HARD_FALLBACK;
+  const out = compositeColorOver(source, base);
+  const a = Math.round(out.a * 100) / 100;
+  return a < 1 ? `rgba(${out.r}, ${out.g}, ${out.b}, ${a})` : `rgb(${out.r}, ${out.g}, ${out.b})`;
+}
+
+/** #126：boot 行动面——读 computed 双 token，按裁决覆写 --sd-popover-bg（inline :root 样式）。
+ * jsdom 无样式表宿主 computed 空值 → 不可解析 → 零覆写（成因 A 由 CSS 链字面兜底担纲）。 */
+function applyPopoverAlphaFloor(): void {
+  const computed = getComputedStyle(document.documentElement);
+  const override = popoverAlphaFloorValue(
+    computed.getPropertyValue("--sd-popover-bg"),
+    computed.getPropertyValue("--sd-bg")
+  );
+  if (override) document.documentElement.style.setProperty("--sd-popover-bg", override);
+}
+
 // ---------- 状态展示 ----------
 
 // Issue #107：状态行整行退役——STATE_TEXT 拼段面与 refreshStatusLine() 随 #status-line DOM
@@ -2613,13 +2750,17 @@ function handleHostMessage(raw: unknown): void {
       // §10.12 D4：查视图顺序 streamingViews → messageViews；append 兑底收敛为两条合法场景
       // （①账本空的全新 user 回声，如扩展 custom_message；②重载/恢复后视图缺失的迟到终稿），
       // 幂等键 = 消息 id（appendMessageView 以 message.id 注册，同 id 重复 final → 就地 finalize 不再追加）
-      const view = streamingViews.get(msg.messageId) ?? messageViews.get(msg.messageId);
+      let view = streamingViews.get(msg.messageId) ?? messageViews.get(msg.messageId);
       if (view) {
         view.finalize(msg.message);
         streamingViews.delete(msg.messageId);
+        applyRunErrorHint(view, msg.message); // Issue #125：hint 并入消息内错误行（先于滚动决策——次行高度计入跟随面）
         applyFollowScroll(); // 终稿重排后的滚动决策（此时仍在运行态，跟随则保持底部）
       } else {
-        appendMessageView(MessageView.fromUiMessage(msg.message, requestCopy));
+        // fromUiMessage 内部已 finalize（错误行随终稿在位）→ hint 先于 append 注入，滚动决策同计高度
+        view = MessageView.fromUiMessage(msg.message, requestCopy);
+        applyRunErrorHint(view, msg.message);
+        appendMessageView(view);
       }
       break;
     }
@@ -2656,6 +2797,14 @@ function handleHostMessage(raw: unknown): void {
       if (settingsRouteActive) {
         revokeSettingsPendingWriteKey(); // 【#113 拆分接线】原直写 settingsPendingWriteKey = null；ES 导入绑定不可写，经模块单源转发（语义零变更）
         setSettingsStatus(msg.message, true);
+      }
+      // Issue #125：模型运行错误双通道去重——该事件与 message_final 的 .message-error 行同源
+      // 同文本（piBridge stopReason=error 双写；弹出卡为超基线冗余第二通道）：卡退役 + hint 暂存
+      // 随相邻终稿并入消息内错误行（上方三面复位/镜像不受影响照常执行）。其余错误源（压缩/设置
+      // 写/新建会话 RPC 失败、子进程崩溃等）无消息流内对应物 → 不命中前缀照常入卡。
+      if (msg.message.startsWith(RUN_ERROR_PREFIX)) {
+        pendingRunErrorHint = msg.hint;
+        break;
       }
       showError(msg.message, msg.hint);
       break;
@@ -2814,4 +2963,5 @@ window.addEventListener("message", (event: MessageEvent) => {
 // 通知宿主就绪（宿主回放配置/状态/历史）
 autoGrowInput(); // Issue #117：初始高度归一（模板 rows=2 两行初值 → 一行基线/拖拽偏好，首帧即正确高）
 refreshSendEnabled(); // Issue #48：初始空输入即禁用（HTML disabled 属性同初值，双保险；#77 双态初始 idle=发送）
+applyPopoverAlphaFloor(); // Issue #126：弹层背景 alpha 地板（boot 一次性——玻璃/透明主题低 alpha 实色覆写）
 post({ kind: "ready" });

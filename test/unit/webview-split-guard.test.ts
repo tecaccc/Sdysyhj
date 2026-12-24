@@ -35,15 +35,15 @@ const SPLIT_THRESHOLD_LINES = 3000;
 //   （判据声明 + 判据接入 + 派发注记）、#121 队列 sent 守卫与钮禁用（三 handler 守卫 +
 //   toast 单源 + mkBtn 禁用行）、#122 valuetext 迁环（构造注记重写 + 空态/有值两挂点注记）、
 //   #123 模型钮 aria-label 双承载段、#124 三路径 syncShellOverlay 守卫调用（热更/拖拽/
-//   双击复位）；其余两文件零改动（625/280 不动）——三文件之和 3669 → 3722。
-const MAIN_TS_LINES = 2817; // 拆分后 webview/main.ts 实测（原拆分前 = 3488；#113 拆分后 2623 →【#115/#116/#117】2764 →【#120~#124】2817）
+//   双击复位）；其余两文件零改动（625/280 不动）——三文件之和 3669 → 3722 →【#125/#126】3872。
+const MAIN_TS_LINES = 2967; // 拆分后 webview/main.ts 实测（原拆分前 = 3488；#113 拆分后 2623 →【#115/#116/#117】2764 →【#120~#124】2817 →【#125/#126】2967）
 const SETTINGS_SCREEN_LINES = 625; // 拆分后 webview/main/settingsScreen.ts 实测
 const SESSIONS_MENU_LINES = 280; // 拆分后 webview/main/sessionsMenu.ts 实测
 // 守恒式：2817 + 625 + 280 = 3722 = 3488（拆分前 main.ts）+ 41（#113 接线/归因新增行：main.ts +17
 //   = import 块 11 + 双 seam 注记 6；settingsScreen.ts 头部块+撤销转发函数 +15；sessionsMenu.ts
 //   头部块 +9）− 1（原 :3200 分隔空行随拆分退役）+ 141（#115/#116/#117 合法演化净增）
-//   + 53（#120~#124 合法演化净增）= 3722；逐行算术 = 任务单 §等价性算术
-const EXPECTED_SPLIT_TOTAL_LINES = 3722;
+//   + 53（#120~#124 合法演化净增）+ 150（#125/#126 合法演化净增：#125 双通道去重段 + #126 alpha 地板纯函数/boot 段）= 3872；逐行算术 = 任务单 §等价性算术
+const EXPECTED_SPLIT_TOTAL_LINES = 3872;
 const ORIGINAL_MAIN_TS_LINES = 3488; // 拆分前基线（wc -l 实测留档任务单；趋势基线 R-65 = 3469 为第 52 轮值，本批开工亲测 3488）
 
 describe("Issue #113 拆分等价性锚（main.ts 凝聚域拆分——R-65 阈值治理）", () => {

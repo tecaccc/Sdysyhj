@@ -63,13 +63,18 @@
   --sd-radius-lg: 8px;
 
   /* 基础映射层：每 token 一处 fallback（Issue #53 阶段一 token 清单） */
-  --sd-bg: var(--vscode-sideBar-background, var(--vscode-editor-background));
+  /* Issue #126 成因 A（链尾硬兜底）：--sd-bg 链尾补 #1e1e1e 字面实色——宿主主题变量全缺位
+     （裸 webview/无主题注入宿主，基线即有非报错态专属）时原链 guaranteed-invalid →
+     background 归 transparent；补尾后 --sd-bg 全部消费面（含 --sd-popover-bg 传递链）获得
+     终端硬兜底实色，正常主题零影响（仅两宿主变量均缺席时触发）。成因 B（值存在但低 alpha
+     的玻璃主题面）由 webview boot alpha 地板承接（main.ts applyPopoverAlphaFloor）。 */
+  --sd-bg: var(--vscode-sideBar-background, var(--vscode-editor-background, #1e1e1e));
   --sd-surface: var(--vscode-editorWidget-background, transparent);
   --sd-surface-hover: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.12));
   /* ---------- Issue #84：弹层专用背景 token（弹层家族实色化单一真源） ----------
      口径：主值 = --vscode-editorWidget-background（--sd-surface 既有 popover 主值口径延续，
      深浅主题下通常在位）；fallback 链 = --sd-bg（sideBar-background → editor-background
-     实色链）——不再 fallback transparent（--sd-surface 的 transparent 兜底是模型菜单
+     实色链 → #1e1e1e 链尾硬兜底【Issue #126 成因 A】）——不再 fallback transparent（--sd-surface 的 transparent 兜底是模型菜单
      浮于消息流上无遮挡感的根源）。四弹层消费面：.cmd-menu（含 #file-menu 载体复用）/
      .model-menu/.usage-card（#84 归位）+ .send-mode-menu（#85 入族）。 */
   --sd-popover-bg: var(--vscode-editorWidget-background, var(--sd-bg));
@@ -714,6 +719,14 @@ body {
   gap: 6px;
   color: var(--sd-error);
   font-size: var(--sd-font-md);
+  margin-top: var(--sd-space-xs);
+}
+
+/* Issue #125：运行错误 hint 承接行——弹出卡退役面（修复指引并入消息内错误行 muted 次行，
+   FR-CHAT-07 修复指引不随卡退役弱化；DOM 由 main.ts applyRunErrorHint 终稿后处理注入）。 */
+.message-error-hint {
+  color: var(--sd-fg-muted);
+  font-size: var(--sd-font-sm);
   margin-top: var(--sd-space-xs);
 }
 
