@@ -29,6 +29,7 @@ import {
   settingsRouteActive,
 } from "./main/settingsScreen";
 import { applySessionsSnapshot, renderSessions } from "./main/sessionsMenu";
+import { providerFromModelRef, providerIconNode } from "./main/providerIconView";
 import "./styles/styles.css";
 
 declare function acquireVsCodeApi(): {
@@ -104,6 +105,15 @@ attChipRow.hidden = true;
 const cmdMenuEl = document.getElementById("cmd-menu") as HTMLElement;
 const modelBtn = document.getElementById("model-selector") as HTMLButtonElement;
 const modelNameEl = document.getElementById("model-selector-name") as HTMLElement;
+// Issue #128：模型钮 provider 品牌图标段（#model-selector-name 之前——chatPanel 模板写域外，
+// webview 层手术注入先例 = A-③ 计量表替换 / #94 壳上族位同族）。品牌 glyph 源
+// PROVIDER_ICONS（生成产物 webview/main/providerIcons.ts，@lobehub mono 变体提取）；
+// 派生面 = webview/main/providerIconView.ts）；未命中 provider → 通用芯片 glyph 兜底。aria-hidden
+// 装饰面（模型名语义由 #model-selector-name / modelBtn aria-label 承载——#123 口径）。
+const modelIconEl = document.createElement("span");
+modelIconEl.className = "model-selector-icon";
+modelIconEl.setAttribute("aria-hidden", "true");
+modelNameEl.parentElement!.insertBefore(modelIconEl, modelNameEl);
 /** Issue #81：模型钮 thinking 次文本（模板字面在位——chatPanel 写域授权面；空 = 不占位）。 */
 const modelThinkingEl = document.getElementById("model-selector-thinking") as HTMLElement;
 const modelMenuEl = document.getElementById("model-menu") as HTMLElement;
@@ -713,41 +723,44 @@ function showExternalChangeBanner(detail: string): void {
   errorsEl.appendChild(banner);
 }
 
-// ---------- 新建会话在途反馈（Issue #46：点击即时反馈 + 成败两路复位） ----------
+// ---------- 新建会话在途反馈（Issue #46：点击即时反馈 + 成败两路复位；Issue #127：sticky 可见性收口） ----------
 
-/** 新建会话在途占位条（消息区「正在新建会话…」；在场 = 在途） */
-let newSessionPendingEl: HTMLElement | null = null;
+/** 新建会话在途占位条（「正在新建会话…」；在场 = 在途 = hidden 撤除）。Issue #127 迁位：
+ *  原落 #messages-col 流末——长会话视口滚至流上方时 10s+ 不可见（「点了没反应」）；迁入
+ *  #input-col 首子（.input-shell 之上 = 文本框正上方）随 #input-area sticky bottom（#115
+ *  先例锚）恒可见——零滚动动作、零流内 append 触底。恒驻槽位 + hidden 属性切换可见性
+ *  （#82 全局守卫；footer 为 sticky bottom 锚，显形增高向上生长、输入框零顶动）；.toast
+ *  视觉族复用 + role=status（#99/U-08 三通道口径补课）。迁出消息流后不再依赖
+ *  clearMessages() 清场——复位唯一收敛点 = endNewSessionFeedback；壳上族位先例同构
+ *  （queue-row/draft-row/shell-output-row/att-chip-row 的 hidden 槽位 + insertBefore 链）。 */
+const newSessionPendingEl = document.createElement("div");
+newSessionPendingEl.id = "new-session-pending";
+newSessionPendingEl.className = "toast";
+newSessionPendingEl.setAttribute("role", "status");
+newSessionPendingEl.textContent = "正在新建会话…";
+newSessionPendingEl.hidden = true;
+inputCol.insertBefore(newSessionPendingEl, inputCol.firstChild); // 首子位（壳上族位最上）
 
-/**
- * btn-new 点击即时反馈（Issue #46 验收「点击 <100ms 可见」）：同步禁用按钮 + toast +
- * 消息区占位条（感知层治标——new_session RPC 在 pi 侧含 teardown+runtime 重建，远程 MCP
- * 时实测 10–12.5s，点击即给可见反馈）。占位为叠加不清场：旧消息保留到 session_reset
- * 权威 clearMessages 到达（成功路径天然覆盖占位条）；失败（error）仅撤占位 + 复位按钮、
- * 不清消息列表（保守版②：消息区不空屏）。占位条复用既有 .toast 条样式（styles.css
- * 属 #47/#48 域，本批不动）。防重入第一道在点击处（disabled 检查），宿主侧 in-flight
- * 标志（PiBridge.beginSessionOp）为权威兑底。
- */
+/** btn-new 点击即时反馈（Issue #46「点击 <100ms 可见」）：同步禁用按钮 + toast + 占位条
+ *  显形（输入区 sticky 层恒可见——不依赖滚动位置；new_session RPC 含 pi 侧 teardown +
+ *  runtime 重建，实测 10–12.5s，感知层治标）。占位叠加不清场：旧消息保留到 session_reset
+ *  权威 clearMessages；失败（error）仅复位 + 隐藏占位、不清消息列表（保守版②）。设置路由
+ *  期间 #input-area 被路由 hidden 但头部新建钮不随路由隐藏——屏内可见性由 showToast 内
+ *  #63/R-53 守卫镜像设置屏状态行承载（toast 落点不动——#errors-col 盲区为独立面，Issue
+ *  #127 边界明示不做）。防重入第一道在点击处（disabled），宿主 in-flight 标志为权威兑底。 */
 function beginNewSessionFeedback(): void {
-  if (newSessionPendingEl) return; // 已在途：不重复叠加反馈
+  if (!newSessionPendingEl.hidden) return; // 已在途：不重复叠加反馈
   newBtn.disabled = true;
   showToast("正在新建会话…");
-  const bar = document.createElement("div");
-  bar.id = "new-session-pending";
-  bar.className = "toast";
-  bar.textContent = "正在新建会话…";
-  messagesEl.appendChild(bar);
-  newSessionPendingEl = bar;
+  newSessionPendingEl.hidden = false;
 }
 
-/**
- * 反馈复位（成功/失败两路径收敛点）：按钮恢复 + 撤占位条。消息列表清理只由
- * session_reset/history_loaded 权威路径执行（成功路径 clearMessages 已清占位，此处撤引用
- * + 复位按钮；失败路径不清消息——Issue #46 验收「错误卡片可见 / 按钮复位 / 消息区不空屏」）。
- */
+/** 反馈复位（成功/失败两路径收敛点）：按钮恢复 + 占位条隐藏。消息列表清理只由
+ *  session_reset/history_loaded 权威路径执行（占位条恒驻输入区槽位、不随 clearMessages
+ *  清场）；失败路径不清消息——Issue #46 验收「错误卡片可见 / 按钮复位 / 消息区不空屏」。 */
 function endNewSessionFeedback(): void {
   newBtn.disabled = false;
-  newSessionPendingEl?.remove();
-  newSessionPendingEl = null;
+  newSessionPendingEl.hidden = true;
 }
 
 // ---------- Issue #125：模型运行错误双通道去重（弹出卡退役面） ----------
@@ -899,6 +912,10 @@ function refreshHeader(model: string, thinkingLevel: string, sessionName: string
   // FR-MOD-01③/FR-MOD-03：底部内联选择器常显当前模型（Issue #104 后模型展示唯一常驻位），与命令面板入口同步
   currentModel = model;
   currentThinkingLevel = thinkingLevel;
+  // Issue #128：provider 品牌图标随 model_info 联动刷新（provider 自 ref 串前段提取——协议
+  // 零改动展示侧派生；未命中 provider → 通用芯片 glyph 兑底，槽位恒在零布局跳变）。
+  modelIconEl.textContent = "";
+  modelIconEl.appendChild(providerIconNode(providerFromModelRef(model)));
   modelNameEl.textContent = model || "(未设置模型)";
   // Issue #81：模型钮 thinking 次文本（model_info 既有数据零新增协议；空/off = 空次文本不占位）
   modelThinkingEl.textContent = thinkingLevel && thinkingLevel !== "off" ? `· ${thinkingLevel}` : "";
@@ -2534,6 +2551,14 @@ function renderModelMenu(models: ModelSummary[] | null): void {
     // Issue #78：模型行三区重排（名/勾选标记 + 元信息 chip 组 / provider 次行）
     const main = document.createElement("span");
     main.className = "model-item-main";
+    // Issue #128：行首 provider 品牌图标（数据同源 ModelSummary.provider，零协议改动；
+    // .model-item-main 首子——main flex-basis 100% 语境下行外首子会被挤入独立 wrap 行）。
+    // aria-hidden 装饰面（行语义由 name/desc 文本承载）。
+    const providerIcon = document.createElement("span");
+    providerIcon.className = "model-item-icon";
+    providerIcon.setAttribute("aria-hidden", "true");
+    providerIcon.appendChild(providerIconNode(model.provider));
+    main.appendChild(providerIcon);
     const name = document.createElement("span");
     name.className = "model-item-name";
     name.textContent = label;
@@ -2680,7 +2705,7 @@ function handleHostMessage(raw: unknown): void {
       clearMessages();
       sessionNameEl.textContent = msg.name || "未命名会话";
       invalidateSlashCommands(); // 会话切换后命令全集重取（prompt 模板/skills 随会话）
-      endNewSessionFeedback(); // Issue #46：新建成功复位（占位条已被 clearMessages 权威清场，此处撤引用 + 复位按钮）
+      endNewSessionFeedback(); // Issue #46/#127：新建成功复位（占位条恒驻输入区槽位，clearMessages 不再涉清场——复位唯一收敛点在此，撤 hidden）
       // Issue #58 A-⑥：会话切换清空未投递插话（与旧会话语境绑定，防跨会话误投）；
       // history_loaded 不清（启动回放/刷新重建同会话，state 恢复面不被启动序列冲掉）
       if (queuedMessages.length > 0) {
@@ -2784,7 +2809,7 @@ function handleHostMessage(raw: unknown): void {
       break;
     }
     case "error": {
-      endNewSessionFeedback(); // Issue #46：失败路径复位按钮 + 撤占位；消息列表不动（保守版②不空屏）
+      endNewSessionFeedback(); // Issue #46/#127：失败路径复位按钮 + 隐藏占位条（sticky 槽位恒驻）；消息列表不动（保守版②不空屏）
       // Issue #58 B-⑧：压缩失败（RPC 拒绝——Already compacted / Nothing to compact / 未知错误）
       // → error 卡到达即收敛 busy 态（compaction_end 非必达：请求失败时 pi 侧不补发事件）
       if (compactionInFlight) {

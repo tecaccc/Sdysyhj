@@ -308,6 +308,7 @@ function directiveEnvs(text: string): string[] {
 
 /** ③ 无 import 消费面豁免（与 ui-versions ⑦ UNUSED_DEP_EXEMPTIONS 同清单——ambient/工具链类）。 */
 const EXEMPT_NO_IMPORT: Readonly<Record<string, string>> = {
+  "@lobehub/icons-static-svg": "Issue #128 构建期 SVG 源料（test/tooling/gen-provider-icons.mjs 以文件面读取 node_modules 内 mono .svg 生成注册表——非模块 import 消费形态；生成产物 webview/main/providerIcons.ts 提交入库随 esbuild 打包，运行时零依赖）",
   "@types/node": "TS ambient 类型（tsconfig types:[\"node\"] 自动加载，无 import 消费面）",
   "@types/vscode": "TS ambient 类型（tsconfig types:[\"vscode\"]，import \"vscode\" 的类型声明来源，宿主实现）",
   typescript: "构建工具链（scripts `tsc --noEmit` 命令行调用，不入源码 import）",

@@ -154,13 +154,16 @@ describe("Issue #125 ③ 回归面（其余错误源照常入卡——Issue 验�
     (card.querySelector(".error-dismiss") as HTMLElement).click(); // 清场（用例间隔离）
   });
 
-  it("#46 新建会话反馈复位在运行错误路径照常执行（撤占位 + 复位钮，不空屏）", () => {
+  it("#46/#127 新建会话反馈复位在运行错误路径照常执行（隐藏占位槽 + 复位钮，不空屏）", () => {
     const newBtn = document.getElementById("btn-new") as HTMLButtonElement;
-    newBtn.click(); // beginNewSessionFeedback：占位条在位 + 钮禁用
-    expect(document.getElementById("new-session-pending")).not.toBeNull();
+    newBtn.click(); // beginNewSessionFeedback：占位槽显形 + 钮禁用
+    // Issue #127 重锚：占位条迁 #input-col 首子恒驻槽位（hidden 属性切换）——在途 = hidden 撤除
+    const pending = document.getElementById("new-session-pending") as HTMLElement;
+    expect(pending).not.toBeNull();
+    expect(pending.hidden).toBe(false);
     expect(newBtn.disabled).toBe(true);
     hostMessage({ kind: "error", message: "模型返回错误：超时", hint: "请稍后重试。" });
-    expect(document.getElementById("new-session-pending")).toBeNull();
+    expect(pending.hidden).toBe(true); // 复位 = 撤显（槽位恒驻，非撤 DOM）
     expect(newBtn.disabled).toBe(false);
     expect(messagesColEl().children.length).toBeGreaterThan(0); // 消息列表不空屏（保守版②）
   });

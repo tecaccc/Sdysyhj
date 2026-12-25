@@ -1138,6 +1138,16 @@ body.input-resizing {
   min-width: 0;
 }
 
+/* Issue #128：模型钮 provider 品牌图标段（#model-selector-name 之前——webview 层手术注入，
+ * chatPanel 模板写域外）。品牌 glyph = @lobehub mono（24 视框 fill currentColor，随主题）；
+ * 未命中 provider → 自绘芯片 glyph（16 视框 stroke 族）。inline-flex 垂直居中 + flex-shrink:0
+ * （钮 max-width 60% 收缩面让位给名称段 ellipsis）+ aria-hidden 装饰面。 */
+.model-selector-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
 .model-caret {
   opacity: 0.7;
 }
@@ -1322,6 +1332,17 @@ body.input-resizing {
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
+}
+
+/* Issue #128：模型菜单行首 provider 品牌图标（.model-item-main 首子——webview 层手术注入）。
+ * .model-item 行与 main 均为 align-items: baseline 语境——纯图标 span 的 baseline = 底缘，
+ * align-self:center 兕底对齐文本视觉中线（model-item-chip-vision 行内图标同族机制）；
+ * flex-shrink:0 防长名行收缩挤压。 */
+.model-item-icon {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  flex-shrink: 0;
 }
 
 /* Issue #78：当前模型实心勾选标记（替换原 ✓ 文字前缀——标记样式类，主题色）。 */

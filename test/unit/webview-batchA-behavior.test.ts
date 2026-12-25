@@ -328,10 +328,19 @@ describe("Issue #94（U-03）att-chip 行迁「壳之上」族位（DOM 位新�
     expect(col.contains(row)).toBe(true); // 壳之上族位（queue-row/draft-row 同域）
     expect(row.parentElement?.id).toBe("input-col");
     expect(shell.contains(row)).toBe(false); // 壳内退役（行向争宽面消解）
-    // 族内序（#input-col 子女）：queue-row → draft-row → shell-output-row → att-chip-row →
+    // 族内序（#input-col 子女）：【#127 重锚】new-session-pending（首子——输入区 sticky 槽位，
+    // 批 J 迁入）→ queue-row → draft-row → shell-output-row → att-chip-row →
     // .input-shell → #input-bottom（att-chip-row 紧邻壳前 = 族位殿后行，保持旧位紧邻输入框邻接）
     const ids = [...col.children].map((c) => c.id).filter(Boolean);
-    expect(ids).toEqual(["queue-row", "draft-row", "shell-output-row", "att-chip-row", "input-shell", "input-bottom"]);
+    expect(ids).toEqual([
+      "new-session-pending",
+      "queue-row",
+      "draft-row",
+      "shell-output-row",
+      "att-chip-row",
+      "input-shell",
+      "input-bottom",
+    ]);
     expect(row.nextElementSibling?.id).toBe("input-shell"); // 紧邻壳前
     expect(ids.indexOf("shell-output-row")).toBe(ids.indexOf("att-chip-row") - 1);
     // 壳内不含 chip 行（迁移判据面）；壳内其余子面 = 弹层/变身件（cmd-menu/file-menu/

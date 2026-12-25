@@ -7,9 +7,9 @@
 //     （bash × 2 · read × 1 · edit × 1——首现序 + 结构化逐 chip 断言）；
 //   ② 模型正文打断边界：text 块两侧工具流分属两组；单工具调用零聚合（阈值 2 保持——
 //     测试侧字面量 1/2 边界锚，P-18 口径：判据不 import 被测导出常量）；
-//   ③ v1 判据回归锚（防回退）：同名段聚（v2 判据的子集保持）；thinking 块两侧不聚
-//     （Issue #110 边界「不聚 thinking 块两侧——维持现状随正文流展示」）；错误/中止卡
-//     断段（#89 既有语义）；用户手动展开断段（#89 展开粘滞豁免）；
+//   ③ v1 判据回归锚（防回退）：同名段聚（v2 判据的子集保持）；错误/中止卡断段（#89
+//     既有语义）；用户手动展开断段（#89 展开粘滞豁免）；thinking 断段面随 #129 聚合 v3
+//     反转为跨 thinking 聚卡（断言重锚归因 #129，专项 = toolcards-aggregation-v3.test.ts）；
 //   ④ 组头 v2 要素：末成员摘要（连续流的意义在「最后跑到哪」——v1 首成员改末成员）、
 //     图标集合前 3 去重并列 + 超出 +N 溢出段、总耗时求和保持（#89 交付面）、组内成员
 //     details 平铺（#89 交付面）；
@@ -184,9 +184,9 @@ describe("Issue #110 ② 正文打断：text 块两侧工具流分属两组；�
   });
 });
 
-// ---------- ③ v1 判据回归锚（防回退——错误/中止/thinking/展开断段语义保持） ----------
+// ---------- ③ v1 判据回归锚（防回退——错误/中止/展开断段语义保持；thinking 面 #129 反转） ----------
 
-describe("Issue #110 ③ 断段语义回归锚（#89 既有语义保持 + #110 thinking 边界豁留）", () => {
+describe("Issue #110 ③ 断段语义回归锚（#89 既有语义保持；thinking 面 #129 v3 重锚反转）", () => {
   const ok = (id: string, tool = "bash"): UiBlock => toolBlock(tool, id, "{}", "ok", "success");
 
   it("错误卡断段：error 卡个体直出（错误具信息优先级不折入聚合——两侧段独立计数）", () => {
@@ -213,7 +213,7 @@ describe("Issue #110 ③ 断段语义回归锚（#89 既有语义保持 + #110 t
     expect(view.root.querySelectorAll(".message-body > .blk-toolcall").length).toBe(1); // 中止卡个体直出
   });
 
-  it("thinking 块断段：两侧不聚（Issue #110 边界「不聚 thinking 块两侧」——thinking 随正文流展示维持现状）", () => {
+  it("【#129 重锚反转】thinking 不再断段：两侧跨聚一张组卡（#110 边界被人类推翻——穿插思考折入组卡）", () => {
     const view = mount(
       asstMessage([
         ok("c1"),
@@ -223,10 +223,11 @@ describe("Issue #110 ③ 断段语义回归锚（#89 既有语义保持 + #110 t
         ok("c4"),
       ])
     );
-    expect(view.root.querySelectorAll(".toolcard-group").length).toBe(2); // 两侧各自成组（不跨 thinking 合并）
-    expect(view.root.querySelectorAll(".message-body > .blk-thinking").length).toBe(1); // thinking 本体随正文流展示
-    const groups = [...view.root.querySelectorAll(".toolcard-group-body")] as HTMLElement[];
-    expect(groups.map((g) => g.querySelectorAll(".blk-toolcall").length)).toEqual([2, 2]);
+    expect(view.root.querySelectorAll(".toolcard-group").length).toBe(1); // 跨 thinking 合并（段 = {toolcall, thinking} 极大序列）
+    expect(view.root.querySelectorAll(".message-body > .blk-thinking").length).toBe(0); // thinking 本体折入组卡（组内路径）
+    expect(view.root.querySelectorAll(".toolcard-group-body .blk-thinking").length).toBe(1);
+    expect(view.root.querySelectorAll(".toolcard-group-body .blk-toolcall").length).toBe(4); // 四工具成员入组
+    expect(chipsTexts(view)).toEqual(["bash × 4", "思考 × 1"]); // 分布计数 + 思考计数 chip（#129）
   });
 
   it("用户手动展开卡断段：流式期展开的卡 finalize 后个体直出（#89 展开粘滞豁免保持）", () => {

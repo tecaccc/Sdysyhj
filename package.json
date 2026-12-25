@@ -200,7 +200,8 @@
     "typecheck": "tsc --noEmit",
     "verify:unit": "vitest run test/unit",
     "verify:integration": "vitest run test/integration",
-    "record:golden": "node test/tooling/record-golden.mjs"
+    "record:golden": "node test/tooling/record-golden.mjs",
+    "gen:provider-icons": "node test/tooling/gen-provider-icons.mjs"
   },
   "dependencies": {
     "@earendil-works/pi-coding-agent": "1.8.0",
@@ -209,6 +210,7 @@
     "marked": "18.2.1"
   },
   "devDependencies": {
+    "@lobehub/icons-static-svg": "1.107.0",
     "@types/node": "22.20.5",
     "@types/vscode": "1.85.0",
     "esbuild": "0.28.2",

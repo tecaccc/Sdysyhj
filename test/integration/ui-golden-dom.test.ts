@@ -959,9 +959,9 @@ describe("Issue #46：新建会话即时反馈与防重入（TASK-025；经典�
     h.post({ kind: "new_session" });
     await waitFor(() => injection.calls === 1, 5000, "首次 new_session 派发");
 
-    // ③ 成功复位：session_reset + history_loaded → 按钮复位、占位条清场、消息区权威清空
+    // ③ 成功复位：session_reset + history_loaded → 按钮复位、占位槽撤显（hidden 置位——#127 恒驻槽位）、消息区权威清空
     await waitFor(() => !newBtn.disabled, 10000, "新建成功按钮复位");
-    expect(document.getElementById("new-session-pending")).toBeNull();
+    expect((document.getElementById("new-session-pending") as HTMLElement).hidden).toBe(true);
     await waitFor(() => document.querySelectorAll("#messages-col .message").length === 0, 10000, "新会话消息区权威清空");
     await waitFor(
       () => [...document.querySelectorAll("#errors .toast")].some((t) => t.textContent === "已新建会话（旧会话已保留）"),
@@ -980,9 +980,9 @@ describe("Issue #46：新建会话即时反馈与防重入（TASK-025；经典�
 
     const newBtn = document.getElementById("btn-new") as HTMLButtonElement;
     newBtn.click();
-    // 即时反馈先成立（失败路径同样先有反馈，后收敛复位）
+    // 即时反馈先成立（失败路径同样先有反馈，后收敛复位）——#127 重锚：输入区 sticky 槽位显形
     expect(newBtn.disabled).toBe(true);
-    expect(document.getElementById("new-session-pending")).not.toBeNull();
+    expect((document.getElementById("new-session-pending") as HTMLElement).hidden).toBe(false);
 
     // 失败收敛：RPC 拒绝 → chatPanel guard → error 卡片可见（含可读错误文案）
     await waitFor(() => document.querySelectorAll(".error-card").length >= 1, 10000, "错误卡片可见");
@@ -990,9 +990,9 @@ describe("Issue #46：新建会话即时反馈与防重入（TASK-025；经典�
     expect(card.textContent).toContain("新建会话失败");
     expect(card.textContent).toContain("mock new_session rpc failure");
 
-    // 复位（失败路径收敛点）：按钮恢复 + 占位条撤除（同一 error handler 内同步完成，无二次等待）
+    // 复位（失败路径收敛点）：按钮恢复 + 占位槽撤显（同一 error handler 内同步完成，无二次等待）
     expect(newBtn.disabled).toBe(false);
-    expect(document.getElementById("new-session-pending")).toBeNull();
+    expect((document.getElementById("new-session-pending") as HTMLElement).hidden).toBe(true);
     // 保守版②：消息列表不清（失败不清场——消息区不空屏，Issue #46 验收）
     expect(document.querySelectorAll("#messages-col .message").length).toBe(2);
     expect(injection.calls).toBe(1);

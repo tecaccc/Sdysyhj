@@ -10,8 +10,10 @@
 //     success ≥ **2** 折叠为一行组卡「name × N」分布 chips——#89 同名限定被人类否决；组头
 //     要素见批次 C test/unit/toolcards-batchC.test.ts + v2 专项
 //     test/unit/toolcards-aggregation-v2.test.ts；此处重锚既有断言面（TASK-065 归因：
-//     混合段聚卡反转/异名断段反转/组头 chips 拆段），零放宽——错误/中止/thinking/手动展开
-//     断段语义断言不变；组内成员卡仍入 blocks 表（#D-04 迟到状态按 toolCallId 路由不因分组丢失）；
+//     混合段聚卡反转/异名断段反转/组头 chips 拆段），零放宽——错误/中止/手动展开
+//     断段语义不变；thinking 断段面随 #129 聚合 v3 反转为折入组卡（专项重锚在
+//     toolcards-aggregation-v3.test.ts）；组内成员卡仍入 blocks 表（#D-04 迟到状态按
+//     toolCallId 路由不因分组丢失）；
 //   ④ 耗时显示——running 起 Date.now 计时 + 500ms interval 刷新（粒度 = 测试侧字面量 500）；
 //     终态定格 + interval 清理；跨终稿重建定格交接（finalize 采集→adopt）；历史重放无流式前驱
 //     → 零耗时显示（宿主协议零改动，不杜撰）；
@@ -458,7 +460,8 @@ describe("Issue #89 ③ 活动分组 →【#110 重锚】聚合 v2：连续 tool
   it("【#110 重锚】混合工具名段聚卡（read + grep + find + ls 交错 → 一张组卡 4 成员——#89 边界「混合不聚」被人类否决）", () => {
     // TASK-056（#89）重锚后【#110 再重锚】：#89 保守边界（同名段才聚）被 Issue #110 显式
     // 否决——人类「多次进行工具执行的时候均能够进行聚合（包括 shell 命令、python 等等）」；
-    // v2 判据 = 连续 toolcall 块段（任意工具名混排），仅模型正文/错误/中止/thinking/展开断段。
+    // v3 判据 = 连续 {toolcall, thinking} 块段（任意工具名混排；thinking 不再断段——#129），
+    // 仅模型正文/错误/中止/展开断段。
     const view = MessageView.fromUiMessage(
       asstMessage([
         readOk("c1"),

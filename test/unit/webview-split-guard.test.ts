@@ -36,14 +36,19 @@ const SPLIT_THRESHOLD_LINES = 3000;
 //   toast 单源 + mkBtn 禁用行）、#122 valuetext 迁环（构造注记重写 + 空态/有值两挂点注记）、
 //   #123 模型钮 aria-label 双承载段、#124 三路径 syncShellOverlay 守卫调用（热更/拖拽/
 //   双击复位）；其余两文件零改动（625/280 不动）——三文件之和 3669 → 3722 →【#125/#126】3872。
-const MAIN_TS_LINES = 2967; // 拆分后 webview/main.ts 实测（原拆分前 = 3488；#113 拆分后 2623 →【#115/#116/#117】2764 →【#120~#124】2817 →【#125/#126】2967）
+// 【#127/#128/#129 重锚（批 J，TASK-073）】main.ts 2967 → 2992（+25）：#127 占位条迁入
+//   输入区 sticky 槽位（恒驻元素 + begin/end 改 hidden 切换）、#128 模型钮 icon 槽位注入 +
+//   refreshHeader/buildItem 接线（渲染/派生面独立成模块 webview/main/providerIconView.ts——
+//   与生成产物 providerIcons.ts 均为新模块非三文件域搬运，不入守恒算式）、#129 无 main.ts 面
+//   （render/messages.ts 域）；其余两文件零改动（625/280 不动）——三文件之和 3872 → 3897。
+const MAIN_TS_LINES = 2992; // 拆分后 webview/main.ts 实测（原拆分前 = 3488；#113 拆分后 2623 →【#115/#116/#117】2764 →【#120~#124】2817 →【#125/#126】2967 →【#127/#128/#129 批 J】2992）
 const SETTINGS_SCREEN_LINES = 625; // 拆分后 webview/main/settingsScreen.ts 实测
 const SESSIONS_MENU_LINES = 280; // 拆分后 webview/main/sessionsMenu.ts 实测
 // 守恒式：2817 + 625 + 280 = 3722 = 3488（拆分前 main.ts）+ 41（#113 接线/归因新增行：main.ts +17
 //   = import 块 11 + 双 seam 注记 6；settingsScreen.ts 头部块+撤销转发函数 +15；sessionsMenu.ts
 //   头部块 +9）− 1（原 :3200 分隔空行随拆分退役）+ 141（#115/#116/#117 合法演化净增）
 //   + 53（#120~#124 合法演化净增）+ 150（#125/#126 合法演化净增：#125 双通道去重段 + #126 alpha 地板纯函数/boot 段）= 3872；逐行算术 = 任务单 §等价性算术
-const EXPECTED_SPLIT_TOTAL_LINES = 3872;
+const EXPECTED_SPLIT_TOTAL_LINES = 3897;
 const ORIGINAL_MAIN_TS_LINES = 3488; // 拆分前基线（wc -l 实测留档任务单；趋势基线 R-65 = 3469 为第 52 轮值，本批开工亲测 3488）
 
 describe("Issue #113 拆分等价性锚（main.ts 凝聚域拆分——R-65 阈值治理）", () => {
