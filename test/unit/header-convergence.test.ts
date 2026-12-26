@@ -174,8 +174,8 @@ describe("Issue #73 ③ 头部钮 CSS 图标钮规格（静态源断言；jsdom 
 
   it("28×28 命中区 + grid 居中 + padding 0 + --sd-radius-sm（图标钮几何；【#119 重锚】选择器后代 → 子组合器收窄）", () => {
     const rule = cssRule(css, ".header-actions > button");
-    expect(rule).toMatch(/width:\s*28px/);
-    expect(rule).toMatch(/height:\s*28px/);
+    expect(rule).toMatch(/width:\s*var\(--sd-ctl-h\)/); // 【批 M4/#161 重锚】28px 字面 → 字号派生档 --sd-ctl-h（round(13px × 2.15) = 28px 零漂移）
+    expect(rule).toMatch(/height:\s*var\(--sd-ctl-h\)/);
     expect(rule).toMatch(/display:\s*grid/);
     expect(rule).toMatch(/place-items:\s*center/);
     expect(rule).toMatch(/padding:\s*0/);
@@ -200,7 +200,8 @@ describe("Issue #73 ③ 头部钮 CSS 图标钮规格（静态源断言；jsdom 
       /\.header-actions button:focus-visible,\s*\n\.model-selector:focus-visible,[\s\S]*?\.error-dismiss:focus-visible\s*\{[^}]*background:\s*var\(--sd-focus-fill\)/,
     );
     expect(css).toMatch(
-      /\.header-actions button,\s*\n\.att-chip,[\s\S]*?transition:\s*background-color var\(--sd-transition-fast\), color var\(--sd-transition-fast\)/,
+      // 【批 M4/#157 重锚】交互族过渡合并块迁入 no-preference 正向包裹（reduce 块退役）。
+      /@media \(prefers-reduced-motion: no-preference\) \{\s*\n\s*\.header-actions button,\s*\n\s*\.att-chip,[\s\S]*?transition:\s*background-color var\(--sd-transition-fast\), color var\(--sd-transition-fast\)/,
     );
   });
 });

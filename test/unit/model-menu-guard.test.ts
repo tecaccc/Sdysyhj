@@ -197,7 +197,8 @@ describe("Issue #80 ④ CSS 契约 + 源码锚", () => {
     // 锚文本零变化，扫描面随迁（main.ts 回拼即红由 webview-split-guard ③ 承接）。
     const src = read("webview/main/modelMenu.ts");
     expect(src).toContain(
-      'function selectModelItem(model: ModelSummary): void {\n  if (isRunning()) {\n    showToast("运行中不可切换模型，请先停止");\n    return;\n  }',
+      // 【批 M4/#162 重锚】toast 文案经 d() 键表单源（model.menu.lockedToast——守卫语义零变化）。
+      'function selectModelItem(model: ModelSummary): void {\n  if (isRunning()) {\n    showToast(d("model.menu.lockedToast"));\n    return;\n  }',
     );
     expect(src).toContain("selectModelItem(model);"); // click 接线 → 单源
     expect(src).toContain("if (model) selectModelItem(model);"); // 键盘 Enter 接线 → 单源

@@ -177,8 +177,8 @@ describe("Issue #74 ② 发送钮单色反转盘（弃 accent）", () => {
 
   it("几何与层压：24×24 + --sd-radius-sm + :before 盘层 inset 2px + 图标层定位居上（svg 同格）", () => {
     const rule = cssRule("#btn-send");
-    expect(rule).toMatch(/width:\s*24px/);
-    expect(rule).toMatch(/height:\s*24px/);
+    expect(rule).toMatch(/width:\s*var\(--sd-ctl-h-sm\)/); // 【批 M4/#161 重锚】24px 字面 → 小钮派生档 --sd-ctl-h-sm（round(13px × 1.85) = 24px 零漂移）
+    expect(rule).toMatch(/height:\s*var\(--sd-ctl-h-sm\)/);
     expect(rule).toMatch(/border-radius:\s*var\(--sd-radius-sm\)/);
     expect(rule).toMatch(/position:\s*relative/); // 盘层定位锚（::before 含块）
     expect(rule).toMatch(/display:\s*grid/);
@@ -225,10 +225,9 @@ describe("Issue #77 ③ #btn-stop 整体退役（CSS 规则域全灭）", () => 
     expect(css).toContain("@keyframes btn-stop-pulse");
   });
 
-  it("呼吸迁移锚：btn-stop-pulse 1.6s 启用面在 #btn-send.running + reduce 降级在位（详锚 merge-send-stop ③）", () => {
-    expect(cssRule("#btn-send.running:not(:disabled) svg")).toMatch(/animation:\s*btn-stop-pulse\s*1\.6s/);
-    const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
-    expect(reduced).toMatch(/#btn-send\.running:not\(:disabled\) svg\s*\{[\s\S]*?animation:\s*none/);
+  it("呼吸迁移锚：btn-stop-pulse 启用面在 #btn-send.running + 门控（详锚 merge-send-stop ③；【批 M4/#156/#157 重锚】）", () => {
+    expect(cssRule("#btn-send.running:not(:disabled) svg")).toMatch(/animation:\s*btn-stop-pulse var\(--sd-motion-breathe-cycle\)/ /* 【批 M4/#156 重锚】1.6s 收敛 token */);
+    expect(css.match(/@media \(prefers-reduced-motion: reduce\)/g) ?? []).toHaveLength(0); // 【批 M4/#157 重锚】reduce 块退役——门控 = 正向包裹缺位
   });
 });
 
@@ -239,8 +238,8 @@ describe("Issue #74 ④ 搁置钮 ghost 归队（A-⑦ 零语义变更）", () =
     const aside = asideBtn();
     expect(aside.nextElementSibling?.id).toBe("btn-send"); // DOM 序 aside|send（① 规格字面）
     const rule = cssRule("#btn-aside");
-    expect(rule).toMatch(/width:\s*24px/);
-    expect(rule).toMatch(/height:\s*24px/);
+    expect(rule).toMatch(/width:\s*var\(--sd-ctl-h-sm\)/); // 【批 M4/#161 重锚】24px 字面 → 小钮派生档 --sd-ctl-h-sm（round(13px × 1.85) = 24px 零漂移）
+    expect(rule).toMatch(/height:\s*var\(--sd-ctl-h-sm\)/);
     expect(rule).toMatch(/border-radius:\s*var\(--sd-radius-sm\)/);
     expect(rule).toMatch(/background:\s*transparent/);
     expect(rule).toMatch(/color:\s*var\(--sd-fg-muted\)/);

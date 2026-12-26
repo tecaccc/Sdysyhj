@@ -19,17 +19,27 @@
 // 计数 chip，批 J）。
 
 import type { UiBlock, UiMessage } from "../../src/panel/messages";
+import { d } from "../i18n";
 import { openFenceMarkerOf } from "./blockSplitter";
 import { formatHHmm } from "./format";
+import {
+  countWords,
+  REVEAL_STAGGER_CAP_MS,
+  REVEAL_STAGGER_STEP_MS,
+  REVEAL_ZONE_WORDS,
+  THINKING_COUNT_REFRESH_MS,
+  THINKING_TICK_MS,
+} from "./motion";
 import { armPendingHighlightFromDom, escapeText, renderMarkdown } from "./markdown";
 import { StreamTextRenderer, type StreamTextHost } from "./streamText";
 
-const STATUS_LABELS: Record<string, string> = {
-  running: "进行中",
-  success: "成功",
-  error: "失败",
-  aborted: "已中止",
-};
+/** Issue #162（批 M4）：工具卡状态文案经 d() 单源（未知 status 回退原值——旧
+ *  STATUS_LABELS ?? status 兑底口径保持；键表见 webview/i18n.ts 状态域）。 */
+function statusLabel(status: string): string {
+  const key = `tool.status.${status}`;
+  const resolved = d(key);
+  return resolved === key ? status : resolved;
+}
 
 /** Issue #96（U-05）：警示图标（三角+叹号）——消息级 errorMessage 行（messages.ts）与
  *  main.ts 错误卡标题/外部修改横幅/设置状态行错误态（警示字形三容）共用单源导出。 */
@@ -144,8 +154,8 @@ export const TOOL_ELAPSED_TICK_MS = 500;
  *  导出可测常量（TOOL_ELAPSED_TICK_MS 先例），门禁判据一律测试侧字面量独立锚定（P-18）。 */
 export const TOOL_STALLED_AFTER_MS = 30_000;
 
-/** Issue #155：stalled 态文案（i18n 占位——与 STATUS_LABELS 同源中文文案面）。 */
-const TOOL_STALLED_LABEL = "无响应";
+/** Issue #155：stalled 态文案（Issue #162 重锚：消费点直查 d() 键表单源——键 tool.status.stalled；
+ *  不作模块级常量快照（locale 热切换随查随生效）。 */
 
 /** 工具卡计时态（Issue #53 阶段二耗时显示）：流式视图在终稿整体重建（message_final 替换 DOM）
  *  时经 captureTiming/adoptTiming 跨视图交接——终稿块不带时间戳（宿主协议零改动），唯一
@@ -154,6 +164,16 @@ interface ToolTimingState {
   /** 计时起点（running 态有效；null = 无可信时源） */
   startAt: number | null;
   /** 终态定格耗时（null = 未定格） */
+  frozenMs: number | null;
+}
+
+/** Issue #164（批 M4）：thinking 计时态（ToolTimingState 同构：跨终稿重建交接——终稿块不带
+ *  时间戳（宿主协议零改动），唯一时源 = 流式视图 Date.now 计时；历史重放无流式前驱 →
+ *  零耗时显示，不可知不杜撰）。 */
+interface ThinkingTimingState {
+  /** 计时起点（流式创建路径有效；null = 无可信时源） */
+  startAt: number | null;
+  /** 完成定格耗时（null = 未定格/无时源） */
   frozenMs: number | null;
 }
 
@@ -305,6 +325,9 @@ class TextBlockView extends BlockView implements StreamTextHost {
   private readonly stream: StreamTextRenderer;
   /** 稳定前缀子节点数（mdEl 前缀段长——尾段重渲染只动 [stableCount, end) 区间）。 */
   private stableCount = 0;
+  /** Issue #160（批 M4）：reveal 增量水位线（累计已 reveal 词数——只进不退；
+   *  commit 一次性进 DOM 永不重挂 → 已 reveal 段落零重复动画；重放重建视图归零重入场）。 */
+  private revealWatermarkWords = 0;
 
   constructor() {
     super("blk blk-text");
@@ -321,7 +344,10 @@ class TextBlockView extends BlockView implements StreamTextHost {
   }
 
   /** Issue #146 稳定前缀 commit：boundary 前缀块一次性进 DOM（此后永不重触）。
-   *  平铺结构保持（无包裹层——styles.css .md > *:first/last-child 间距链零回退）。 */
+   *  平铺结构保持（无包裹层——styles.css .md > *:first/last-child 间距链零回退）。
+   *  【批 M4/#160 重锚】词分区错峰：逐块按累计词位定区（约 48 词/区）——区序 × 6ms
+   *  封顶 48ms 注入 --sd-reveal-delay（styles.css .md-reveal animation-delay 消费；
+   *  backwards 填充延迟期间起始态生效）；瀑布感来自参数而非手调（导出常量 REVEAL_*）。 */
   commitStable(chunk: string): void {
     const template = document.createElement("template");
     template.innerHTML = renderMarkdown(chunk);
@@ -329,7 +355,8 @@ class TextBlockView extends BlockView implements StreamTextHost {
     const anchor = this.mdEl.childNodes[this.stableCount] ?? null;
     this.mdEl.insertBefore(template.content, anchor);
     // Issue #150：新提交块行数占位（data-lines 同构 + --sd-lines 驱动 min-height）+ reveal
-    // 入场类（opacity+translateY 微动效，styles.css 单一缓动；reduced-motion 零过渡降级）。
+    // 入场类（opacity+translateY 微动效，styles.css 单一缓动；门控关 = 正向包裹缺位零动效）。
+    let wordsSoFar = this.revealWatermarkWords;
     for (let i = this.stableCount; i < this.stableCount + added; i++) {
       const node = this.mdEl.childNodes[i]!;
       if (node instanceof HTMLElement) {
@@ -337,9 +364,15 @@ class TextBlockView extends BlockView implements StreamTextHost {
         node.dataset.lines = String(lines);
         node.style.setProperty("--sd-lines", String(lines));
         node.classList.add("md-reveal");
+        // Issue #160：词分区错峰延迟（水位线只进——已 reveal 块零重复动画）。
+        const zone = Math.floor(wordsSoFar / REVEAL_ZONE_WORDS);
+        const delayMs = Math.min(zone * REVEAL_STAGGER_STEP_MS, REVEAL_STAGGER_CAP_MS);
+        node.style.setProperty("--sd-reveal-delay", `${delayMs}ms`);
+        wordsSoFar += countWords(node.textContent ?? "");
       }
     }
     this.stableCount += added;
+    this.revealWatermarkWords = wordsSoFar;
   }
 
   /** Issue #146 尾段增量：仅尾段每 tick 重渲染（closesFence 补同定界符闭合再解析——半截
@@ -468,6 +501,14 @@ class ThinkingBlockView extends BlockView implements StreamTextHost {
   private readonly stream: StreamTextRenderer;
   /** 尾段文本节点（常驻：renderTailText 直写 textContent，稳定前缀节点插其前）。 */
   private readonly tailNode: Text;
+  /** Issue #164（批 M4）：计时态（ThinkingTimingState——流式创建路径起表，跨终稿重建交接）。 */
+  private timing: ThinkingTimingState = { startAt: null, frozenMs: null };
+  /** Issue #164：流式增量字符计数（appendDelta 累加——不重扫全量）。 */
+  private charCount = 0;
+  /** Issue #164：字符计数节流刷新句柄（trailing 节流：计数面不进 R37 渲染热路径）。 */
+  private countRefreshHandle: ReturnType<typeof setTimeout> | null = null;
+  /** Issue #164：进行态 1s 定时刷新句柄。 */
+  private tickHandle: ReturnType<typeof setInterval> | null = null;
 
   constructor() {
     super("blk blk-thinking");
@@ -475,10 +516,14 @@ class ThinkingBlockView extends BlockView implements StreamTextHost {
     // Issue #47：头部三段 span 与 toolcard-head 同构（icon+label+snippet；styles.css
     // .thinking-summary display:flex 同机制抑制原生 disclosure marker），删除字面 ▸/💭 emoji，
     // 标签中文；流式态 label「思考中…」（status-running 黄），finalize() 切终稿态。
+    // 【批 M4 重锚】#159 呼吸：流式态 summary 挂 thinking-live（图标+标签 opacity 1↔.45
+    // 无限脉冲——完成即摘）；#163 词形：完成态切「思考了 N 秒」定格（无时源回退「思考过程」）；
+    // #162：文案经 d() 键表单源（thinking.running）。
     const summary = el("summary", "thinking-summary");
+    summary.classList.add("thinking-live");
     const icon = el("span", "thinking-icon");
     icon.appendChild(svgIcon(THINKING_ICON_D));
-    const label = el("span", "thinking-label", "思考中…");
+    const label = el("span", "thinking-label", d("thinking.running"));
     label.classList.add("status-running");
     summary.appendChild(icon);
     summary.appendChild(label);
@@ -504,7 +549,71 @@ class ThinkingBlockView extends BlockView implements StreamTextHost {
     return this.root.querySelector(".thinking-snippet") as HTMLElement;
   }
 
+  /** Issue #164：流式创建即起表（thinkingDelta 工厂路径单源；createFinalBlock 历史重建
+   *  不起表——无流式前驱不杜撞时源，ToolTimingState 前驱先例同构）。 */
+  startLiveTimer(): void {
+    if (this.timing.startAt !== null) return; // 幂等（重复 delta 不重置起点）
+    this.timing.startAt = Date.now();
+    this.tickHandle = setInterval(() => this.refreshLiveElapsed(), THINKING_TICK_MS);
+  }
+
+  /** Issue #163/#164：进行态词形「已思考 N 秒」——1s 定时单点文本更新（不入渲染热路径）。 */
+  private refreshLiveElapsed(): void {
+    if (this.timing.startAt === null || this.timing.frozenMs !== null) return;
+    const seconds = Math.floor((Date.now() - this.timing.startAt) / 1000);
+    if (seconds < 1) return; // 首秒内保持「思考中…」初始词形
+    this.labelEl.textContent = d("thinking.elapsedLive", { n: seconds });
+  }
+
+  /** Issue #164：字符计数节流刷新（增量口径：appendDelta 累加不重扫全量；
+   *  终稿随摘要覆盖——定格后不再刷计数）。 */
+  private scheduleCountRefresh(): void {
+    if (this.countRefreshHandle !== null) return; // 节流在途：trailing 一次兑底
+    this.countRefreshHandle = setTimeout(() => {
+      this.countRefreshHandle = null;
+      if (this.timing.frozenMs !== null) return; // 已定格：snippet = 首行摘要面
+      this.snippetEl.textContent = d("thinking.chars", { n: this.charCount, count: this.charCount });
+    }, THINKING_COUNT_REFRESH_MS);
+  }
+
+  /** 计时面收口（定格/采集两路径共源）：停表 + 冻结值一次性结算。 */
+  private stopTiming(): void {
+    if (this.tickHandle !== null) {
+      clearInterval(this.tickHandle);
+      this.tickHandle = null;
+    }
+    if (this.countRefreshHandle !== null) {
+      clearTimeout(this.countRefreshHandle);
+      this.countRefreshHandle = null;
+    }
+  }
+
+  /** Issue #163/#164：完成定格——有计时源冻结「思考了 N 秒」常驻（随终稿重建交接不丢）；
+   *  无时源（历史重放）零耗时显示不杜撞。 */
+  private freezeTiming(): void {
+    this.stopTiming();
+    if (this.timing.frozenMs === null && this.timing.startAt !== null) {
+      this.timing.frozenMs = Date.now() - this.timing.startAt;
+    }
+  }
+
+  /** Issue #164：计时态采集（跨终稿重建交接——MessageView.finalize 重放路径消费；采集即冻结）。 */
+  captureTiming(): ThinkingTimingState {
+    this.freezeTiming();
+    return this.timing;
+  }
+
+  /** Issue #164：计时态回填（重放路径新建视图接交流式时源；定格值在位即重放词形）。 */
+  adoptTiming(timing: ThinkingTimingState): void {
+    this.timing = { startAt: timing.startAt, frozenMs: timing.frozenMs };
+    if (this.timing.frozenMs !== null) {
+      this.labelEl.textContent = d("thinking.elapsedDone", { n: Math.round(this.timing.frozenMs / 1000) });
+    }
+  }
+
   appendDelta(delta: string): void {
+    this.charCount += delta.length; // Issue #164：流式增量计数（不重扫全量）
+    this.scheduleCountRefresh();
     this.stream.appendDelta(delta);
   }
 
@@ -529,8 +638,11 @@ class ThinkingBlockView extends BlockView implements StreamTextHost {
   finalize(block: UiBlock): void {
     const text = block.type === "thinking" ? block.text : this.stream.currentText;
     this.stream.finalizeText(text);
-    // Issue #47 终稿态：label 切「思考过程」（撤流式黄），snippet 填首行摘要（~40 字符截断）；
+    // Issue #47 终稿态：label 切完成词形（撤流式黄 + 呼吸摘除），snippet 填首行摘要（~40 字符截断）；
     // createFinalBlock 历史重建同走此路径（构造恒流式态 → finalize 切换），历史头部零「思考中…」残留。
+    // 【批 M4 重锚】#163/#164：有计时源 → 定格「思考了 N 秒」常驻；无时源（历史重放）→
+    // 「思考过程」既有形态（零耗时显示不杜撞）；#159：thinking-live 摘除 = 呼吸完成即停。
+    this.freezeTiming();
     this.applyFinalPresentation(text);
   }
 
@@ -541,15 +653,19 @@ class ThinkingBlockView extends BlockView implements StreamTextHost {
     return this.stream.currentText.trim() === block.text.trim();
   }
 
-  /** Issue #149 收养收尾：展示态切换（label/snippet）同 finalize 终稿面——内容零重排。 */
+  /** Issue #149 收养收尾：展示态切换（label/snippet）同 finalize 终稿面——内容零重排；
+   *  【批 M4 重锚】#163/#164 定格词形随收养路径兑底（计时态为本视图自行冻结）。 */
   completeForAdoption(): void {
+    this.freezeTiming();
     this.applyFinalPresentation(this.stream.currentText);
   }
 
-  /** Issue #47 终稿展示态：label 切「思考过程」+ snippet 首行摘要（finalize/收养两路径共源）。 */
+  /** Issue #47/#163 终稿展示态：完成词形 + snippet 首行摘要（finalize/收养两路径共源）。 */
   private applyFinalPresentation(text: string): void {
-    this.labelEl.textContent = "思考过程";
+    const frozenSeconds = this.timing.frozenMs !== null ? Math.round(this.timing.frozenMs / 1000) : null;
+    this.labelEl.textContent = frozenSeconds !== null ? d("thinking.elapsedDone", { n: frozenSeconds }) : d("thinking.done");
     this.labelEl.classList.remove("status-running");
+    this.root.querySelector("summary")?.classList.remove("thinking-live"); // #159 呼吸完成即停
     this.snippetEl.textContent = thinkingSnippet(text);
   }
 }
@@ -612,11 +728,11 @@ class ToolCardView extends BlockView {
     this.elapsedEl = el("span", "toolcard-elapsed");
     summaryEl.appendChild(this.elapsedEl);
     const body = el("div", "toolcard-body");
-    body.appendChild(el("div", "toolcard-section-label", "输入"));
+    body.appendChild(el("div", "toolcard-section-label", d("tool.section.args")));
     body.appendChild(el("pre", "toolcard-args"));
-    body.appendChild(el("div", "toolcard-section-label", "输出"));
+    body.appendChild(el("div", "toolcard-section-label", d("tool.section.output")));
     body.appendChild(el("pre", "toolcard-output"));
-    const copyBtn = el("button", "toolcard-copy", "复制全部");
+    const copyBtn = el("button", "toolcard-copy", d("tool.copyAll"));
     copyBtn.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -778,14 +894,14 @@ class ToolCardView extends BlockView {
       const icon = this.stalled ? svgIcon(WARNING_ICON_D) : statusIcon(this.status);
       if (icon) statusEl.appendChild(icon);
       statusEl.appendChild(
-        document.createTextNode(this.stalled ? TOOL_STALLED_LABEL : STATUS_LABELS[this.status] ?? this.status)
+        document.createTextNode(this.stalled ? d("tool.status.stalled") : statusLabel(this.status))
       );
       statusEl.className = `toolcard-status status-${this.status}${this.stalled ? " toolcard-status-stalled" : ""}`;
     }
     if (argsEl) argsEl.textContent = this.argsBuffer;
     if (outputEl) outputEl.textContent = this.outputText;
     if (copyBtn) copyBtn.hidden = !this.outputTruncated;
-    if (summaryEl) summaryEl.setAttribute("title", STATUS_LABELS[this.status] ?? this.status);
+    if (summaryEl) summaryEl.setAttribute("title", statusLabel(this.status));
     this.refreshElapsed();
   }
 
@@ -838,7 +954,7 @@ function toolSectionLabel(text: string): HTMLElement {
 /** 复制全部按钮（FR-CHAT-04 大输出截断语义保留；仅截断卡显示）。 */
 function appendCopyButton(body: HTMLElement, outputTruncated: boolean, toolCallId: string, onCopy: (id: string) => void): void {
   if (!outputTruncated) return;
-  const copyBtn = el("button", "toolcard-copy", "复制全部");
+  const copyBtn = el("button", "toolcard-copy", d("tool.copyAll"));
   copyBtn.addEventListener("click", (e) => {
     e.preventDefault();
     e.stopPropagation();
@@ -849,7 +965,7 @@ function appendCopyButton(body: HTMLElement, outputTruncated: boolean, toolCallI
 
 /** 折叠展开钮（read 预览 / diff 折叠共用控件：展开剩余 N 行，展开后自移除）。 */
 function buildFoldToggle(hiddenLineCount: number, onExpand: () => void): HTMLElement {
-  const btn = el("button", "toolcard-fold-toggle", `展开剩余 ${hiddenLineCount} 行`);
+  const btn = el("button", "toolcard-fold-toggle", d("tool.foldExpand", { n: hiddenLineCount, count: hiddenLineCount }));
   btn.type = "button";
   btn.addEventListener("click", (e) => {
     e.preventDefault();
@@ -882,7 +998,7 @@ function buildBashBody(
   cmdline.appendChild(prompt);
   cmdline.appendChild(el("code", "toolcard-bash-command", command));
   body.appendChild(cmdline);
-  body.appendChild(toolSectionLabel("输出"));
+  body.appendChild(toolSectionLabel(d("tool.section.output")));
   const exit = bashExitCode(output) ?? (status === "success" && parsed.command !== undefined ? 0 : null);
   const failed = exit !== null && exit !== 0;
   const outputPre = el("pre", `toolcard-output toolcard-bash-output${failed ? " toolcard-bash-output-failed" : ""}`);
@@ -904,7 +1020,7 @@ function buildReadBody(parsed: Record<string, unknown>, output: string): HTMLEle
   const lines = output.length === 0 ? [] : output.replace(/\n$/, "").split("\n");
   chips.appendChild(el("span", "toolcard-line-badge", `${lines.length} 行`));
   body.appendChild(chips);
-  body.appendChild(toolSectionLabel("输出"));
+  body.appendChild(toolSectionLabel(d("tool.section.output")));
   if (lines.length > TOOL_READ_PREVIEW_LINES * 2) {
     const pre = el("pre", "toolcard-output toolcard-read-preview");
     const head = lines.slice(0, TOOL_READ_PREVIEW_LINES);
@@ -963,7 +1079,7 @@ function buildEditWriteBody(toolName: string, parsed: Record<string, unknown>, o
   chips.appendChild(el("span", "toolcard-path-chip", path));
   chips.appendChild(el("span", "toolcard-line-badge", `${rows === null ? 0 : rows.length} 行`));
   body.appendChild(chips);
-  body.appendChild(toolSectionLabel("输出"));
+  body.appendChild(toolSectionLabel(d("tool.section.output")));
   if (rows === null) return body; // 形态不符：字段壳直出（分派入口已兜底通用卡，此处不达）
   const box = el("div", "toolcard-diff");
   if (rows.length > TOOL_DIFF_COLLAPSE_LINES) {
@@ -1009,7 +1125,7 @@ function buildSearchBody(parsed: Record<string, unknown>, output: string): HTMLE
   if (path) chips.appendChild(el("span", "toolcard-path-chip", path));
   chips.appendChild(el("span", "toolcard-line-badge", `命中 ${countMatchLines(output)}`));
   body.appendChild(chips);
-  body.appendChild(toolSectionLabel("输出"));
+  body.appendChild(toolSectionLabel(d("tool.section.output")));
   const pre = el("pre", "toolcard-output");
   pre.textContent = output;
   body.appendChild(pre);
@@ -1066,6 +1182,8 @@ export class MessageView {
   private cursorEl: HTMLElement | null = null;
   private pulseDotsEl: HTMLElement | null = null;
   private finalized = false;
+  /** Issue #159（批 M4）：流式块创建路径标记（is-settling 判据——fromUiMessage 静态构造恒 false）。 */
+  private liveStreamed = false;
 
   constructor(
     readonly id: string,
@@ -1104,6 +1222,7 @@ export class MessageView {
   private blockView(index: number, init: () => BlockView): BlockView {
     let view = this.blocks.get(index);
     if (!view) {
+      this.liveStreamed = true; // Issue #159（批 M4）：流式块创建路径标记（is-settling 挂载判据）
       view = init();
       this.blocks.set(index, view);
       const ordered = [...this.blocks.entries()].sort((a, b) => a[0] - b[0]);
@@ -1123,7 +1242,11 @@ export class MessageView {
   }
 
   thinkingDelta(index: number, delta: string): void {
-    const view = this.blockView(index, () => new ThinkingBlockView());
+    const view = this.blockView(index, () => {
+      const created = new ThinkingBlockView();
+      created.startLiveTimer(); // Issue #164：流式创建即起表（工厂单源；历史重建路径不起表）
+      return created;
+    });
     if (view instanceof ThinkingBlockView) view.appendDelta(delta);
   }
 
@@ -1158,6 +1281,10 @@ export class MessageView {
   finalize(message: UiMessage): void {
     const wasFinal = this.finalized;
     this.finalized = true;
+    // Issue #159（批 M4）：完成收束——实时完成的 assistant 回复挂 is-settling（末段分隔线
+    // scaleX 展开 0.9s 定格）；历史重放零动画风暴——fromUiMessage 静态构造不经流式块工厂
+    // （liveStreamed 恒 false），#71 验收①口径同构。
+    if (!wasFinal && message.role === "assistant" && this.liveStreamed) this.root.classList.add("is-settling");
     // Issue #53 阶段三:终态清除流式指示(stream-cursor + pulse dots)
     if (this.cursorEl) { this.cursorEl.remove(); this.cursorEl = null; }
     if (this.pulseDotsEl) { this.pulseDotsEl.remove(); this.pulseDotsEl = null; }
@@ -1166,26 +1293,33 @@ export class MessageView {
     if (!wasFinal && this.tryAdoptStreamedViews(message)) return;
     // Issue #53 阶段二：旧视图态采集——耗时计时跨终稿重建交接（宿主协议零改动，唯一时源 =
     // 流式视图 Date.now 计时）；用户手动展开过的卡记入分组豁免集（展开卡不折叠）。采集即停表，
-    // 旧视图统一回收不再悬挂 interval。
+    // 旧视图统一回收不再悬挂 interval。【批 M4/#164 重锚】thinking 计时同构采集（定格值随终稿
+    // 重建不丢——#163 验收「含终稿重建路径」）。
     const timingByTool = new Map<string, ToolTimingState>();
+    const timingByThinking = new Map<number, ThinkingTimingState>();
     const expandedToolCallIds = new Set<string>();
-    for (const view of this.blocks.values()) {
+    for (const [index, view] of this.blocks) {
       if (view instanceof ToolCardView) {
         timingByTool.set(view["toolCallId"], view.captureTiming());
         if (view["userExpanded"]) expandedToolCallIds.add(view["toolCallId"]);
       }
+      if (view instanceof ThinkingBlockView) timingByThinking.set(index, view.captureTiming());
     }
     this.blocks.clear();
     this.bodyEl.innerHTML = "";
     const views: Array<BlockView | null> = message.blocks.map((block) => this.createFinalBlock(block));
     // #D-04：终稿块视图回填 this.blocks（含组内成员卡——迟到 toolcall_status 按 toolCallId 匹配
-    // 路由，不因分组丢失）；同批耗时交接（历史重放无流式前驱 → 零耗时显示，不杜撰）。
+    // 路由，不因分组丢失）；同批耗时交接（历史重放无流式前驱 → 零耗时显示，不杜撰）；
+    // 【批 M4/#164】thinking 计时交接同构（无前驱 → 零耗时回退「思考过程」形态不杜撰）。
     message.blocks.forEach((block, index) => {
       const view = views[index];
       if (!view) return;
       this.blocks.set(index, view);
       if (view instanceof ToolCardView && block.type === "toolcall") {
         view.adoptTiming(timingByTool.get(block.id) ?? { startAt: null, frozenMs: null });
+      }
+      if (view instanceof ThinkingBlockView && block.type === "thinking") {
+        view.adoptTiming(timingByThinking.get(index) ?? { startAt: null, frozenMs: null });
       }
     });
     // 终稿布局（重放路径）：分组折叠 + 平铺 + 中止/错误尾标（收养路径同构共源）。
@@ -1321,7 +1455,7 @@ export class MessageView {
     }
     // Issue #129：「思考 × N」计数 chip（与 #110 分布 chips 同构；N = 0 零渲染）
     if (thinkingCount > 0) {
-      chips.appendChild(el("span", "toolcard-group-chip", `思考 × ${thinkingCount}`));
+      chips.appendChild(el("span", "toolcard-group-chip", d("tool.group.thinking", { n: thinkingCount })));
     }
     head.appendChild(chips);
     head.appendChild(el("span", "toolcard-group-summary", toolMembers[toolMembers.length - 1].view.memberSummary));
@@ -1331,7 +1465,7 @@ export class MessageView {
     head.appendChild(elapsedEl);
     const toggle = el("span", "toolcard-group-toggle");
     const setToggle = (): void => {
-      toggle.textContent = details.open ? "收起" : "展开";
+      toggle.textContent = details.open ? d("tool.group.collapse") : d("tool.group.expand");
     };
     details.addEventListener("toggle", setToggle);
     setToggle();

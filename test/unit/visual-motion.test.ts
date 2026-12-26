@@ -202,15 +202,19 @@ describe("Issue #71 ③ 消息入场动画（sd-msg-enter + is-entering 挂载�
     const keyframes = (css.match(/@keyframes sd-msg-enter\s*\{[\s\S]*?\n\}/) ?? [""])[0];
     expect(keyframes).not.toBe("");
     expect(keyframes).toMatch(/from\s*\{[^}]*opacity:\s*0/);
-    expect(keyframes).toMatch(/from\s*\{[^}]*transform:\s*translateY\(4px\)/);
+    // 【批 M4/#160 重锚】幅度梯度统一（消息 > 块 > 弹层）：4px 字面 → --sd-motion-msg-enter-y
+    // token（:root 6px 字面锚——零漂移判据：token 值随幅度梯度重锚为 6px，弹层 3px / 块 4px）。
+    expect(keyframes).toMatch(/from\s*\{[^}]*transform:\s*translateY\(var\(--sd-motion-msg-enter-y\)\)/);
+    expect(rootBlock).toMatch(/--sd-motion-msg-enter-y:\s*6px/);
     expect(keyframes).toMatch(/to\s*\{[^}]*opacity:\s*1/);
     expect(keyframes).toMatch(/to\s*\{[^}]*transform:\s*translateY\(0\)/);
   });
 
-  it("挂载面字面锚：.message.is-entering → .32s var(--sd-ease-out)（0.32s 内容到达节奏档）", () => {
+  it("挂载面字面锚：.message.is-entering → 时长 token（【批 M4/#156 重锚】0.32s 字面收敛 --sd-motion-msg-enter-duration，:root 320ms 字面 = 零漂移锚）", () => {
     expect(cssRule(".message.is-entering")).toMatch(
-      /animation:\s*sd-msg-enter 0\.32s var\(--sd-ease-out\)/,
+      /animation:\s*sd-msg-enter var\(--sd-motion-msg-enter-duration\) var\(--sd-ease-out\)/,
     );
+    expect(rootBlock).toMatch(/--sd-motion-msg-enter-duration:\s*320ms/);
   });
 
   it("jsdom：实时构造路径挂 is-entering（user/assistant 两角色一致——#71 验收①挂载面）", () => {
@@ -287,8 +291,9 @@ describe("Issue #71 ④ 悬停质感：交互态梯度消费（hover→pressed�
   });
 
   it("交互族过渡统一：17 选择器合并块 background-color/color 双属性 fast 引用（60ms 手感一致；【#86 重锚】18→17：折叠钮退役，.sidebar-item 改名 .session-item）", () => {
+    // 【批 M4/#157 重锚】合并块迁入 no-preference 正向包裹（缩进随嵌套）——判据改锚正向块内。
     const block = (css.match(
-      /\.header-actions button,\s*\n\.att-chip,[\s\S]*?\.settings-segment\s*\{[^}]*\}/,
+      /@media \(prefers-reduced-motion: no-preference\) \{\s*\n\s*\.header-actions button,\s*\n\s*\.att-chip,[\s\S]*?\.settings-segment\s*\{[^}]*\}/,
     ) ?? [""])[0];
     expect(block).not.toBe("");
     expect(block).toMatch(
@@ -304,38 +309,39 @@ describe("Issue #71 ④ 悬停质感：交互态梯度消费（hover→pressed�
   });
 });
 
-describe("Issue #71 ⑤ reduced-motion 全降级（#48 口径）", () => {
-  it("入场动画降级：.message.is-entering animation:none（reduce 块内）", () => {
-    const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
-    expect(reduced).toMatch(/\.message\.is-entering\s*\{[^}]*animation:\s*none/);
+describe("Issue #71 ⑤ 动效门控降级（#48 口径 →【批 M4/#157 重锚】正向包裹收编）", () => {
+  it("reduce 块全量退役（零散守卫收编——#157 方案 1「现零散守卫全量收编」）", () => {
+    expect(css.match(/@media \(prefers-reduced-motion: reduce\)/g) ?? []).toHaveLength(0);
   });
 
-  it("交互族过渡降级：17 选择器合并块 transition:none（#71 新面集中降级；【#86 重锚】18→17：折叠钮退役，.sidebar-item 改名 .session-item）", () => {
-    const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
-    expect(reduced).toMatch(
-      /\.header-actions button,\s*\n\.att-chip,\s*\n\.paste-badge,[\s\S]*?\.settings-segment\s*\{[^}]*transition:\s*none/,
+  it("入场动画门控：.message.is-entering animation 声明驻 no-preference 正向包裹（OS 关动效即全熄）", () => {
+    const positive = css.slice(css.indexOf("@media (prefers-reduced-motion: no-preference)"));
+    expect(positive).toMatch(/\.message\.is-entering\s*\{[^}]*animation:\s*sd-msg-enter var\(--sd-motion-msg-enter-duration\)/);
+  });
+
+  it("交互族过渡门控：17 选择器合并块驻 no-preference 正向包裹", () => {
+    const positive = css.slice(css.indexOf("@media (prefers-reduced-motion: no-preference)"));
+    expect(positive).toMatch(
+      /@media \(prefers-reduced-motion: no-preference\) \{\s*\n\s*\.header-actions button,\s*\n\s*\.att-chip,\s*\n\s*\.paste-badge,[\s\S]*?\.settings-segment\s*\{[^}]*transition:\s*background-color var\(--sd-transition-fast\)/,
     );
   });
 
-  it("既有过渡逐选择器降级块在位（#48/批次 A 口径零回退；#btn-stop 降级随 #77 独立钮退役）", () => {
-    const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
-    // 独立钮退役：降级规则块同步清零（呼吸降级随迁至 #btn-send.running；键名
-    // btn-stop-pulse 保留 = #71 边界明示面，非选择器，不在退役判定域）。
-    expect(reduced.match(/#btn-stop\s*\{/g) ?? []).toHaveLength(0);
-    expect(reduced).not.toMatch(/transition:\s*none[\s\S]*#btn-stop\s*\{/);
-    expect(reduced).toMatch(/\.usage-ring-fill\s*\{[\s\S]*?transition:\s*none/); // 【#109 重锚】属性随形态迁移降级面保持
-    // 【#86 重锚】#session-sidebar width 过渡降级块随规则整体退役（负锚：块清零）
-    expect(reduced).not.toMatch(/#session-sidebar\s*\{/);
+  it("既有过渡逐选择器门控（.usage-ring-fill 驻正向包裹；#btn-stop 降级块随 #77 独立钮退役保持清零）", () => {
+    const positive = css.slice(css.indexOf("@media (prefers-reduced-motion: no-preference)"));
+    expect(positive).toMatch(/\.usage-ring-fill\s*\{[\s\S]*?transition:\s*stroke-dashoffset var\(--sd-transition-fast\)/); // 【#109 重锚】属性随形态迁移
+    expect(css.match(/#btn-stop\s*\{/g) ?? []).toHaveLength(0);
+    expect(css).not.toMatch(/#session-sidebar\s*\{/); // 【#86 重锚】侧栏规则整体退役（负锚保持）
   });
 
-  it("流式工作指示器与脉动点降级块在位不动（既有面零触碰亲证；#77 停止呼吸随迁降级）", () => {
-    const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
-    // Issue #77 呼吸迁移：#btn-send.running 停止态呼吸降级（同形选择器 = 同特异性 + reduce
-    // 后置胜出；原 #btn-stop 降级规则比特异性低一档的隐性失效随迁移修正）。
-    expect(reduced).toMatch(/#btn-send\.running:not\(:disabled\) svg\s*\{[\s\S]*?animation:\s*none/);
-    expect(reduced).toMatch(/\.stream-cursor,\s*\n\s*\.stream-pulse-dots\s*\{[\s\S]*?animation:\s*none/);
-    // 【#86 重锚】.sidebar-dot-running → .session-dot-running（随侧栏迁头部下拉改名；
-    // 新建会话钮徽标点 .session-badge-running 同帧降级——合并选择器形态）
-    expect(reduced).toMatch(/\.session-dot-running,\s*\n\s*\.session-badge-running\s*\{[\s\S]*?animation:\s*none/);
+  it("流式工作指示器与脉动点门控（#77 停止呼吸/流式三点/会话点全族驻正向包裹）", () => {
+    const positive = css.slice(css.indexOf("@media (prefers-reduced-motion: no-preference)"));
+    expect(positive).toMatch(/#btn-send\.running:not\(:disabled\) svg\s*\{[\s\S]*?animation:\s*btn-stop-pulse var\(--sd-motion-breathe-cycle\)/);
+    expect(positive).toMatch(/\.stream-cursor\s*\{[\s\S]*?animation:\s*sd-cursor-blink var\(--sd-motion-cursor-cycle\)/);
+    expect(positive).toMatch(/\.stream-pulse-dots\s*\{[\s\S]*?animation:\s*stream-pulse var\(--sd-motion-pulse-cycle\)/);
+    expect(positive).toMatch(/\.session-dot-running\s*\{[\s\S]*?animation:\s*session-dot-pulse var\(--sd-motion-pulse-cycle\)/);
+    expect(positive).toMatch(/\.session-badge-running\s*\{[\s\S]*?animation:\s*session-dot-pulse var\(--sd-motion-pulse-cycle\)/);
+    // 【批 M4/#157 重锚】宿主开关第二层：body.sd-motion-off 全动效熄（!important 压过正向块）。
+    expect(css).toMatch(/body\.sd-motion-off,\s*\nbody\.sd-motion-off \*\s*\{[\s\S]*?animation:\s*none !important/);
+    expect(css).toMatch(/body\.sd-motion-off,\s*\nbody\.sd-motion-off \*\s*\{[\s\S]*?transition:\s*none !important/);
   });
 });

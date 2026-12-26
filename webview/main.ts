@@ -18,6 +18,8 @@ import { CommandMenuState } from "./render/commandMenu";
 import { FollowState } from "./render/followState";
 import { formatContextUsage } from "./render/format";
 import { MessageView, svgIcon, TERMINAL_ICON_D, WARNING_ICON_D } from "./render/messages";
+import { d, setLocale } from "./i18n";
+import { applyHostMotionConfig, motionEnter, motionExit } from "./render/motion";
 import { createRenderPump, type RenderPumpAction } from "./render/renderPump";
 import {
   applySettingsPathPicked,
@@ -308,7 +310,10 @@ export function applySetModelFailed(provider: string, modelId: string, detail?: 
   if (currentModel !== ref) return; // 已被更新乐观态/权威 model_info 覆盖——不回滚覆盖态
   currentModel = entry.previousModel;
   renderModelDisplay(entry.previousModel, currentThinkingLevel);
-  showToast(detail ? `切换模型失败：${detail}，已回滚` : "切换模型失败，已回滚");
+  // Issue #162（批 M4）：错误域经 d() 键表单源（error.switchModelFailed；detail 为宿主错误
+  // 原文透传不入键表——宿主侧文案面不在 webview 键表域）。
+  const failedBase = d("error.switchModelFailed");
+  showToast(detail ? `${failedBase}：${detail}` : failedBase);
 }
 /** 当前 thinking 等级（A-④ 状态行分段重组需要，与 currentModel 同源同寿命） */
 let currentThinkingLevel = "";
@@ -758,7 +763,8 @@ function showExternalChangeBanner(detail: string): void {
   // Issue #96（U-05）：警示 emoji 前缀 → 内联 SVG（WARNING_ICON_D 同源单源）。
   text.className = "banner-text";
   text.appendChild(svgIcon(WARNING_ICON_D));
-  text.appendChild(document.createTextNode(`${detail} 当前显示可能为陈旧状态。`));
+  // Issue #162（批 M4）：错误/警示域尾句经 d() 键表单源（error.staleViewSuffix；detail 为宿主载荷透传）。
+  text.appendChild(document.createTextNode(`${detail} ${d("error.staleViewSuffix")}`));
   const refreshBtn = document.createElement("button");
   refreshBtn.textContent = "刷新";
   refreshBtn.addEventListener("click", () => {
@@ -812,6 +818,35 @@ function beginNewSessionFeedback(): void {
 function endNewSessionFeedback(): void {
   newBtn.disabled = false;
   newSessionPendingEl.hidden = true;
+}
+
+/** Issue #165（批 M4）：会话切换在途加载面——不可知进度场景（pi 侧会话 teardown + 历史
+ *  重建，进度不可知）→ 细条 indeterminate 滑动（.sd-progress-indeterminate——样式随
+ *  styles.css 批 M4 节；关动效 = 静态条仍可见结构）+ 文本注记保留可访问语义（role=status，
+ *  a11y 兜底口径——动效仅视觉层）。恒驻输入区槽位（#127 newSessionPending 同构壳上族位）；
+ *  复位收敛点 = session_reset/history_loaded 两权威路径（endSwitchSessionFeedback）。 */
+const switchPendingEl = document.createElement("div");
+switchPendingEl.id = "switch-session-pending";
+switchPendingEl.className = "toast";
+switchPendingEl.setAttribute("role", "status");
+const switchPendingBar = document.createElement("div");
+switchPendingBar.className = "sd-progress-indeterminate";
+switchPendingBar.setAttribute("aria-hidden", "true"); // 进度不可知——语义由文本注记承载
+switchPendingEl.appendChild(switchPendingBar);
+switchPendingEl.appendChild(document.createTextNode("正在切换会话…"));
+switchPendingEl.hidden = true;
+// 槽位序：newSessionPending 首子位保持（#127 锚——切换槽位插其后，DOM 序断言零回退）。
+inputCol.insertBefore(switchPendingEl, newSessionPendingEl.nextSibling);
+
+/** Issue #165：切换在途显形（sessionsMenu 行选中派发点调用；防重入幂等）。 */
+export function beginSwitchSessionFeedback(): void {
+  if (!switchPendingEl.hidden) return;
+  switchPendingEl.hidden = false;
+}
+
+/** Issue #165：切换反馈复位（session_reset/history_loaded 权威路径收敛点）。 */
+function endSwitchSessionFeedback(): void {
+  switchPendingEl.hidden = true;
 }
 
 // ---------- Issue #125：模型运行错误双通道去重（弹出卡退役面） ----------
@@ -1618,9 +1653,18 @@ function renderUsageCard(): void {
  *  展开即重聚（renderUsageCard）——开卡时内容恒新（快照重建，置底快照语义与双 A-③/④ 同源）。 */
 function setUsageCardOpen(open: boolean): void {
   usageCardOpen = open;
-  if (open) renderUsageCard();
-  usageCardEl.hidden = !open;
   usageEl.setAttribute("aria-expanded", open ? "true" : "false");
+  if (open) {
+    renderUsageCard();
+    usageCardEl.hidden = false;
+    motionEnter(usageCardEl); // Issue #156/#158（批 M4）：弹层家族入场编排（rAF 批 + 强制布局）
+  } else {
+    // Issue #158（批 M4）：出场编排——过渡完成（transitionend 校验 + 80ms 兜底）才置 hidden；
+    // 门控关 = 零延迟直置（既有同步语义）。usageCardOpen 已先行置 false：在途窗口外点/收起幂等。
+    motionExit(usageCardEl, () => {
+      usageCardEl.hidden = true;
+    });
+  }
 }
 
 /** Issue #79：卡外点击收起（全局 click 接线；卡内/计量表内点击不收）。 */
@@ -1808,10 +1852,14 @@ function selectSendMode(mode: "steer" | "followUp"): void {
 /** 收起（幂等——setRunState 收隐路径高频调用）；键盘态随关复位（高亮清零）。 */
 function closeSendModeMenu(): void {
   if (sendModeMenuEl.hidden) return;
-  sendModeMenuEl.hidden = true;
-  sendModeMenuEl.innerHTML = "";
-  sendModeEl.setAttribute("aria-expanded", "false");
+  if (sendModeMenuEl.classList.contains("sd-motion-out")) return; // 出场在途幂等（#158 编排类守卫）
+  sendModeEl.setAttribute("aria-expanded", "false"); // 语义先行收口（出场过渡仅视觉层）
   sendModeMenu.close();
+  // Issue #158（批 M4）：出场编排——DOM 保留至过渡完成或超时兜底，回调内才置 hidden/清场。
+  motionExit(sendModeMenuEl, () => {
+    sendModeMenuEl.hidden = true;
+    sendModeMenuEl.innerHTML = "";
+  });
 }
 
 /** 行渲染（开菜单/高亮移动全量重建——两行零性能面；model-menu renderModelMenu 同构）。 */
@@ -1847,6 +1895,7 @@ function renderSendModeMenu(): void {
 
 function openSendModeMenu(): void {
   sendModeMenuEl.hidden = false;
+  motionEnter(sendModeMenuEl); // Issue #156/#158（批 M4）：弹层家族入场编排
   sendModeEl.setAttribute("aria-expanded", "true");
   syncSendModeMenuEntries(); // 开菜单即估键盘导航面（默认高亮首项——model-menu 同口径）
   renderSendModeMenu();
@@ -2553,6 +2602,11 @@ function handleHostMessage(raw: unknown): void {
       applyPinnedModelsConfig(msg.pinnedModels);
       // Issue #106：字号两基号热更（null/缺省 = 继承态；设置屏 stepper 写入与外部直改同源双轨）
       applyFontScaleConfig(msg.fontSize, msg.monospaceFontSize);
+      // Issue #162（批 M4）：界面语言热更（宿主 vscode.env.language；旧宿主不发 → zh-CN 缺省零漂移）
+      setLocale(msg.locale);
+      // Issue #157（批 M4）：宿主动效开关热更（workbench.reduceMotion=on → 全动效熄 +
+      // 切换瞬间在播动效直跳终态；旧宿主不发 → OS 偏好层单独生效）
+      applyHostMotionConfig(msg.reduceMotion);
       break;
     }
     case "session_reset": {
@@ -2560,6 +2614,7 @@ function handleHostMessage(raw: unknown): void {
       sessionNameEl.textContent = msg.name || "未命名会话";
       invalidateSlashCommands(); // 会话切换后命令全集重取（prompt 模板/skills 随会话）
       endNewSessionFeedback(); // Issue #46/#127：新建成功复位（占位条恒驻输入区槽位，clearMessages 不再涉清场——复位唯一收敛点在此，撤 hidden）
+      endSwitchSessionFeedback(); // Issue #165（批 M4）：切换在途加载面复位（权威重建到达）
       // Issue #58 A-⑥：会话切换清空未投递插话（与旧会话语境绑定，防跨会话误投）；
       // history_loaded 不清（启动回放/刷新重建同会话，state 恢复面不被启动序列冲掉）
       if (queuedMessages.length > 0) {
@@ -2579,6 +2634,7 @@ function handleHostMessage(raw: unknown): void {
       loadHistory(msg.messages);
       invalidateSlashCommands();
       endNewSessionFeedback(); // Issue #46：权威重建到达即复位（成功路径兑底——含崩溃重启后的历史重放）
+      endSwitchSessionFeedback(); // Issue #165（批 M4）：切换在途加载面复位
       break;
     }
     case "user_message": {

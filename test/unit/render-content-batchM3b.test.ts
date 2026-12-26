@@ -208,7 +208,9 @@ describe("Issue #149：完成态权威比对零重放（一致收养 / 不一致
     const pre = view.root.querySelector(".thinking-text") as HTMLElement;
     view.finalize(asstMessage([{ type: "thinking", text: "first line of thought\n\n" }]));
     expect(pre.textContent).toContain("first line of thought"); // 同节点保义
-    expect((view.root.querySelector(".thinking-label") as HTMLElement).textContent).toBe("思考过程");
+    // 【批 M4/#163/#164 重锚】流式收养 = 完成定格词形「思考了 N 秒」（时源 = 流式视图起表；
+    // 历史重放无时源回退「思考过程」——messages-visual ③ 锚定该形态）。
+    expect((view.root.querySelector(".thinking-label") as HTMLElement).textContent).toMatch(/^思考了 \d+ 秒$/);
     expect((view.root.querySelector(".thinking-snippet") as HTMLElement).textContent).toContain("first line");
   });
 });
@@ -246,14 +248,16 @@ describe("Issue #150：流式布局稳定（行数占位 + reveal 入场 + reduc
     // CSS 静态源断言（visual-motion.test.ts 同族口径——jsdom 无动画引擎，源面锚定）
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const css = require("fs").readFileSync("webview/styles/styles.css", "utf8") as string;
-    expect(css).toMatch(/\.md-reveal \{\s*animation: sd-md-reveal 100ms var\(--sd-ease-out\);/);
+    // 【批 M4/#156/#157/#160 重锚】时长收敛 token（:root 100ms 零漂移锚）+ 正向包裹（reduce 块
+    // 退役——门控 = 包裹缺位）+ 词分区错峰参数面（animation-delay 携 --sd-reveal-delay +
+    // backwards 填充——延迟期间起始态生效）。
+    expect(css).toMatch(
+      /@media \(prefers-reduced-motion: no-preference\) \{\s*\n\s*\.md-reveal \{\s*\n\s*animation: sd-md-reveal var\(--sd-motion-reveal-duration\) var\(--sd-ease-out\) backwards;\s*\n\s*animation-delay: var\(--sd-reveal-delay, 0ms\);/,
+    );
+    expect(css).toMatch(/--sd-motion-reveal-duration:\s*100ms/);
     expect(css).toMatch(/@keyframes sd-md-reveal/);
     expect(css).toMatch(/\.md > \[data-lines\] \{\s*min-height: calc\(var\(--sd-lines, 1\) \* var\(--sd-line-height-body\) \* 1em\);/);
     expect(css).toMatch(/\.md\[data-tail-lines\]::after/);
-    // reduced-motion 降级（#48 口径——VS Code workbench.reduceMotion webview 内映射 prefers-reduced-motion）
-    const reduceStart = css.lastIndexOf("@media (prefers-reduced-motion: reduce)");
-    const reduceBlock = css.slice(reduceStart);
-    expect(reduceBlock).toMatch(/\.md-reveal \{\s*animation: none;/);
   });
 
   it("③ 动效不进帧预算：commitStable 零 rAF/定时器调度（纯 CSS 动画——源面结构断言）", () => {

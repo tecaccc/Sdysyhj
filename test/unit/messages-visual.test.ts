@@ -131,8 +131,10 @@ describe("Issue #47 ② 思考块头部：finalize 终稿态", () => {
     };
     view.finalize(finalMessage);
 
-    // 终稿态标签切换 + 流式黄撤除（去 finalize 切换变异在此必红）
-    expect(labelEl(view).textContent).toBe("思考过程");
+    // 终稿态标签切换 + 流式黄撤除（去 finalize 切换变异在此必红）。
+    // 【批 M4/#163/#164 重锚】流式前驱在位 → 完成定格词形「思考了 N 秒」（fake timers 未推进 → 0 秒）；
+    // 历史重放路径（fromUiMessage）无时源 → 「思考过程」回退形态（③ 组用例锚定不变）。
+    expect(labelEl(view).textContent).toMatch(/^思考了 \d+ 秒$/);
     expect(labelEl(view).classList.contains("status-running")).toBe(false);
     // snippet = 首行摘要：空白折叠 + ~40 字符截断（40 + 省略号 = 41），次行不入摘要
     const snippet = snippetEl(view).textContent ?? "";

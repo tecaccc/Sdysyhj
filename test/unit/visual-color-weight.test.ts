@@ -151,7 +151,7 @@ describe("Issue #68 ③ 21 处重色分派收口（组件规则域哨兵）", ()
   it("hover-fill 组件消费恰 16 处（【#86 重锚】19→17、【#116 重锚】17→16：侧栏两面退役 + #btn-compact:hover 改走 --sd-btn-secondary-hover）", () => {
     const fills = componentRules.match(/background:\s*var\(--sd-hover-fill\)/g) ?? [];
     const heads = componentRules.match(/background:\s*var\(--sd-tool-surface\)/g) ?? [];
-    expect(fills.length).toBe(16); // 【#86 重锚】19→17（-2 侧栏）；【#116 重锚】17→16（-1 压缩钮迁卡次级钮族 hover）
+    expect(fills.length).toBe(17); // 【#86 重锚】19→17（-2 侧栏）；【#116 重锚】17→16；【批 M4/#165 重锚】16→17：.sd-skeleton-row 骨架行底（加载面结构色——hover-fill 单色轻底复用）（-1 压缩钮迁卡次级钮族 hover）
     expect(heads.length).toBe(2);
   });
 

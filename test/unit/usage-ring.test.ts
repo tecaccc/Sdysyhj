@@ -196,10 +196,12 @@ describe("Issue #109 ③ 三档描边色（severity 沿 A-③：描边色类切�
     expect(fillRules).toMatch(/stroke:\s*var\(--sd-accent\)/);
     expect(rule(".usage-ring-fill.usage-tier-warn")).toMatch(/stroke:\s*var\(--sd-warning\)/);
     expect(rule(".usage-ring-fill.usage-tier-error")).toMatch(/stroke:\s*var\(--sd-error\)/);
-    // 弧长过渡 token 化（#71 ④ fast 档属性随形态迁移：width → stroke-dashoffset）+ reduce 降级
+    // 弧长过渡 token 化（#71 ④ fast 档属性随形态迁移：width → stroke-dashoffset）。
+    // 【批 M4/#157 重锚】过渡声明迁入 no-preference 正向包裹（reduce 块退役——门控 = 包裹缺位）。
     expect(fillRules).toMatch(/transition:\s*stroke-dashoffset var\(--sd-transition-fast\)/);
-    const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
-    expect(reduced).toMatch(/\.usage-ring-fill\s*\{[\s\S]*?transition:\s*none/);
+    expect(css).toMatch(
+      /@media \(prefers-reduced-motion: no-preference\) \{\s*\n\s*\.usage-ring-fill\s*\{[\s\S]*?transition:\s*stroke-dashoffset var\(--sd-transition-fast\)/,
+    );
   });
 });
 

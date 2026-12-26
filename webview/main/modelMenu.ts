@@ -7,7 +7,9 @@
 // applyPinnedModelsConfig / applyModelMenuRunState / handleModelMenuDismiss 消费面
 // （handleHostMessage 三分支 + setRunState 运行态联动 + 全局 Esc/click dismiss）。
 import type { HostToWebview, ModelSummary } from "../../src/panel/messages";
+import { d } from "../i18n";
 import { CommandMenuState } from "../render/commandMenu";
+import { motionEnter, motionExit } from "../render/motion";
 import { svgIcon, WARNING_ICON_D } from "../render/messages";
 import { applyOptimisticModel, compactTokenCount, currentModelRef, isRunning, post, showToast } from "../main";
 import { providerIconNode } from "./providerIconView";
@@ -87,11 +89,17 @@ const MODEL_PIN_TIMEOUT_MS = 30_000;
 const modelMenu = new CommandMenuState();
 
 function closeModelMenu(): void {
-  modelMenuEl.hidden = true;
-  modelMenuEl.innerHTML = "";
+  if (modelMenuEl.hidden) return;
+  if (modelMenuEl.classList.contains("sd-motion-out")) return; // 出场在途幂等（#158 编排类守卫）
   modelSearchText = ""; // 关闭即复位（下次打开全新过滤面）
-  cancelModelMenuProgressiveRender(); // Issue #134：在途 rAF 分批随关天折（渐进计数重置）
+  cancelModelMenuProgressiveRender(); // Issue #134：在途 rAF 分批随关夭折（渐进计数重置）
   modelMenu.close(); // Issue #97：键盘态随关复位（高亮清零——highlightedItem 关态恒 null）
+  // Issue #158（批 M4）：出场编排——DOM 保留至过渡完成（transitionend 校验 + 80ms 兜底）
+  // 才置 hidden/清场；门控关 = 零延迟同步置位（既有语义，jsdom 默认路径）。
+  motionExit(modelMenuEl, () => {
+    modelMenuEl.hidden = true;
+    modelMenuEl.innerHTML = "";
+  });
 }
 
 /** Issue #131/#132：展示分节单源（渲染计划与键盘可选集共源）——置顶段（命中行 + 不可用
@@ -169,7 +177,7 @@ function refocusModelMenuSearch(): void {
  *  set_model（B-⑨ 通道零改动）+ 关菜单。 */
 function selectModelItem(model: ModelSummary): void {
   if (isRunning()) {
-    showToast("运行中不可切换模型，请先停止");
+    showToast(d("model.menu.lockedToast"));
     return;
   }
   post({ kind: "set_model", provider: model.provider, modelId: model.id });
@@ -289,6 +297,14 @@ function applyModelMenuLockState(running: boolean): void {
   }
 }
 
+/** Issue #165（批 M4）：骨架占位行（.sd-skeleton-row——styles.css 批 M4 节；行高走密度派生档）。 */
+function buildSkeletonRow(): HTMLElement {
+  const row = document.createElement("div");
+  row.className = "sd-skeleton-row";
+  row.setAttribute("aria-hidden", "true"); // 装饰占位——语义由 role=status 文本注记承载
+  return row;
+}
+
 function renderModelMenu(models: ModelSummary[] | null): void {
   cancelModelMenuProgressiveRender(); // Issue #134：重渲染重置渐进计数（spec 口径）
   modelMenuEl.innerHTML = "";
@@ -303,8 +319,8 @@ function renderModelMenu(models: ModelSummary[] | null): void {
   search.id = "model-search";
   search.type = "search";
   search.className = "model-search";
-  search.placeholder = "搜索模型（名称 / provider）…";
-  search.setAttribute("aria-label", "搜索模型");
+  search.placeholder = d("model.menu.searchPlaceholder");
+  search.setAttribute("aria-label", d("model.menu.searchLabel"));
   search.autocomplete = "off";
   search.spellcheck = false;
   search.value = modelSearchText;
@@ -346,23 +362,31 @@ function renderModelMenu(models: ModelSummary[] | null): void {
   });
   modelMenuEl.appendChild(search);
   if (models === null) {
-    note("加载可用模型…");
+    // Issue #165（批 M4）：列表型加载面骨架——占位行 shimmer 脉冲（关动效静态呈现结构）；
+    // 文本注记保留为可访问语义（role=status——动效仅视觉层）；数据到达 renderModelMenu
+    // 全量重建即替换（零残留——上方 innerHTML="" 单源清场）。
+    const box = document.createElement("div");
+    box.className = "model-menu-loading";
+    box.setAttribute("role", "status");
+    for (let i = 0; i < 3; i++) box.appendChild(buildSkeletonRow());
+    modelMenuEl.appendChild(box);
+    note(d("model.menu.loading"));
     return;
   }
   if (models.length === 0) {
-    note("没有可用模型（先运行 pi auth / pi config）");
+    note(d("model.menu.none"));
     return;
   }
   const sections = computeModelMenuSections(models);
   if (sections.pinned.length === 0 && sections.rest.length === 0) {
-    note("无匹配模型");
+    note(d("model.menu.noMatch"));
     return;
   }
   // Issue #131/#132/#134：渲染计划——置顶段（命中行 + 不可用警示行按 pinned 引用序交织）+
   // provider 分组段（组间首次出现序、组内 pi 返回序；组头品牌图标 + 显示名——装饰节点）。
   const plan: ModelMenuPlanNode[] = [];
   if (sections.pinned.length > 0) {
-    plan.push({ kind: "group", label: "置顶" });
+    plan.push({ kind: "group", label: d("model.menu.pinnedGroup") });
     for (const p of sections.pinned) {
       plan.push(p.kind === "row" ? { kind: "row", entry: p.entry } : { kind: "warn", ref: p.ref });
     }
@@ -572,8 +596,8 @@ function buildModelItem(entry: ModelMatchEntry): HTMLButtonElement {
   if (Array.isArray(model.inputs) && model.inputs.includes("image")) {
     const img = document.createElement("span");
     img.className = "model-item-chip model-item-chip-vision";
-    img.title = "接受图片输入";
-    img.setAttribute("aria-label", "接受图片输入");
+    img.title = d("model.menu.imageAccepts");
+    img.setAttribute("aria-label", d("model.menu.imageAccepts"));
     img.innerHTML =
       '<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true" focusable="false"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="5.5" cy="6.5" r="1.4" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M2.8 12.2l3.4-3.4 2.5 2.5 2.3-2.3 2.2 2.2" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     chips.appendChild(img);
@@ -589,7 +613,7 @@ function buildModelItem(entry: ModelMatchEntry): HTMLButtonElement {
   pin.setAttribute("aria-pressed", isPinned ? "true" : "false");
   pin.setAttribute("aria-label", isPinned ? `取消置顶 ${label}` : `置顶 ${label}`);
   pin.tabIndex = -1;
-  pin.title = isPinned ? "取消置顶" : "置顶";
+  pin.title = isPinned ? d("model.menu.unpin") : d("model.menu.pinnedGroup");
   if (isRunning()) pin.setAttribute("aria-disabled", "true");
   pin.innerHTML =
     '<svg viewBox="0 0 24 24" width="11" height="11" aria-hidden="true" focusable="false"><path d="M12 17v5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 0 13 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
@@ -647,7 +671,7 @@ function pumpModelPinQueue(): void {
     modelPinInFlight = null;
     modelPinTimeoutHandle = null;
     rollbackModelPin(op);
-    showToast("模型置顶更新超时，已回滚");
+    showToast(d("model.menu.pinTimeout"));
     if (!modelMenuEl.hidden) {
       syncModelMenuEntries();
       renderModelMenu(modelsCache);
@@ -673,6 +697,7 @@ modelBtn.addEventListener("click", () => {
     return;
   }
   modelMenuEl.hidden = false;
+  motionEnter(modelMenuEl); // Issue #156/#158（批 M4）：弹层家族入场编排（底锚 origin bottom）
   modelSearchText = ""; // 每次打开全新过滤面
   syncModelMenuEntries(); // Issue #97（U-06）：开菜单即估键盘导航面（空集重估 → 默认高亮首项）
   renderModelMenu(modelsCache);
@@ -726,7 +751,7 @@ export function applyModelPinResult(msg: Extract<HostToWebview, { kind: "model_p
     }
   } else {
     rollbackModelPin(op);
-    showToast("模型置顶更新失败，已回滚");
+    showToast(d("model.menu.pinFailed"));
   }
   if (!modelMenuEl.hidden) {
     syncModelMenuEntries(); // 键盘可选集随权威态重排

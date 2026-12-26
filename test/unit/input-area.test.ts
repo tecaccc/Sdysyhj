@@ -401,8 +401,8 @@ describe("Issue #48 ④ CSS 契约：主操作钮现代化", () => {
   it("A-⑤/#74 发送钮单色反转盘：24×24 + --sd-radius-sm + 盘层 inset 2px（--sd-disc-bg=fg、图标=--sd-disc-fg）", () => {
     const rule = cssRule(css, "#btn-send");
     expect(rule).not.toBe("");
-    expect(rule).toMatch(/width:\s*24px/);
-    expect(rule).toMatch(/height:\s*24px/);
+    expect(rule).toMatch(/width:\s*var\(--sd-ctl-h-sm\)/); // 【批 M4/#161 重锚】24px 字面 → 小钮派生档 --sd-ctl-h-sm（round(13px × 1.85) = 24px 零漂移）
+    expect(rule).toMatch(/height:\s*var\(--sd-ctl-h-sm\)/);
     expect(rule).toMatch(/border-radius:\s*var\(--sd-radius-sm\)/);
     expect(rule).toMatch(/display:\s*grid/); // 盘层/图标同格叠放机制
     // 反转色对：盘底 = fg、盘上图标 = bg（新 token；弃 accent 蓝圆）
@@ -465,15 +465,15 @@ describe("Issue #48 ④ CSS 契约：主操作钮现代化", () => {
     expect(cssRule(css, "#btn-send.running:disabled::before")).toMatch(/background:\s*var\(--sd-error\)/);
   });
 
-  it("Issue #77 呼吸迁移：btn-stop-pulse 1.6s 启用面迁至 #btn-send.running（disabled 停止呼吸）+ reduce 降级", () => {
+  it("Issue #77 呼吸迁移：btn-stop-pulse 启用面迁至 #btn-send.running（disabled 停止呼吸）+ 门控（【批 M4/#156/#157 重锚】1.6s 收敛 token + reduce 块退役改正向包裹）", () => {
     expect(cssRule(css, "#btn-send.running:not(:disabled) svg")).toMatch(
-      /animation:\s*btn-stop-pulse\s*1\.6s/,
+      /animation:\s*btn-stop-pulse var\(--sd-motion-breathe-cycle\)/,
     );
+    expect(css).toContain("--sd-motion-breathe-cycle: 1.6s"); // token 零漂移锚（#71 值收敛）
     expect(css).toContain("@keyframes btn-stop-pulse"); // 键名保持（消费面唯一，迁移非新增）
-    const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
-    expect(reduced).toMatch(/#btn-send\.running:not\(:disabled\) svg\s*\{[\s\S]*?animation:\s*none/);
-    // 独立钮降级块随退役清零（旧 #btn-stop 降级规则不残留）
-    expect(reduced.match(/#btn-stop\s*\{/g) ?? []).toHaveLength(0);
+    // 门控 = no-preference 正向包裹缺位（#157 方案 1）；独立钮降级块随退役保持清零
+    expect(css.match(/@media \(prefers-reduced-motion: reduce\)/g) ?? []).toHaveLength(0);
+    expect(css.match(/#btn-stop\s*\{/g) ?? []).toHaveLength(0);
   });
 
   it("Issue #77 防遮挡机制全套退役：data-stop-alignment/stop-gutter 34px/让位三魔法数零残留（壳内零操作钮）", () => {
@@ -611,8 +611,9 @@ describe("Issue #73 头部钮收敛：结构 + 通道 + 图标钮规格", () => 
   it("CSS 图标钮规格：28×28 命中区 + grid 居中 + --sd-radius-sm + hover --sd-hover-fill + 交互族过渡（#68/#71 同源；【#119 重锚】选择器后代 → 子组合器收窄——合并块成员零变动）", () => {
     const headerCss = read("webview/styles/styles.css");
     const rule = cssRule(headerCss, ".header-actions > button");
-    expect(rule).toMatch(/width:\s*28px/);
-    expect(rule).toMatch(/height:\s*28px/);
+    // 【批 M4/#161 重锚】28×28 字面 → 字号派生档 --sd-ctl-h（round(13px × 2.15) = 28px 零漂移）
+    expect(rule).toMatch(/width:\s*var\(--sd-ctl-h\)/);
+    expect(rule).toMatch(/height:\s*var\(--sd-ctl-h\)/);
     expect(rule).toMatch(/display:\s*grid/);
     expect(rule).toMatch(/place-items:\s*center/);
     expect(rule).toMatch(/border-radius:\s*var\(--sd-radius-sm\)/);
@@ -622,7 +623,8 @@ describe("Issue #73 头部钮收敛：结构 + 通道 + 图标钮规格", () => 
     expect(cssRule(headerCss, ".header-actions > button:hover")).toMatch(/background:\s*var\(--sd-hover-fill\)/);
     // 交互族过渡统一（#71 合并块成员零变动）：fast 档 fill/color 双属性
     expect(headerCss).toMatch(
-      /\.header-actions button,\s*\n\.att-chip,[\s\S]*?transition:\s*background-color var\(--sd-transition-fast\), color var\(--sd-transition-fast\)/,
+      // 【批 M4/#157 重锚】交互族过渡合并块迁入 no-preference 正向包裹。
+      /@media \(prefers-reduced-motion: no-preference\) \{\s*\n\s*\.header-actions button,\s*\n\s*\.att-chip,[\s\S]*?transition:\s*background-color var\(--sd-transition-fast\), color var\(--sd-transition-fast\)/,
     );
   });
 });

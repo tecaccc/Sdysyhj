@@ -258,15 +258,15 @@ describe("Issue #83 ④ 行盒 28px 校准（.header-row 行盒 = 按钮高；�
 
   it(".header-row min-height 28px（24px 字符钮时代遗留值重校——行盒/按钮高度差消除；#107 列化单行独用，口径保持）", () => {
     const rule = cssRule(css, ".header-row");
-    expect(rule).toMatch(/min-height:\s*28px/);
+    expect(rule).toMatch(/min-height:\s*var\(--sd-ctl-h\)/); // 【批 M4/#161 重锚】28px 字面 → 字号派生档 --sd-ctl-h（round(13px × 2.15) = 28px 零漂移）
     expect(rule).not.toMatch(/min-height:\s*24px/);
     expect(rule).toMatch(/align-items:\s*center/); // 行盒居中口径（既有保持）
   });
 
   it("双钮 28×28 恒等（#73 图标钮规格——.header-actions > button 单规则双钮同几何；【#119 重锚】后代 → 子组合器收窄）", () => {
     const rule = cssRule(css, ".header-actions > button");
-    expect(rule).toMatch(/width:\s*28px/);
-    expect(rule).toMatch(/height:\s*28px/);
+    expect(rule).toMatch(/width:\s*var\(--sd-ctl-h\)/);
+    expect(rule).toMatch(/height:\s*var\(--sd-ctl-h\)/);
     // 挂载 DOM 三钮在位（header-convergence 同锚——#86 会话钮入首位）
     const buttons = [...document.querySelectorAll(".header-actions > button")];
     expect(buttons.map((b) => b.id)).toEqual(["btn-sessions", "btn-new", "btn-settings"]);
@@ -281,7 +281,7 @@ describe("Issue #83 ④ 行盒 28px 校准（.header-row 行盒 = 按钮高；�
 
   it(".session-name line-height 28px 校准（13px/600 行内文字与 28px 行盒/按钮中线视觉共线）", () => {
     const rule = cssRule(css, ".session-name");
-    expect(rule).toMatch(/line-height:\s*28px/);
+    expect(rule).toMatch(/line-height:\s*var\(--sd-ctl-h\)/); // 【批 M4/#161 重锚】同 .header-row 派生档
   });
 });
 

@@ -161,8 +161,9 @@ describe("Issue #77 ② 单钮双态语义", () => {
     expect(sendBtn().classList.contains("running")).toBe(false);
     typeText("x");
     expect(sendBtn().disabled).toBe(false);
-    // 反转盘几何零回退（#74 交付面——hover/pressed/disabled 三态规则原值）
-    expect(cssRule("#btn-send")).toMatch(/width:\s*24px/);
+    // 反转盘几何零回退（#74 交付面——hover/pressed/disabled 三态规则原值）。
+    // 【批 M4/#161 重锚】24×24 字面 → 小钮派生档 --sd-ctl-h-sm（round(13px × 1.85) = 24px 零漂移）。
+    expect(cssRule("#btn-send")).toMatch(/width:\s*var\(--sd-ctl-h-sm\)/);
     expect(cssRule("#btn-send:not(:disabled):hover::before")).toMatch(/color-mix\(in srgb, var\(--sd-fg\) 88%/);
     expect(cssRule("#btn-send:disabled::before")).toMatch(/background:\s*transparent/);
     expect(cssRule("#btn-send")).not.toMatch(/--sd-accent/);
@@ -224,7 +225,7 @@ describe("Issue #77 ② 单钮双态语义", () => {
 describe("Issue #77 ③ 呼吸迁移断言", () => {
   it("启用面：#btn-send.running:not(:disabled) svg = btn-stop-pulse 1.6s（disabled 停止呼吸）", () => {
     expect(cssRule("#btn-send.running:not(:disabled) svg")).toMatch(
-      /animation:\s*btn-stop-pulse\s*1\.6s\s*ease-in-out\s*infinite/,
+      /animation:\s*btn-stop-pulse var\(--sd-motion-breathe-cycle\) ease-in-out infinite/ /* 【批 M4/#156 重锚】1.6s 收敛 token */,
     );
     expect(css).toContain("@keyframes btn-stop-pulse"); // 键名保持（迁移非新增）
     // 在途 disabled 不呼吸（「正在停止…」静止反馈，A-⑤ 口径迁移）
@@ -233,13 +234,15 @@ describe("Issue #77 ③ 呼吸迁移断言", () => {
     expect(css).not.toMatch(/#btn-send:not\(:disabled\)\s+svg/);
   });
 
-  it("reduced-motion 口径不变：同形选择器降级在位（transition/animation 归零覆盖）", () => {
-    const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
-    // 同形选择器（:not(:disabled) 同特异性 + reduce 块后置 → 同级后序胜出）
-    expect(reduced).toMatch(
-      /#btn-send\.running:not\(:disabled\) svg\s*\{[\s\S]*?animation:\s*none/,
+  it("动效门控口径（【批 M4/#157 重锚】reduce 块退役 → no-preference 正向包裹缺位即熄）", () => {
+    // 门控：呼吸声明驻正向包裹（OS/宿主关动效 = 包裹不适用 = 零动画）；reduce 块全量退役。
+    expect(css).toMatch(
+      /@media \(prefers-reduced-motion: no-preference\) \{\s*\n\s*#btn-send\.running:not\(:disabled\) svg\s*\{[\s\S]*?animation:\s*btn-stop-pulse var\(--sd-motion-breathe-cycle\)/,
     );
-    // 呼吸 keyframes 定义域零触碰（1.6s/1.12 倍率原值）
+    expect(css.match(/@media \(prefers-reduced-motion: reduce\)/g) ?? []).toHaveLength(0);
+    // 宿主开关第二层（body.sd-motion-off 全动效熄——#157 方案 2）
+    expect(css).toMatch(/body\.sd-motion-off \*\s*\{[\s\S]*?animation:\s*none !important/);
+    // 呼吸 keyframes 定义域零触碰（1.12 倍率原值）
     const keyframes = (css.match(/@keyframes btn-stop-pulse\s*\{[\s\S]*?\n\}/) ?? [""])[0];
     expect(keyframes).toMatch(/transform:\s*scale\(1\.12\)/);
   });
@@ -302,7 +305,7 @@ describe("Issue #77 ⑤ #btn-aside 不动（#74 交付面零回退）", () => {
   it("DOM 序 aside|send 相邻链保持 + 空输入 disabled 语义保持 + hover-fill 交互族保持", () => {
     const aside = asideBtn();
     expect(aside.nextElementSibling?.id).toBe("btn-send"); // 底部行序 spacer→steer-chip→aside→send
-    expect(cssRule("#btn-aside")).toMatch(/width:\s*24px/);
+    expect(cssRule("#btn-aside")).toMatch(/width:\s*var\(--sd-ctl-h-sm\)/); // 【批 M4/#161 重锚】24px → --sd-ctl-h-sm
     expect(cssRule("#btn-aside:not(:disabled):hover")).toMatch(/background:\s*var\(--sd-hover-fill\)/);
     // 空输入 disabled 语义（A-⑦ 零语义变更）
     setRunState("idle");

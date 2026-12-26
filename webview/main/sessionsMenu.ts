@@ -4,8 +4,9 @@
 // 接线面：isRunning/newBtn/post 自 ../main 导入；renderSessions/applySessionsSnapshot 为
 // main.ts 消费导出（run_state 翻转联动 + sessions_list 快照接入）。
 import { CommandMenuState } from "../render/commandMenu";
+import { flashHit, motionEnter, motionExit } from "../render/motion";
 import type { SessionSidebarItem } from "../../src/panel/messages";
-import { isRunning, newBtn, post } from "../main";
+import { beginSwitchSessionFeedback, isRunning, newBtn, post } from "../main";
 
 // ---------- 会话头部下拉（Issue #86：#session-sidebar 侧栏退役，导航收敛头部） ----------
 
@@ -83,8 +84,12 @@ function formatRelativeTime(modifiedAt: number, now: number): string {
 }
 
 /** 选中单源（click 与键盘 Enter 同路径）：切会话发既有 switch_session + 收起；新建入口
- *  复用 #btn-new 同一 click 路径（disabled 守卫/反馈/派发单源，零旁路）。 */
-function selectSessionRow(name: string): void {
+ *  复用 #btn-new 同一 click 路径（disabled 守卫/反馈/派发单源，零旁路）。
+ *  【批 M4】#159 跳转命中 flash：行命中背景 0.9s 淡出（flashHit 编排单源——「闪你一下」
+ *  定向反馈；会话查找定位面未建仓，flash API 单源在位待接驳——任务单 TASK-078 §2 留痕）；
+ *  #165 切换在途加载面：beginSwitchSessionFeedback（indeterminate 细条 + 文本注记）。 */
+function selectSessionRow(name: string, hitRow?: HTMLElement): void {
+  if (hitRow !== undefined) flashHit(hitRow);
   closeSessionsMenu();
   sessionsBtnEl.focus(); // 焦点归位会话钮（#97 Esc 还焦同构——selectSendMode 同款）
   if (name === SESSION_NEW_COMMAND) {
@@ -95,16 +100,22 @@ function selectSessionRow(name: string): void {
   if (!item) return; // 快照已刷新的晚到选中（防御性丢弃）
   unreadSessionIds.delete(item.id); // 切换即清除未读（点击意向即时生效；权威清除随切换后快照）
   post({ kind: "switch_session", sessionPath: item.path });
+  beginSwitchSessionFeedback(); // Issue #165（批 M4）：切换在途反馈（session_reset/history_loaded 复位）
   renderSessions();
 }
 
 /** 收起（幂等）；键盘态随关复位（高亮清零——highlightedItem 关态恒 null）。 */
 function closeSessionsMenu(): void {
   if (sessionsMenuEl.hidden) return;
-  sessionsMenuEl.hidden = true;
-  sessionsMenuEl.innerHTML = "";
-  sessionsBtnEl.setAttribute("aria-expanded", "false");
+  if (sessionsMenuEl.classList.contains("sd-motion-out")) return; // 出场在途幂等（#158 编排类守卫）
+  sessionsBtnEl.setAttribute("aria-expanded", "false"); // 语义先行收口（出场过渡仅视觉层）
   sessionsMenu.close();
+  // Issue #158（批 M4）：出场编排——DOM 保留至过渡完成或 80ms 兜底，回调内才置 hidden/清场；
+  // 门控关 = 零延迟同步置位（既有语义）。
+  motionExit(sessionsMenuEl, () => {
+    sessionsMenuEl.hidden = true;
+    sessionsMenuEl.innerHTML = "";
+  });
 }
 
 /** 单条目构建：两行卡式结构（Issue #108 参考对齐）——主行（状态点 + 会话名 ellipsis +
@@ -156,7 +167,7 @@ function buildSessionRow(item: SessionSidebarItem): HTMLButtonElement {
       : formatRelativeTime(item.modifiedAt, Date.now());
   main.appendChild(metaEl);
   row.appendChild(main);
-  row.addEventListener("click", () => selectSessionRow(item.id));
+  row.addEventListener("click", () => selectSessionRow(item.id, row)); // Issue #159：行命中 flash
   return row;
 }
 
@@ -198,6 +209,7 @@ function renderSessionRows(): void {
 
 function openSessionsMenu(): void {
   sessionsMenuEl.hidden = false;
+  motionEnter(sessionsMenuEl); // Issue #156/#158（批 M4）：弹层家族入场编排（顶部锚 origin top）
   sessionsBtnEl.setAttribute("aria-expanded", "true");
   syncSessionsMenuEntries(); // 开菜单即重估键盘导航面（高亮默认首项——model-menu 同口径）
   renderSessionRows();

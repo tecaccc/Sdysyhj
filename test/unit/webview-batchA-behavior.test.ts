@@ -332,8 +332,11 @@ describe("Issue #94（U-03）att-chip 行迁「壳之上」族位（DOM 位新�
     // 批 J 迁入）→ queue-row → draft-row → shell-output-row → att-chip-row →
     // .input-shell → #input-bottom（att-chip-row 紧邻壳前 = 族位殿后行，保持旧位紧邻输入框邻接）
     const ids = [...col.children].map((c) => c.id).filter(Boolean);
+    // 【批 M4/#165 重锚】switch-session-pending 随会话切换加载面入族位（new-session-pending 之后——
+    // #127 首子锚保持不动，切换槽位插其右；hidden 槽位零占行，布局序零影响）。
     expect(ids).toEqual([
       "new-session-pending",
+      "switch-session-pending",
       "queue-row",
       "draft-row",
       "shell-output-row",

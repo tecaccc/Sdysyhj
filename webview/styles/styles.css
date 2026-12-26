@@ -127,6 +127,42 @@
   --sd-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --sd-transition-fast: 60ms var(--sd-ease-out);
 
+  /* ---------- 批 M4：动效 token 族补全（Issue 156 正文清单 + 159 族时长 + 160 梯度） ----------
+     入/出场时长与位移 token 族 + 弹层 transform-origin（触发钮侧，组件规则域逐弹层声明）；
+     两档分档：侧栏瞬态表面快档（enter-duration-fast 120ms，弹层族消费——面板默认宿位 =
+     活动栏侧栏）/ 编辑器阅读表面档（enter-duration 170ms，铺路档先例 = #68 pressed/focus-fill、
+     --sd-space-xl：webview 内 VS Code 未暴露 view 容器宿位信号，两档全量定义，编辑器宿位
+     消费面待宿位信号出现接驳——任务单 TASK-078 §2 留痕）。全局唯一曲线复用 --sd-ease-out。
+     幅度梯度（160 方案 4：消息 > 块 > 弹层位移）：消息级 sd-msg-enter 6px（#71 冻结值
+     4px 随 160「幅度梯度统一」授权重锚）> 块级 md-reveal 4px（#150 冻结值不动）>
+     弹层位移 3px（156 正文「如 -6px」为示例值，按 160 梯度约束收束为 3px——豁免注记
+     TASK-078 §2）；时长字面值全量收敛本区（散落归零，156 验收②）——既有 pulse 工作指示
+     族（#71 边界保留面）随本批入族收编：spin 1s / cursor 1s / pulse 1.4s / breathe 1.6s。 */
+  --sd-motion-msg-enter-duration: 320ms;
+  --sd-motion-msg-enter-y: 6px;
+  --sd-motion-reveal-duration: 100ms;
+  --sd-motion-enter-duration: 170ms;
+  --sd-motion-enter-duration-fast: 120ms;
+  --sd-motion-exit-duration: 120ms;
+  --sd-motion-pop-enter-y: 3px;
+  --sd-motion-pop-exit-y: 2px;
+  --sd-motion-spin-cycle: 1s;
+  --sd-motion-cursor-cycle: 1s;
+  --sd-motion-pulse-cycle: 1.4s;
+  --sd-motion-breathe-cycle: 1.6s;
+  --sd-motion-settle: 0.9s;
+  --sd-motion-skeleton-cycle: 1.6s;
+  --sd-motion-progress-cycle: 1.2s;
+
+  /* ---------- Issue 161（批 M4）：控件密度从字号派生（基号一动密度等比） ----------
+     控件高/行高 = 字号 × 系数：标准档 2.15（13px 基号 = 28px 零漂移，#83 交付面等比锚）；
+     小钮档 1.85（13px = 24px 零漂移——底部行双小钮命中区）；菜单行密度本就随
+     font-size × line-height 联动（padding 档值不变——#70 冻结口径）。--sd-space 间距族
+     独立于字阶（独立 or 派生研发定夺：独立——间距韵律恒定性，#70 五档冻结值不动，
+     任务单 TASK-078 §2 留痕）。密度字面值清点/豁免清单见任务单 §2。 */
+  --sd-ctl-h: round(calc(var(--sd-font-size) * 2.15), 1px);
+  --sd-ctl-h-sm: round(calc(var(--sd-font-size) * 1.85), 1px); /* 小钮档：发送/搁置双小钮命中区（13px 基号零漂移）；菜单行密度本就随 font-size × line-height 联动（padding 档值 #70 冻结口径不动） */
+
   /* 映射层补全：69 处散写全量收敛的其余宿主变量（同「一处 fallback」口径） */
   --sd-input-bg: var(--vscode-input-background, rgba(128, 128, 128, 0.15));
   --sd-input-fg: var(--vscode-input-foreground);
@@ -244,8 +280,9 @@ body {
   justify-content: space-between;
   gap: var(--sd-gap);
   /* Issue #83：行盒 28px 校准——#73 图标钮 28×28 落地后行盒未重校（24px 字符钮时代遗留值）；
-     容纳按钮高，消除行盒/按钮高度差（#107 列化后单行独用，行韵律口径保持）。 */
-  min-height: 28px;
+     容纳按钮高，消除行盒/按钮高度差（#107 列化后单行独用，行韵律口径保持）。
+     【批 M4/161 重锚】密度从字号派生：28px 字面 → --sd-ctl-h（13px 基号零漂移，基号一动等比）。 */
+  min-height: var(--sd-ctl-h);
 }
 
 /* Issue #83：双钮水平排布显式化——.header-actions button 的 display:grid 为块级外观，
@@ -264,8 +301,9 @@ body {
 .session-name {
   font-weight: var(--sd-font-semibold);
   /* Issue #83：行高 28px 校准——13px/600 行内文字与 28px 行盒/按钮中线视觉共线
-     （ellipsis 截断不受影响——单行 line-box 高度即行盒）。 */
-  line-height: 28px;
+     （ellipsis 截断不受影响——单行 line-box 高度即行盒）。
+     【批 M4/161 重锚】密度从字号派生：28px 字面 → --sd-ctl-h（同 .header-row 档）。 */
+  line-height: var(--sd-ctl-h);
   cursor: pointer;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -284,7 +322,8 @@ body {
    Issue #119 命中面收窄：后代形态 → 子组合器（>）。#sessions-menu 弹层殿后挂 .header-actions
    内，其后代选择器形态曾以 0,1,1 特异性波及 .session-item 行钮（0,1,0）——grid/28×28/
    padding:0 压塌行钮 flex/width:100%/6px 10px 自声明（当前/高亮态 background 亦被 transparent
-   覆盖）；> 限定三图标钮直系子代，行钮几何归 .session-item 域。 */
+   覆盖）；> 限定三图标钮直系子代，行钮几何归 .session-item 域。
+   【批 M4/161 重锚】图标钮几何从字号派生：28×28 字面 → --sd-ctl-h 双轴（基号一动等比）。 */
 .header-actions > button {
   background: transparent;
   border: none;
@@ -292,8 +331,8 @@ body {
   cursor: pointer;
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: var(--sd-ctl-h);
+  height: var(--sd-ctl-h);
   flex-shrink: 0;
   padding: 0;
   border-radius: var(--sd-radius-sm);
@@ -354,18 +393,22 @@ body {
 
 /* Issue #71 ④动效体系：消息入场动画（sd-msg-enter）——实时到达消息（user_message/stream_start
    构造路径）经 is-entering 类挂载入场（messages.ts 构造处一行 + fromUiMessage 静态构造移除）；
-   历史批量加载零动画（#71 验收①，避免整屏动画风暴）。0.32s 内容到达节奏档（悬停反馈为
-   fast 60ms 档，非入场档）+ --sd-ease-out 缓动；动画一次即收尾（fill 默认 none，终态即元素
-   自然态）；delta 重排仅重建 bodyEl 内块视图不触碰根节点，不触发重播（R-37 热路径零新增，
-   messages-render-budget 门禁在位）；reduced-motion 降级见输入区 reduce 块（#48 口径）。 */
-.message.is-entering {
-  animation: sd-msg-enter 0.32s var(--sd-ease-out);
+   历史批量加载零动画（#71 验收①，避免整屏动画风暴）。内容到达节奏档 + --sd-ease-out 缓动；
+   动画一次即收尾（fill 默认 none，终态即元素自然态）；delta 重排仅重建 bodyEl 内块视图不触碰
+   根节点，不触发重播（R-37 热路径零新增，messages-render-budget 门禁在位）。
+   【批 M4/157 重锚】OS 偏好正向查询统一：动效声明全量迁入 no-preference 包裹（reduce 块
+   退役——OS 关动效即全熄）；【批 M4/156 重锚】时长/幅度收敛 token：320ms 档 + 6px 幅度
+   （160 幅度梯度重锚，原 0.32s/4px 字面退役）。 */
+@media (prefers-reduced-motion: no-preference) {
+  .message.is-entering {
+    animation: sd-msg-enter var(--sd-motion-msg-enter-duration) var(--sd-ease-out);
+  }
 }
 
 @keyframes sd-msg-enter {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(var(--sd-motion-msg-enter-y));
   }
 
   to {
@@ -562,16 +605,18 @@ body {
   font-size: var(--sd-font-sm);
 }
 
-/* Issue #96（U-05）：running 旋转盘动画（1s 线性匀速）；reduced-motion 降级见下方
-   输入区 reduce 块（#48 口径——静态圆盘轮廓 + 「进行中」文案仍自述语义）。 */
+/* Issue #96（U-05）：running 旋转盘动画（1s 线性匀速）；静态降级 = 157 正向包裹缺位
+   （OS/宿主关动效即静态圆盘轮廓 + 「进行中」文案仍自述语义，#48 口径保持）。 */
 @keyframes sd-spin {
   to {
     transform: rotate(360deg);
   }
 }
 
-.sd-spin {
-  animation: sd-spin 1s linear infinite;
+@media (prefers-reduced-motion: no-preference) {
+  .sd-spin {
+    animation: sd-spin var(--sd-motion-spin-cycle) linear infinite;
+  }
 }
 
 .status-running {
@@ -621,25 +666,51 @@ body {
 
 /* ---------- 其他标记 ---------- */
 
+/* Issue 159（批 M4）：流式光标非对称眨眼——快熄慢亮（非 50/50 对称，更拟真：
+   亮 50% → 0.4% 周期内快熄 → 烟持至 90% → 10% 周期慢亮；关键帧百分比即非对称断言面）。
+   时长 token 化（--sd-motion-cursor-cycle；#71 时代 blink 1s step-end 对称形态退役）。 */
 .stream-cursor {
   display: inline-block;
-  animation: blink 1s step-end infinite;
   color: var(--sd-fg);
 }
 
-@keyframes blink {
-  50% {
-    opacity: 0;
+@media (prefers-reduced-motion: no-preference) {
+  .stream-cursor {
+    animation: sd-cursor-blink var(--sd-motion-cursor-cycle) linear infinite;
   }
 }
 
-/* Issue #53 阶段三:assistant 流式尾部三点 pulse(工作指示动效;终态由 JS 清除节点) */
+@keyframes sd-cursor-blink {
+  0%, 50% {
+    opacity: 1;
+  }
+
+  50.4% {
+    opacity: 0;
+  }
+
+  90% {
+    opacity: 0;
+  }
+
+  100% {
+    opacity: 1;
+  }
+}
+
+/* Issue #53 阶段三:assistant 流式尾部三点 pulse(工作指示动效;终态由 JS 清除节点)。
+   【批 M4/156 重锚】时长收敛 token（--sd-motion-pulse-cycle）+【157 重锚】正向包裹。 */
 .stream-pulse-dots {
   display: inline-block;
   margin-left: 2px;
-  animation: stream-pulse 1.4s ease-in-out infinite;
   color: var(--sd-fg-muted);
   letter-spacing: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .stream-pulse-dots {
+    animation: stream-pulse var(--sd-motion-pulse-cycle) ease-in-out infinite;
+  }
 }
 
 @keyframes stream-pulse {
@@ -918,8 +989,9 @@ body.input-resizing {
   position: relative;
   border: none;
   border-radius: var(--sd-radius-sm);
-  width: 24px;
-  height: 24px;
+  /* 【批 M4/161 重锚】小钮命中区从字号派生：24×24 字面 → --sd-ctl-h-sm（13px 基号零漂移）。 */
+  width: var(--sd-ctl-h-sm);
+  height: var(--sd-ctl-h-sm);
   flex-shrink: 0;
   display: grid;
   place-items: center;
@@ -1000,46 +1072,24 @@ body.input-resizing {
 }
 
 /* 呼吸动效（#77 从 #btn-stop 迁入 send 停止态：1.6s pulse；disabled 停止呼吸 =
-   「正在停止…」静止反馈）。 */
-#btn-send.running:not(:disabled) svg {
-  animation: btn-stop-pulse 1.6s ease-in-out infinite;
+   「正在停止…」静止反馈）。【批 M4/156 重锚】时长收敛 token（--sd-motion-breathe-cycle
+   ——与 159 thinking 呼吸同族同档）+【157 重锚】正向包裹（reduce 块退役）。 */
+@media (prefers-reduced-motion: no-preference) {
+  #btn-send.running:not(:disabled) svg {
+    animation: btn-stop-pulse var(--sd-motion-breathe-cycle) ease-in-out infinite;
+  }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  /* Issue #77 呼吸随迁降级（原停止独立钮口径）+ 计量表填充过渡降级（#48 口径先例）。
-     停止态呼吸降级选择器与启用规则同形（:not(:disabled) 同特异性 + reduce 块后置 → 同级
-     后序胜出；原停止钮降级规则比特异性低一档、被启用规则覆盖的隐性失效随迁移修正）。 */
-  #btn-send.running:not(:disabled) svg {
-    animation: none;
-  }
-
-  .usage-ring-fill {
-    transition: none;
-  }
-
-  /* Issue #53 阶段三:全部流式动效降级静态(reduce 口径先例 #48) */
-  .stream-cursor,
-  .stream-pulse-dots {
-    animation: none;
-  }
-
-  /* Issue #96（U-05）：工具卡状态图标旋转盘降级静态（#48 口径——圆盘轮廓 + 「进行中」
-     文案仍自述运行语义，零动画残留）。 */
-  .sd-spin {
-    animation: none;
-  }
-
-  /* Issue #53 阶段四:运行中脉动点降级静态(常亮)——Issue #86 随侧栏迁头部下拉（行点+钮
-     徽标点同帧降级，本块与新下拉节 reduce 块双面同口径） */
-  .session-dot-running,
-  .session-badge-running {
-    animation: none;
-  }
-
-  /* Issue #71 ④：消息入场动画降级（终态直呈，零位移零透明度过程） */
-  .message.is-entering {
-    animation: none;
-  }
+/* ---------- 批 M4：宿主动效开关（Issue 157 第二/三层——JS/CSS 双面之 CSS 面） ----------
+   body.sd-motion-off = 宿主 workbench.reduceMotion=on 经 config 载荷落 webview body 类；
+   关 = 全动效熄（!important 压过 no-preference 包裹内一切动效——含切换瞬间在播动效
+   直跳终态：transition/animation 声明摘除即元素回到自然态 = 入场动效终态）；
+   挂/摘单源 = webview/render/motion.ts applyHostMotionConfig（JS 面同源：在播出场登记
+   项即时收敛回调）。该规则独立于任何媒体包裹（宿主开关优先于 OS 偏好层）。 */
+body.sd-motion-off,
+body.sd-motion-off * {
+  animation: none !important;
+  transition: none !important;
 }
 
 /* ---------- `/` 命令补全菜单（FR-CMD-03） ---------- */
@@ -1105,7 +1155,8 @@ body.input-resizing {
   gap: var(--sd-gap);
   margin-top: 6px;
   font-size: var(--sd-font-sm);
-  min-height: 24px;
+  /* 【批 M4/161 重锚】行基线从字号派生：24px 字面 → --sd-ctl-h-sm（同排双小钮档）。 */
+  min-height: var(--sd-ctl-h-sm);
 }
 
 .model-selector {
@@ -1446,12 +1497,13 @@ body.input-resizing {
 
 /* A-⑦ 搁置钮（图标钮，FR-CHAT-10③ 同口径）→ Issue #74 迁 #input-bottom 归队
    （DOM 序：spacer → steer-chip → aside → send）；壳内并排让位（38px）随迁出退役；
-   空输入 disabled 40% 透明语义保留（A-⑦ 零语义变更）。 */
+   空输入 disabled 40% 透明语义保留（A-⑦ 零语义变更）。
+   【批 M4/161 重锚】小钮命中区从字号派生：24×24 字面 → --sd-ctl-h-sm。 */
 #btn-aside {
   border: none;
   border-radius: var(--sd-radius-sm);
-  width: 24px;
-  height: 24px;
+  width: var(--sd-ctl-h-sm);
+  height: var(--sd-ctl-h-sm);
   flex-shrink: 0;
   display: grid;
   place-items: center;
@@ -1501,8 +1553,14 @@ body.input-resizing {
   fill: none;
   stroke: var(--sd-accent);
   stroke-width: 2;
-  /* Issue #71 ④过渡 token 化：fast 档（悬停/反馈语义；#109 属性随形态迁移：宽度 → 弧长） */
-  transition: stroke-dashoffset var(--sd-transition-fast);
+}
+
+/* 【批 M4/157 重锚】计量表填充过渡迁入正向包裹（输入区 reduce 块退役）。
+   Issue #71 ④过渡 token 化：fast 档（悬停/反馈语义；#109 属性随形态迁移：宽度 → 弧长）。 */
+@media (prefers-reduced-motion: no-preference) {
+  .usage-ring-fill {
+    transition: stroke-dashoffset var(--sd-transition-fast);
+  }
 }
 
 .usage-ring-fill.usage-tier-warn {
@@ -2206,7 +2264,13 @@ pre code.hljs {
 
 .session-badge-running {
   background: var(--sd-warning);
-  animation: session-dot-pulse 1.4s ease-in-out infinite;
+}
+
+/* 【批 M4/156 重锚】工作指示脉冲时长收敛 token +【157 重锚】正向包裹（reduce 块退役）。 */
+@media (prefers-reduced-motion: no-preference) {
+  .session-badge-running {
+    animation: session-dot-pulse var(--sd-motion-pulse-cycle) ease-in-out infinite;
+  }
 }
 
 /* 会话列表面板（弹层家族第五成员——#84 单一真源消费面；头部向下锚定变体）。 */
@@ -2334,7 +2398,12 @@ pre code.hljs {
 .session-dot-running {
   border: none;
   background: var(--sd-warning);
-  animation: session-dot-pulse 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .session-dot-running {
+    animation: session-dot-pulse var(--sd-motion-pulse-cycle) ease-in-out infinite;
+  }
 }
 
 @keyframes session-dot-pulse {
@@ -2368,10 +2437,171 @@ pre code.hljs {
   color: var(--sd-fg-muted);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .session-dot-running,
-  .session-badge-running {
-    animation: none;
+/* ---------- 批 M4：弹层家族出入场动效（Issue 156 方案 2 + 158 编排类契约面） ----------
+   开 = 淡入 + 自触发钮侧 origin 小位移（起始态类 sd-motion-in，rAF 批量 + 强制布局后摘类
+   ——JS 编排单源 webview/render/motion.ts motionEnter）；关 = 反向过渡 sd-motion-out，
+   过渡完成后才置 hidden（motionExit transitionend 校验 + 80ms 兑底——防半截截断）。
+   位移方向分档：底锚弹层（model-menu/usage-card/send-mode-menu）自触发钮（下）侧展开
+   （+y）+ origin bottom；顶部锚 .sessions-menu 镜像（-y）+ origin top。幅值/时长全走
+   token（--sd-motion-pop-enter-y / enter-duration-fast）。 */
+@media (prefers-reduced-motion: no-preference) {
+  .sd-motion-in {
+    opacity: 0;
+    transform: translateY(var(--sd-motion-enter-from, var(--sd-motion-pop-enter-y)));
+    transition:
+      opacity var(--sd-motion-enter-duration-fast) var(--sd-ease-out),
+      transform var(--sd-motion-enter-duration-fast) var(--sd-ease-out);
+  }
+
+  .sd-motion-out {
+    opacity: 0;
+    transform: translateY(var(--sd-motion-exit-to, var(--sd-motion-pop-exit-y)));
+    transition:
+      opacity var(--sd-motion-exit-duration) var(--sd-ease-out),
+      transform var(--sd-motion-exit-duration) var(--sd-ease-out);
+  }
+
+  .model-menu,
+  .usage-card,
+  .send-mode-menu {
+    --sd-motion-enter-from: var(--sd-motion-pop-enter-y);
+    --sd-motion-exit-to: var(--sd-motion-pop-enter-y);
+    transform-origin: bottom center;
+  }
+
+  .sessions-menu {
+    --sd-motion-enter-from: calc(-1 * var(--sd-motion-pop-enter-y));
+    --sd-motion-exit-to: calc(-1 * var(--sd-motion-pop-exit-y));
+    transform-origin: top center;
+  }
+
+  /* Issue 159（批 M4）：thinking 呼吸——思考中标签/图标 opacity 1↔.45 无限脉冲
+     （「它活着」最廉价信号；.thinking-live 由 messages.ts 流式态挂/完成摘——完成即停）。 */
+  .thinking-live .thinking-icon,
+  .thinking-live .thinking-label {
+    animation: sd-thinking-breathe var(--sd-motion-breathe-cycle) ease-in-out infinite;
+  }
+
+  /* Issue 159（批 M4）：完成收束——assistant 回复完成末段分隔线 scaleX 展开 + 淡入定格
+     （0.9s；is-settling 仅实时完成路径挂——历史重放零动画风暴，#71 验收①口径同构）。 */
+  .message-assistant.is-settling .message-body::after {
+    content: "";
+    display: block;
+    height: 1px;
+    margin-top: var(--sd-space-xs);
+    background: var(--sd-border-subtle);
+    transform-origin: left center;
+    animation: sd-settle-line var(--sd-motion-settle) var(--sd-ease-out);
+  }
+
+  /* Issue 159（批 M4）：跳转命中 flash——命中背景 0.9s 淡出（flashHit 编排单源挂/摘）。 */
+  .sd-hit-flash {
+    animation: sd-hit-flash var(--sd-motion-settle) var(--sd-ease-out);
+  }
+
+  /* Issue 165（批 M4）：列表型加载面骨架脉冲（shimmer——关动效时静态呈现结构）。
+     行高 = 密度派生档（--sd-ctl-h，161 联动）；脉冲速度 token 化（--sd-motion-skeleton-cycle）。 */
+  .sd-skeleton-row::after {
+    animation: sd-skeleton-shimmer var(--sd-motion-skeleton-cycle) var(--sd-ease-out) infinite;
+  }
+
+  /* Issue 165（批 M4）：不确定进度细条（不可知进度场景——会话历史重建在途面）。 */
+  .sd-progress-indeterminate::after {
+    animation: sd-progress-slide var(--sd-motion-progress-cycle) var(--sd-ease-out) infinite;
+  }
+}
+
+/* 骨架行基底（静态结构面——动效仅视觉层，本规则独立于媒体包裹：关动效仍可见结构）。 */
+.sd-skeleton-row {
+  position: relative;
+  height: var(--sd-ctl-h);
+  margin: var(--sd-space-xs) var(--sd-space-sm);
+  border-radius: var(--sd-radius-sm);
+  background: var(--sd-hover-fill);
+  overflow: hidden;
+}
+
+.sd-skeleton-row::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--sd-fg) 10%, transparent),
+    transparent
+  );
+}
+
+@keyframes sd-skeleton-shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* 不确定进度细条基底（同上静态面独立于媒体包裹）。 */
+.sd-progress-indeterminate {
+  position: relative;
+  height: 2px;
+  margin: var(--sd-space-xs) 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--sd-border-subtle);
+}
+
+.sd-progress-indeterminate::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 40%;
+  border-radius: 999px;
+  transform: translateX(-100%);
+  background: var(--sd-accent);
+}
+
+@keyframes sd-progress-slide {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(250%);
+  }
+}
+
+@keyframes sd-thinking-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@keyframes sd-settle-line {
+  from {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+
+  to {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes sd-hit-flash {
+  from {
+    background-color: color-mix(in srgb, var(--sd-accent) 22%, transparent);
+  }
+
+  to {
+    background-color: transparent;
   }
 }
 
@@ -3069,25 +3299,28 @@ pre code.hljs {
    注：issue 号无井号前缀书写——三位数字与设置屏区段零裸色扫描的 hex 启发式撞形）；
    大块列表选中态（selection-bg 白名单）不劫持——:active/:focus-visible 为瞬时反馈态，选中语义承载不变。 */
 
-.header-actions button,
-.att-chip,
-.paste-badge,
-.model-selector,
-.steer-chip,
-#btn-aside,
-.queue-item,
-.queue-btn,
-.draft-item-text,
-.draft-btn,
-.session-item,
-#btn-compact,
-.shell-include-toggle,
-.shell-output-clear,
-.settings-scope-btn,
-.settings-reset,
-.settings-segment {
-  /* 交互族过渡统一 fast 档：fill/前景色切换 60ms 缓入（60ms 跨组件手感一致，#71 验收锚） */
-  transition: background-color var(--sd-transition-fast), color var(--sd-transition-fast);
+/* 【批 M4/157 重锚】交互族过渡迁入正向包裹（同节 reduce 块退役——#48 口径转正向缺位）。
+   交互族过渡统一 fast 档：fill/前景色切换 60ms 缓入（60ms 跨组件手感一致，#71 验收锚）。 */
+@media (prefers-reduced-motion: no-preference) {
+  .header-actions button,
+  .att-chip,
+  .paste-badge,
+  .model-selector,
+  .steer-chip,
+  #btn-aside,
+  .queue-item,
+  .queue-btn,
+  .draft-item-text,
+  .draft-btn,
+  .session-item,
+  #btn-compact,
+  .shell-include-toggle,
+  .shell-output-clear,
+  .settings-scope-btn,
+  .settings-reset,
+  .settings-segment {
+    transition: background-color var(--sd-transition-fast), color var(--sd-transition-fast);
+  }
 }
 
 .header-actions button:active,
@@ -3140,29 +3373,7 @@ pre code.hljs {
   background: var(--sd-focus-fill);
 }
 
-/* 本节新面 reduce 集中降级（#48 口径；既有三过渡逐选择器降级块在位不动）：交互族过渡归零
-   （fill/色切换直呈）；入场动画降级在输入区 reduce 块。 */
-@media (prefers-reduced-motion: reduce) {
-  .header-actions button,
-  .att-chip,
-  .paste-badge,
-  .model-selector,
-  .steer-chip,
-  #btn-aside,
-  .queue-item,
-  .queue-btn,
-  .draft-item-text,
-  .draft-btn,
-    .session-item,
-  #btn-compact,
-  .shell-include-toggle,
-  .shell-output-clear,
-  .settings-scope-btn,
-  .settings-reset,
-  .settings-segment {
-    transition: none;
-  }
-}
+/* 本节新面动效已随 157 正向包裹收编（reduce 块退役）。 */
 
 /* ---------- 批 M3b（渲染升级内容面；Issue 号无 # 裸写——避三位 hex 误伤，toolcards-batchC 先例） ---------- */
 
@@ -3181,10 +3392,16 @@ pre code.hljs {
   height: calc(var(--sd-tail-lines, 0) * var(--sd-line-height-body) * 1em);
 }
 
-/* Issue 150（批 M3b）：新提交块 reveal 入场（100ms 单一缓动——80–120ms 档中值；opacity + 4px
-   translateY，无弹跳；动画一次即收尾，类留存零重播——commit 一次性进 DOM 不再重建）。 */
-.md-reveal {
-  animation: sd-md-reveal 100ms var(--sd-ease-out);
+/* Issue 150（批 M3b）：新提交块 reveal 入场 +【批 M4 160】词分区错峰参数化：
+   时长收敛 token（--sd-motion-reveal-duration，100ms 值不变）+ animation-delay 携
+   --sd-reveal-delay（messages.ts 按词分区水位线逐块注入：48 词/区、区间 6ms、封顶
+   48ms）；fill-mode backwards（延迟期间起始态生效——零提前闪现）。
+   【批 M4/157 重锚】正向包裹（reduce 块退役）。动画一次即收尾，类留存零重播。 */
+@media (prefers-reduced-motion: no-preference) {
+  .md-reveal {
+    animation: sd-md-reveal var(--sd-motion-reveal-duration) var(--sd-ease-out) backwards;
+    animation-delay: var(--sd-reveal-delay, 0ms);
+  }
 }
 
 @keyframes sd-md-reveal {
@@ -3244,10 +3461,6 @@ pre code.hljs {
   color: var(--sd-warning);
 }
 
-/* 批 M3b 新面动效降级（#48/reduce 口径；VS Code workbench.reduceMotion 在 webview 内
-   映射为 prefers-reduced-motion 媒体特性——单通道覆盖两口径）。 */
-@media (prefers-reduced-motion: reduce) {
-  .md-reveal {
-    animation: none;
-  }
-}
+/* 批 M3b 新面动效降级随 157 正向包裹收编（VS Code workbench.reduceMotion 在 webview 内
+   映射为 prefers-reduced-motion 媒体特性；宿主开关第二层 = body.sd-motion-off 类，
+   见上方批 M4 宿主开关节——两层双通道覆盖）。 */

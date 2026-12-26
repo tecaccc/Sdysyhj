@@ -930,6 +930,13 @@ export class ChatPanel implements vscode.WebviewViewProvider {
       // Issue #106：字号两基号（readConfig 钳制归一后携带；null = 继承态零覆写）
       fontSize: config.fontSize,
       monospaceFontSize: config.monospaceFontSize,
+      // Issue #162（批 M4）：VS Code 界面语言原串（en* → en 包,其余 → zh-CN 缺省；
+      // 旧 webview 忽略未知字段零兼容风险——任务单 §0 宿主推送点移交承接）
+      locale: vscode.env.language,
+      // Issue #157（批 M4）：宿主动效开关（workbench.reduceMotion=on → 全动效熄;
+      // auto/off/缺省 = OS 偏好层单独生效——任务单 §0 移交承接同批）
+      reduceMotion:
+        vscode.workspace.getConfiguration("workbench").get<string>("reduceMotion") === "on",
     });
   }
 

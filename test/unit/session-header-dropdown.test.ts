@@ -673,18 +673,18 @@ describe("⑩ 头部下拉 CSS 契约（弹层家族规格 + 状态点 + 徽标 
     expect(executable).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
   });
 
-  it("状态点：运行中脉动（--sd-warning + 1.4s 动画）/ 完成未读实心（--sd-accent）；徽标点同色系；reduced-motion 降级", () => {
-    // 严格单选择器规则形态（主规则；reduce 块为合并选择器形态不入本正则——.usage-bar-fill
+  it("状态点：运行中脉动（--sd-warning + pulse token 动画）/ 完成未读实心（--sd-accent）；徽标点同色系；门控（【批 M4/#156/#157 重锚】1.4s 收敛 token + reduce 块退役）", () => {
+    // 严格单选择器规则形态（主规则；正向包裹为逐选择器独立块——.usage-bar-fill
     // 并集锚同口径的镜像：主规则唯一命中）
     const dotRunning = (css.match(/\.session-dot-running\s*\{[^}]*\}/g) ?? []).join("\n");
     const badgeRunning = (css.match(/\.session-badge-running\s*\{[^}]*\}/g) ?? []).join("\n");
     expect(dotRunning).toMatch(/background:\s*var\(--sd-warning\)/);
-    expect(css).toMatch(/animation:\s*session-dot-pulse\s+1\.4s/);
+    expect(css).toMatch(/animation:\s*session-dot-pulse var\(--sd-motion-pulse-cycle\)/);
+    expect(css).toContain("--sd-motion-pulse-cycle: 1.4s"); // token 零漂移锚
     expect(css).toContain("@keyframes session-dot-pulse");
     expect(cssRule(".session-dot-unread")).toMatch(/background:\s*var\(--sd-accent\)/);
     expect(badgeRunning).toMatch(/background:\s*var\(--sd-warning\)/);
-    const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
-    expect(reduced).toMatch(/\.session-dot-running,\s*\n\s*\.session-badge-running\s*\{[\s\S]*?animation:\s*none/);
+    expect(css.match(/@media \(prefers-reduced-motion: reduce\)/g) ?? []).toHaveLength(0); // reduce 块退役——门控 = 正向包裹缺位
   });
 });
 
@@ -806,8 +806,9 @@ describe("⑬ Issue #119 选择器命中面（.session-item 行钮被 .header-ac
     const geometry = rule(".header-actions > button");
     expect(geometry, ".header-actions > button 规则缺失").not.toBe("");
     expect(geometry).toMatch(/display:\s*grid/);
-    expect(geometry).toMatch(/width:\s*28px/);
-    expect(geometry).toMatch(/height:\s*28px/);
+    // 【批 M4/#161 重锚】28×28 字面 → 字号派生档 --sd-ctl-h（round(13px × 2.15) = 28px 零漂移）。
+    expect(geometry).toMatch(/width:\s*var\(--sd-ctl-h\)/);
+    expect(geometry).toMatch(/height:\s*var\(--sd-ctl-h\)/);
     expect(geometry).toMatch(/padding:\s*0/);
     expect(rule(".header-actions > button:hover")).toMatch(/background:\s*var\(--sd-hover-fill\)/);
     // 负锚（修复前几何根因面）：后代形态独立规则块零命中（0,1,1 特异性波及 .session-item 行钮

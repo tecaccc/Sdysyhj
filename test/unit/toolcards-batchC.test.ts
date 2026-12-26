@@ -193,18 +193,17 @@ describe("Issue #96 ④ spinner 动画 + reduced-motion 降级锚（CSS 静态�
     return blocks;
   }
 
-  it("启用规则：@keyframes sd-spin + .sd-spin 1s linear infinite（旋转盘动画在位）", () => {
+  it("启用规则：@keyframes sd-spin + .sd-spin token 周期（【批 M4/156 重锚】1s 收敛 --sd-motion-spin-cycle）", () => {
     expect(css).toMatch(/@keyframes sd-spin\s*\{/);
-    expect(css).toMatch(/\.sd-spin\s*\{[^}]*animation:\s*sd-spin 1s linear infinite/);
+    expect(css).toMatch(/\.sd-spin\s*\{[^}]*animation:\s*sd-spin var\(--sd-motion-spin-cycle\) linear infinite/);
+    expect(css).toContain("--sd-motion-spin-cycle: 1s"); // token 零漂移锚
   });
 
-  it("降级锚：reduce 块内 .sd-spin animation:none（#48 口径——静态圆盘 + 文案自述运行语义）", () => {
-    const blocks = reduceBlocks(css);
-    expect(blocks.length).toBeGreaterThanOrEqual(1);
-    expect(
-      blocks.some((b) => /\.sd-spin\s*\{[^}]*animation:\s*none/.test(b)),
-      "任一 prefers-reduced-motion 块须含 .sd-spin animation:none"
-    ).toBe(true);
+  it("门控锚：【批 M4/157 重锚】.sd-spin 动画驻 no-preference 正向包裹 + reduce 块全量退役", () => {
+    expect(css.match(/@media \(prefers-reduced-motion: reduce\)/g) ?? []).toHaveLength(0);
+    expect(css).toMatch(
+      /@media \(prefers-reduced-motion: no-preference\) \{\s*\n\s*\.sd-spin\s*\{[^}]*animation:\s*sd-spin var\(--sd-motion-spin-cycle\)/,
+    );
   });
 
   it("状态段行内排布机制：.toolcard-status inline-flex + gap（图标与文案对齐，代偿原字面空格；xs 档 token）", () => {

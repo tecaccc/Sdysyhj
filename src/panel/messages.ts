@@ -152,6 +152,17 @@ export type HostToWebview =
       fontSize?: number | null;
       /** Issue #106：代码/等宽文本字号基号（px，合法域 10~16；null/缺省 = 继承界面字阶 md 档）。 */
       monospaceFontSize?: number | null;
+      /** Issue #162（批 M4）：VS Code 界面语言（vscode.env.language 原串，如 "zh-cn"/"en"）。
+       * webview 侧归一：en* → en 包，其余/缺省 → zh-CN 缺省包（旧宿主不发 = 中文缺省零漂移）。
+       * 成员扩字段先例 = fontSize/monospaceFontSize（非新 union 成员）。
+       * 宿主侧推送点（chatPanel.ts pushWebviewConfig 携 vscode.env.language）为移交承接面，
+       * 登记于 docs/tasks/TASK-078-batchM4-polish.md §0（写域边界非产品取舍，TASK-077 §0 先例）。 */
+      locale?: string;
+      /** Issue #157（批 M4）：宿主动效开关（workbench.reduceMotion === "on" → true；
+       * "auto"/"off"/缺省 = false——OS 偏好层（prefers-reduced-motion 正向查询）单独生效）。
+       * webview 侧 true = 全动效熄（body.sd-motion-off）+ 切换瞬间在播动效直跳终态。
+       * 成员扩字段先例同上；宿主侧推送点同为本批移交承接面（任务单 §0 登记）。 */
+      reduceMotion?: boolean;
     }
   | { kind: "session_reset"; sessionId: string; name: string }
   | { kind: "history_loaded"; messages: UiMessage[] }
