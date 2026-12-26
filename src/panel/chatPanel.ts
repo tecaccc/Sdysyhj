@@ -622,6 +622,12 @@ export class ChatPanel implements vscode.WebviewViewProvider {
       const commaIdx = dataUrl.indexOf(",");
       const meta = commaIdx > 0 ? dataUrl.slice(0, commaIdx) : "";
       const b64 = commaIdx > 0 ? dataUrl.slice(commaIdx + 1) : "";
+      if (!b64) {
+        // 空载荷守卫（r30 F-2 承接轮补充）：0 字节图片无消费意义 → 失败面静默回发
+        this.logger.warn("图片附件暂存失败（Issue #171）：空 base64 载荷");
+        this.post({ kind: "image_ref", requestId, path: "", name: "" });
+        return;
+      }
       const mimeMatch = /data:(image\/(?:png|jpeg|jpg|gif|webp))/i.exec(meta);
       const ext = mimeMatch ? `.${mimeMatch[1].split("/")[1].replace("jpeg", "jpg")}` : ".png";
       const safeName = (name || "image").replace(/[^\w.-]+/g, "_").slice(0, 60) || "image";

@@ -111,7 +111,17 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   // 原生设置/JSON 直改同源双轨；其余键维持「重载窗口后生效」边界不动）。
   context.subscriptions.push(
     vscode.workspace.onDidChangeConfiguration((e) => {
-      if (e.affectsConfiguration("sdysyhj.fontSize") || e.affectsConfiguration("sdysyhj.monospaceFontSize")) {
+      // 【批 M5 重锚（r30 F-1 承接）】#168 光标两键 + #170 键位两键 + #172 ghost 开关
+      // 入即时热更面（config 推送通道同源双轨;package.json「即时生效」描述对齐）。
+      if (
+        e.affectsConfiguration("sdysyhj.fontSize") ||
+        e.affectsConfiguration("sdysyhj.monospaceFontSize") ||
+        e.affectsConfiguration("sdysyhj.caretStyle") ||
+        e.affectsConfiguration("sdysyhj.caretBlinkSpeed") ||
+        e.affectsConfiguration("sdysyhj.sendKeybinding") ||
+        e.affectsConfiguration("sdysyhj.steerKeybinding") ||
+        e.affectsConfiguration("sdysyhj.chat.promptSuggestions")
+      ) {
         panel.pushWebviewConfig();
       }
     })
