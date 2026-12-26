@@ -193,7 +193,9 @@ describe("Issue #80 ④ CSS 契约 + 源码锚", () => {
     // #97 选中单源化后守卫内聚 selectModelItem（click/键盘双通道同判，无复制粘贴分叉）；
     // 重锚判据不减反严：单源函数体含完整守卫序列（运行时 toast + return），且双接线面
     // （click 监听器与键盘 Enter 分支）均指向单源——分叉回退即红。
-    const src = read("webview/main.ts");
+    // 【批 M1 拆分重锚（TASK-074）】模型菜单域纯搬运至 webview/main/modelMenu.ts——
+    // 锚文本零变化，扫描面随迁（main.ts 回拼即红由 webview-split-guard ③ 承接）。
+    const src = read("webview/main/modelMenu.ts");
     expect(src).toContain(
       'function selectModelItem(model: ModelSummary): void {\n  if (isRunning()) {\n    showToast("运行中不可切换模型，请先停止");\n    return;\n  }',
     );

@@ -131,6 +131,20 @@ function replayFail(detail) {
 }
 
 function replayCommand(cmd) {
+  // 【批 M1/Issue #130 契约演进】外带只读命令：get_available_models —— 权威文档
+  // node_modules/@earendil-works/pi-coding-agent/docs/rpc-commands.md L252-270
+  // 「get_available_models」（任意时刻可发的只读列表命令）。录制基线早于宿主启动监视器
+  // （#130：panel ready 后一次性补推轮询——auth 后补场景），该命令不入录制序列、外带应答
+  // 不推进游标（监视器观察到非空即停——恰一帧；录制序列一致性断言对其余命令不变）。
+  if (cmd.type === "get_available_models") {
+    respond(cmd, {
+      models: [
+        { id: "mock-alpha", name: "Mock Alpha", provider: "mock", api: "mock", reasoning: true, contextWindow: 100000, maxTokens: 8192 },
+        { id: "mock-beta", name: "Mock Beta", provider: "mock", api: "mock", reasoning: false, contextWindow: 100000, maxTokens: 8192 },
+      ],
+    });
+    return;
+  }
   const rec = replayRecords[replayCursor];
   if (!rec || rec.dir !== "in") {
     replayFail(`录制已无待匹配命令，却收到 ${cmd.type}`);

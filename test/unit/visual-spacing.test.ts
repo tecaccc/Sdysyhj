@@ -174,12 +174,12 @@ describe("Issue #70 ② space/radius 全量采用（清零哨兵 + 算术自洽�
     expect(circles.length).toBe(2);
   });
 
-  it("算术自洽：space 四档消费 76/35/1/1 + 三档圆角 33/1/3 = 111 + 37 全量引用（【#109/#110 重锚】xs +1 sm -1：.toolcard-group-chips gap xs 新增（分布 chips 容器）、.toolcard-group-count padding sm 随计数徽标退役、.usage-bar 族零 token 消费随形态退役；【#116 重锚】xs 73→75 / sm 34→35：.usage-line padding xs +1（环缩制命中区）+ #btn-compact 迁卡 gap/padding 消费净 xs +1 sm +1；#78 chip 组 gap/padding xs +2 + 信息卡标题 gap sm +1；#78 chip/#79 信息卡 radius-sm +2；TASK-056 #96/#89：状态段与组头图标集 gap xs +2；TASK-057：#83 .header-actions gap xs +1 + #85 .steer-chip gap xs +1 + .send-mode-menu radius-sm +1；【#86 重锚】侧栏退役 xs -5（77→72）50% 圆 +1 见上用例）", () => {
-    expect(consumption("--sd-space-xs")).toBe(76); // 【#125 重锚】75→76：.message-error-hint margin-top xs +1（hint 承接行）
-    expect(consumption("--sd-space-sm")).toBe(35);
+  it("算术自洽：space 四档消费 79/37/1/1 + 三档圆角 34/1/3 = 117 + 38 全量引用（【批 M1 重锚（TASK-074）】xs 76→79 sm 35→37 radius-sm 33→34：.model-group-label gap xs +1（131 组头行）+ .model-item-pin padding xs +1（132 行内钮）+ .model-item-warn gap sm +1 与 padding xs/sm +2（132 警示行）+ .model-item-name-hl radius-sm +1（133 高亮段）；【#109/#110 重锚】xs +1 sm -1：.toolcard-group-chips gap xs 新增（分布 chips 容器）、.toolcard-group-count padding sm 随计数徽标退役、.usage-bar 族零 token 消费随形态退役；【#116 重锚】xs 73→75 / sm 34→35：.usage-line padding xs +1（环缩制命中区）+ #btn-compact 迁卡 gap/padding 消费净 xs +1 sm +1；#78 chip 组 gap/padding xs +2 + 信息卡标题 gap sm +1；#78 chip/#79 信息卡 radius-sm +2；TASK-056 #96/#89：状态段与组头图标集 gap xs +2；TASK-057：#83 .header-actions gap xs +1 + #85 .steer-chip gap xs +1 + .send-mode-menu radius-sm +1；【#86 重锚】侧栏退役 xs -5（77→72）50% 圆 +1 见上用例）", () => {
+    expect(consumption("--sd-space-xs")).toBe(79); // 【#125 重锚】75→76：.message-error-hint margin-top xs +1（hint 承接行）；【批 M1 重锚】76→79：131 组头 gap +1 + 132 pin padding +1 + 132 警示行 padding +1
+    expect(consumption("--sd-space-sm")).toBe(37); // 【批 M1 重锚】35→37：132 警示行 gap + padding 双消费
     expect(consumption("--sd-space-md")).toBe(1);
     expect(consumption("--sd-space-lg")).toBe(1);
-    expect(consumption("--sd-radius-sm")).toBe(33);
+    expect(consumption("--sd-radius-sm")).toBe(34); // 【批 M1 重锚】33→34：133 命中高亮段 .model-item-name-hl
     expect(consumption("--sd-radius")).toBe(1);
     expect(consumption("--sd-radius-lg")).toBe(3);
     // 总量对读：109 处 spacing 档值引用 + 37 处圆角档值引用（xl 0 处完备面另计）；
@@ -202,10 +202,12 @@ describe("Issue #70 ② space/radius 全量采用（清零哨兵 + 算术自洽�
     // label/caret 分离度）+ .send-mode-menu 弹层壳 radius-sm +1（32→33，弹层家族口径）；
     // #85 行密度面走 6px/10px/1px 字面域（.sidebar-item 同口径）零新增 space 档值。
     // 【#116 重锚】历史行 [72, 35, 1, 1] 随四档锚（75/35）同步更新；对读总量 109 → 112。
-    const spaceSum = [75, 35, 1, 1].reduce((a, b) => a + b, 0);
-    const radiusSum = [33, 1, 3].reduce((a, b) => a + b, 0);
-    expect(spaceSum).toBe(112);
-    expect(radiusSum).toBe(37);
+    // 【批 M1 重锚】spaceSum 112→117（xs 75→78 sm 35→37，历史 1 位滞后口径保持）；
+    // radiusSum 37→38（radius-sm 33→34，.model-item-name-hl 高亮段圆角消费）。
+    const spaceSum = [78, 37, 1, 1].reduce((a, b) => a + b, 0);
+    const radiusSum = [34, 1, 3].reduce((a, b) => a + b, 0);
+    expect(spaceSum).toBe(117);
+    expect(radiusSum).toBe(38);
   });
 });
 

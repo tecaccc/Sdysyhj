@@ -29,6 +29,7 @@ import {
   settingsRouteActive,
 } from "./main/settingsScreen";
 import { applySessionsSnapshot, renderSessions } from "./main/sessionsMenu";
+import { applyModelMenuRunState, applyModelsList, applyModelPinResult, applyPinnedModelsConfig, handleModelMenuDismiss } from "./main/modelMenu";
 import { providerFromModelRef, providerIconNode } from "./main/providerIconView";
 import "./styles/styles.css";
 
@@ -116,7 +117,6 @@ modelIconEl.setAttribute("aria-hidden", "true");
 modelNameEl.parentElement!.insertBefore(modelIconEl, modelNameEl);
 /** Issue #81：模型钮 thinking 次文本（模板字面在位——chatPanel 写域授权面；空 = 不占位）。 */
 const modelThinkingEl = document.getElementById("model-selector-thinking") as HTMLElement;
-const modelMenuEl = document.getElementById("model-menu") as HTMLElement;
 
 // ---------- Issue #58 批次 A：Composer 交互深化（纯 webview 层） ----------
 // chatPanel 模板本批仅 placeholder 写域授权 → 计量表升级与新节点全部在 webview 层手术创建。
@@ -262,6 +262,10 @@ let stopAbortInFlight = false;
 let lastAtTrigger = 0;
 /** 当前模型名（FR-MOD-01③ 底部选择器展示与当前项标记） */
 let currentModel = "";
+/** 【M1 拆分】模型菜单域读取面（./main/modelMenu.ts 消费：当前模型行锚定）——写入仅限本文件（ESM 单向写权）。 */
+export function currentModelRef(): string {
+  return currentModel;
+}
 /** 当前 thinking 等级（A-④ 状态行分段重组需要，与 currentModel 同源同寿命） */
 let currentThinkingLevel = "";
 
@@ -681,7 +685,7 @@ function showError(message: string, hint?: string): void {
   card.scrollIntoView({ block: "nearest" });
 }
 
-function showToast(text: string): void {
+export function showToast(text: string): void {
   // Issue #63/R-53：toast 落点在 errors-col，设置路由在位期间被路由隐藏且 4s 自删零回看
   // （auto-compaction 完成/已中止、run_state error detail、新建会话在途等宿主推送全盲）。
   // 修复（Issue 规格最小面 = 屏内状态行镜像通道，#59 guard error 卡镜像同款）：路由在位时
@@ -963,13 +967,9 @@ function setRunState(state: RunState): void {
     frozenSpeed = liveSpeed;
     liveSpeed = null;
   }
-  // A-②：模型按钮运行中 wait 态（仅样式：cursor:wait + opacity .62；点击行为不变）
-  modelBtn.classList.toggle("running", running);
-  // Issue #58 B-⑨：运行中菜单整体 wait 态（仅样式，A-② 同口径——点击路由不动，切模型仍走既有 set_model）
-  modelMenuEl.classList.toggle("running", running);
-  // Issue #80：运行态翻转联动在开菜单的行锁定态（就地更新 aria-disabled/视觉 62%——不重渲染防
-  // 搜索框焦点丢失；行构建时同源挂锁，此处覆盖开菜单后状态翻转的滞后面）
-  if (!modelMenuEl.hidden) applyModelMenuLockState(running);
+  // A-②/B-⑨/#80：模型钮 wait 态 + 菜单 wait 态 + 在开菜单行锁定（含 #132 pin 钮）——【M1 拆分】
+  // 模型菜单域面统一由 ./main/modelMenu.ts 承接（applyModelMenuRunState 单源）。
+  applyModelMenuRunState(running);
   // Issue #79：卡在开时运行态翻转重聚（「上轮速度」定格行即时收敛——卡内容快照重建）
   if (usageCardOpen) renderUsageCard();
   // Issue #58 B-⑧：压缩钮随运行态联动（running 禁用；压缩在途优先）
@@ -1214,7 +1214,7 @@ function summarizeText(text: string, max = 24): string {
 }
 
 /** token 缩写（format.ts 同口径：k/M 一位小数去尾 0；本地副本——format.ts 不在本批写域）。 */
-function compactTokenCount(n: number): string {
+export function compactTokenCount(n: number): string {
   if (n < 1000) return String(n);
   if (n < 1_000_000) return `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k`;
   return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
@@ -2379,298 +2379,6 @@ function invalidateSlashCommands(): void {
   cmdMenu.setCommands([]);
 }
 
-// ---------- 底部内联模型选择器（FR-MOD-01③/FR-MOD-03；#58 B-⑨ 搜索 + pin） ----------
-
-let modelsCache: ModelSummary[] | null = null;
-/** Issue #58 B-⑨ 预置 pin（宿主 config 载荷下发，「provider/modelId」数组；旧 host 缺省 = 空 = 无置顶分组）。 */
-let pinnedModels: string[] = [];
-/** B-⑨ 菜单内搜索过滤词（即时过滤 modelsCache；空 = 全量）。 */
-let modelSearchText = "";
-
-/** Issue #97（U-06）：model-menu 键盘协议状态机——cmd-menu/file-menu 同源 CommandMenuState
- *  第三实例（↑/↓ 环绕导航 + 高亮位语义单源复用，pinned-query 契约 = 恒 "/" 空过滤 + 层前置过滤）。
- *  开合面仍由 modelMenuEl.hidden 承载（模型菜单含「加载中/无匹配」注记开态，可见性语义与
- *  输入框前缀菜单不同，不与状态机 isOpen 绑定）。 */
-const modelMenu = new CommandMenuState();
-
-function closeModelMenu(): void {
-  modelMenuEl.hidden = true;
-  modelMenuEl.innerHTML = "";
-  modelSearchText = ""; // 关闭即复位（下次打开全新过滤面）
-  modelMenu.close(); // Issue #97：键盘态随关复位（高亮清零——highlightedItem 关态恒 null）
-}
-
-/** Issue #97（U-06）：键盘导航面同步（file-menu syncFileMenuEntries 同构）：空集复位归零
- *  高亮后重估（过滤/数据刷新后高亮重置首项——cmd-menu ③ 同构口径）；行 name = 「provider/id」
- *  与 buildItem 行 label 同源。开菜单 / 搜索过滤 / models_list 晚到三挂点同调。 */
-function syncModelMenuEntries(): void {
-  modelMenu.onInput("/");
-  modelMenu.setCommands([]);
-  const filtered = modelsCache === null ? [] : filterModels(modelsCache);
-  modelMenu.setCommands(filtered.map((model) => ({ name: `${model.provider}/${model.id}` })));
-}
-
-/** Issue #97（U-06）：重渲染后搜索框焦点保持（B-⑨ 既有口径提取单源：重建节点重聚焦 +
- *  光标归位尾部——键盘导航/过滤重渲染后键盘链不断链）。 */
-function refocusModelMenuSearch(): void {
-  const fresh = document.getElementById("model-search") as HTMLInputElement | null;
-  if (fresh) {
-    fresh.focus();
-    fresh.setSelectionRange(fresh.value.length, fresh.value.length);
-  }
-}
-
-/** Issue #97（U-06）：模型行选中单源（click 与键盘 Enter 同路径）——#80 运行态守卫原样
- *  保留（toast + set_model 零派发 + 菜单不关，「可看不可选」双通道同判）；idle 派发
- *  set_model（B-⑨ 通道零改动）+ 关菜单。 */
-function selectModelItem(model: ModelSummary): void {
-  if (isRunning()) {
-    showToast("运行中不可切换模型，请先停止");
-    return;
-  }
-  post({ kind: "set_model", provider: model.provider, modelId: model.id });
-  closeModelMenu();
-}
-
-/** B-⑨ 即时过滤：按名称（provider/modelId/name）大小写不敏感子串匹配；空过滤词 = 全量。
- *  Issue #78：匹配域扩 inputs 模态（搜「image/vision/图片」命中多模态模型——含 image 模态的
- *  行追加同义检索词，B-⑨ 搜索框零结构改动，仅 filterModels 匹配域追加）。 */
-function filterModels(models: ModelSummary[]): ModelSummary[] {
-  const q = modelSearchText.trim().toLowerCase();
-  if (q.length === 0) return models;
-  return models.filter(
-    (m) =>
-      `${m.provider}/${m.id}`.toLowerCase().includes(q) ||
-      (typeof m.name === "string" && m.name.toLowerCase().includes(q)) ||
-      // Issue #78：模态域（原始 inputs 数组 + image 同义检索词 vision/图片；纯 text 模态零追加）
-      (Array.isArray(m.inputs) &&
-        (m.inputs.join(" ").toLowerCase().includes(q) ||
-          (m.inputs.includes("image") && ["vision", "图片"].some((w) => w.includes(q)))))
-  );
-}
-
-/** Issue #78：单价 chip 文本（两位小数；「$0.80/$2.00」输入/输出对——两价齐备方成对，缺省不渲染）。 */
-function formatPricePair(costInput: number, costOutput: number): string {
-  return `$${costInput.toFixed(2)}/$${costOutput.toFixed(2)}`;
-}
-
-/**
- * Issue #80：菜单内行可看不可选——运行态行锁定态就地同步（aria-disabled + 视觉 62% 类）。
- * 行构建（buildItem）与 setRunState 翻转（在开菜单）两挂点同源；点击拦截在 click 守卫
- * （运行时零 set_model 派发 + toast），本函数仅 a11y/视觉面。
- */
-function applyModelMenuLockState(running: boolean): void {
-  for (const item of modelMenuEl.querySelectorAll<HTMLButtonElement>(".model-item")) {
-    if (running) {
-      item.setAttribute("aria-disabled", "true");
-      item.classList.add("model-item-locked");
-    } else {
-      item.removeAttribute("aria-disabled");
-      item.classList.remove("model-item-locked");
-    }
-  }
-}
-
-function renderModelMenu(models: ModelSummary[] | null): void {
-  modelMenuEl.innerHTML = "";
-  const note = (text: string): void => {
-    const el = document.createElement("div");
-    el.className = "model-note";
-    el.textContent = text;
-    modelMenuEl.appendChild(el);
-  };
-  // B-⑨ 菜单顶部搜索框（即时过滤；输入不进入消息流，Enter 不选中不发送）
-  const search = document.createElement("input");
-  search.id = "model-search";
-  search.type = "search";
-  search.className = "model-search";
-  search.placeholder = "搜索模型（名称 / provider）…";
-  search.setAttribute("aria-label", "搜索模型");
-  search.autocomplete = "off";
-  search.spellcheck = false;
-  search.value = modelSearchText;
-  search.addEventListener("input", () => {
-    modelSearchText = search.value;
-    syncModelMenuEntries(); // Issue #97：过滤变化重估键盘导航面（高亮重置首项）
-    renderModelMenu(modelsCache);
-    refocusModelMenuSearch();
-  });
-  search.addEventListener("keydown", (event) => {
-    // Issue #97（U-06）键盘协议全套（cmd-menu/file-menu 的 CommandMenuState 先例同构）：
-    // ↑/↓ 高亮环绕导航 / Enter 选中派发（无高亮 = 无操作；有高亮 = 与 click 同源选中）/ Esc
-    // 关闭并还焦模型钮（usage 卡 Esc 还焦先例同构）；均止传播防全局路径双触发。
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault(); // 搜索框内 ↑/↓ 默认光标移动语义让位菜单导航（输入框菜单同口径）
-      event.stopPropagation();
-      if (event.key === "ArrowDown") modelMenu.moveDown();
-      else modelMenu.moveUp();
-      renderModelMenu(modelsCache);
-      refocusModelMenuSearch(); // 重渲染重建搜索框——焦点保持（键盘链不断链）
-      return;
-    }
-    if (event.key === "Escape") {
-      event.stopPropagation();
-      closeModelMenu();
-      modelBtn.focus(); // U-06：关闭后还焦模型钮（开合触发钮——usage 卡 Esc 还焦同构）
-      return;
-    }
-    if (event.key === "Enter" && !event.isComposing) {
-      event.stopPropagation();
-      const picked = modelMenu.highlightedItem;
-      if (picked === null) return; // 无高亮（加载中/无匹配/空集）：无操作（仅止传播防误触外层链）
-      const model = (modelsCache ?? []).find((m) => `${m.provider}/${m.id}` === picked.name);
-      if (model) selectModelItem(model); // 有高亮：选中派发（与 click 路径同源，含 #80 守卫）
-      return;
-    }
-  });
-  modelMenuEl.appendChild(search);
-  if (models === null) {
-    note("加载可用模型…");
-    return;
-  }
-  if (models.length === 0) {
-    note("没有可用模型（先运行 pi auth / pi config）");
-    return;
-  }
-  const filtered = filterModels(models);
-  if (filtered.length === 0) {
-    note("无匹配模型");
-    return;
-  }
-  const buildItem = (model: ModelSummary): HTMLButtonElement => {
-    const label = `${model.provider}/${model.id}`;
-    const isCurrent = label === currentModel;
-    const isHighlighted = modelMenu.highlightedItem?.name === label; // Issue #97（U-06）：键盘高亮行（开菜单默认首项）
-    const option = document.createElement("button");
-    option.type = "button";
-    option.className = `model-item${isCurrent ? " model-item-current" : ""}${isHighlighted ? " model-item-active" : ""}${isRunning() ? " model-item-locked" : ""}`;
-    option.setAttribute("role", "option");
-    if (isCurrent) option.setAttribute("aria-selected", "true");
-    // Issue #80：运行中行可看不可选（aria-disabled + 点击拦截零派发 + toast；见下方 click 守卫）
-    if (isRunning()) option.setAttribute("aria-disabled", "true");
-    // Issue #78：模型行三区重排（名/勾选标记 + 元信息 chip 组 / provider 次行）
-    const main = document.createElement("span");
-    main.className = "model-item-main";
-    // Issue #128：行首 provider 品牌图标（数据同源 ModelSummary.provider，零协议改动；
-    // .model-item-main 首子——main flex-basis 100% 语境下行外首子会被挤入独立 wrap 行）。
-    // aria-hidden 装饰面（行语义由 name/desc 文本承载）。
-    const providerIcon = document.createElement("span");
-    providerIcon.className = "model-item-icon";
-    providerIcon.setAttribute("aria-hidden", "true");
-    providerIcon.appendChild(providerIconNode(model.provider));
-    main.appendChild(providerIcon);
-    const name = document.createElement("span");
-    name.className = "model-item-name";
-    name.textContent = label;
-    // Issue #95（U-04）：长 id 截断后的全名兜底——title 与 textContent 同源全 label（静态
-    // 属性挂载即达，无需事件层；hover 全名可达性与 chip title 同口径）
-    name.title = label;
-    main.appendChild(name);
-    if (isCurrent) {
-      // 当前模型实心勾选标记（替换原 ✓ 文字前缀——标记样式类，主题色）
-      const check = document.createElement("span");
-      check.className = "model-item-check";
-      check.setAttribute("aria-hidden", "true");
-      check.textContent = "✓";
-      main.appendChild(check);
-    }
-    const chips = document.createElement("span");
-    chips.className = "model-item-chips";
-    // ① 上下文窗口 chip（k/M 缩写）——缺省静默不渲染（不杜撞不占位）
-    if (typeof model.contextWindow === "number" && model.contextWindow > 0) {
-      const cw = document.createElement("span");
-      cw.className = "model-item-chip";
-      cw.textContent = compactTokenCount(model.contextWindow);
-      cw.title = `上下文窗口 ${model.contextWindow.toLocaleString()}`;
-      chips.appendChild(cw);
-    }
-    // ② 输入/输出单价对 chip（两位小数）——两价齐备方渲染，缺任不渲染
-    if (typeof model.costInput === "number" && typeof model.costOutput === "number") {
-      const price = document.createElement("span");
-      price.className = "model-item-chip";
-      price.textContent = formatPricePair(model.costInput, model.costOutput);
-      price.title = `输入 $${model.costInput}/M tokens · 输出 $${model.costOutput}/M tokens`;
-      chips.appendChild(price);
-    }
-    // ③ 图片输入标记 chip（仅 inputs 含 image）——title 承载可达语义；内联 SVG 承载图标
-    // （#73 emoji 四罪口径：零 emoji 面，同模板头部/压缩钮内联 SVG 范式）
-    if (Array.isArray(model.inputs) && model.inputs.includes("image")) {
-      const img = document.createElement("span");
-      img.className = "model-item-chip model-item-chip-vision";
-      img.title = "接受图片输入";
-      img.setAttribute("aria-label", "接受图片输入");
-      img.innerHTML =
-        '<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true" focusable="false"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="5.5" cy="6.5" r="1.4" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M2.8 12.2l3.4-3.4 2.5 2.5 2.3-2.3 2.2 2.2" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-      chips.appendChild(img);
-    }
-    if (chips.childElementCount > 0) main.appendChild(chips);
-    option.appendChild(main);
-    // 次行：provider（muted 小字）+ name/reasoning 简注（既有 desc 面收敛）
-    const desc = document.createElement("span");
-    desc.className = "model-item-desc";
-    desc.textContent = [model.provider, model.name, model.reasoning ? "reasoning" : ""].filter(Boolean).join(" · ");
-    option.appendChild(desc);
-    option.addEventListener("click", () => {
-      // Issue #97（U-06）：选中单源化（selectModelItem）——click 与键盘 Enter 同路径，
-      // #80 运行中可看不可选守卫内聚单源（双通道同判：运行时零 set_model 派发 + toast，
-      // 菜单开合/搜索/浏览不受影响）；idle 切换走 B-⑨ 既有 set_model 通道零改动。
-      selectModelItem(model);
-    });
-    return option;
-  };
-  // B-⑨ 置顶分组：pinned 命中项按配置序置顶（用户优先级序；重复引用去重；搜索过滤后仍按
-  // 命中归组；未配置/未命中 = 空分组零渲染——未在 modelsCache 的引用静默忽略不杜撰）
-  const pinnedRefs = [...new Set(pinnedModels)];
-  const pinnedSet = new Set(pinnedRefs);
-  const pinnedHits = pinnedRefs
-    .map((ref) => filtered.find((m) => `${m.provider}/${m.id}` === ref))
-    .filter((m): m is ModelSummary => m !== undefined);
-  const rest = filtered.filter((m) => !pinnedSet.has(`${m.provider}/${m.id}`));
-  if (pinnedHits.length > 0) {
-    const groupLabel = document.createElement("div");
-    groupLabel.className = "model-group-label";
-    groupLabel.textContent = "置顶";
-    modelMenuEl.appendChild(groupLabel);
-    for (const model of pinnedHits) modelMenuEl.appendChild(buildItem(model));
-    if (rest.length > 0) {
-      const allLabel = document.createElement("div");
-      allLabel.className = "model-group-label";
-      allLabel.textContent = "全部模型";
-      modelMenuEl.appendChild(allLabel);
-    }
-  }
-  for (const model of rest) modelMenuEl.appendChild(buildItem(model));
-}
-
-modelBtn.addEventListener("click", () => {
-  if (!modelMenuEl.hidden) {
-    closeModelMenu();
-    return;
-  }
-  modelMenuEl.hidden = false;
-  modelSearchText = ""; // 每次打开全新过滤面
-  syncModelMenuEntries(); // Issue #97（U-06）：开菜单即估键盘导航面（空集重估 → 默认高亮首项）
-  renderModelMenu(modelsCache);
-  post({ kind: "request_models" }); // 每次打开刷新列表（与状态栏/命令面板入口同源）
-  const search = document.getElementById("model-search") as HTMLInputElement | null;
-  search?.focus(); // 搜索框随打开即聚焦（键盘直达）；焦点回流由 Esc（#97 还焦模型钮）与外点关闭承接
-});
-
-// 点击菜单外区域 / Esc 关闭模型列表
-function handleModelMenuDismiss(target: EventTarget | null, key?: string): void {
-  if (modelMenuEl.hidden) return;
-  if (key === "Escape") {
-    closeModelMenu();
-    modelBtn.focus(); // Issue #97（U-06）：Esc 关闭后还焦模型钮（usage 卡 Esc 还焦先例同构——任意焦点位 Esc 同判）
-    return;
-  }
-  if (target instanceof Node && !modelMenuEl.contains(target) && !modelBtn.contains(target)) {
-    closeModelMenu();
-  }
-}
-
-document.addEventListener("click", (event) => handleModelMenuDismiss(event.target));
-// Issue #79：信息卡外点收起接线（与 model-menu dismiss 独立——卡与菜单非互斥开合）
 document.addEventListener("click", (event) => handleUsageCardDismiss(event.target));
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") handleModelMenuDismiss(null, "Escape");
@@ -2694,9 +2402,8 @@ function handleHostMessage(raw: unknown): void {
       // Issue #53 阶段三:粘贴徽标阈值(宿主传入;旧 host 不发 → 默认 15)
       if (typeof msg.pasteBadgeThreshold === "number") pasteBadgeThreshold = msg.pasteBadgeThreshold;
       // Issue #58 B-⑨ 预置 pin：宿主 config 载荷传入（阶段三同构）；旧 host 不发 → 缺省空数组 = 无置顶分组
-      pinnedModels = Array.isArray(msg.pinnedModels)
-        ? msg.pinnedModels.filter((p): p is string => typeof p === "string")
-        : [];
+      // 【M1 拆分】置顶态归属 ./main/modelMenu.ts（applyPinnedModelsConfig 单源）
+      applyPinnedModelsConfig(msg.pinnedModels);
       // Issue #106：字号两基号热更（null/缺省 = 继承态；设置屏 stepper 写入与外部直改同源双轨）
       applyFontScaleConfig(msg.fontSize, msg.monospaceFontSize);
       break;
@@ -2895,15 +2602,14 @@ function handleHostMessage(raw: unknown): void {
       break;
     }
     case "models_list": {
-      modelsCache = msg.models;
-      syncModelMenuEntries(); // Issue #97（U-06）：晚到/刷新重估键盘导航面（空集复位重估，高亮重置首项）
-      if (!modelMenuEl.hidden) {
-        // Issue #97：重渲染重建搜索框——焦点在菜单内则复位搜索框（键盘链不因数据刷新断链；
-        // B-⑨ 输入过滤面同款焦点保持口径。打开即 request_models → 每次开菜单必经此路径）
-        const focusInMenu = modelMenuEl.contains(document.activeElement);
-        renderModelMenu(modelsCache);
-        if (focusInMenu) refocusModelMenuSearch();
-      }
+      // Issue #97/#130：域面归 ./main/modelMenu.ts（applyModelsList 单源——晚到/刷新/#130 监视器补推共源；
+      // 重渲染重建搜索框——焦点在菜单内则复位搜索框，键盘链不因数据刷新断链）
+      applyModelsList(msg.models);
+      break;
+    }
+    case "model_pin_result": {
+      // Issue #132：域面归 ./main/modelMenu.ts（applyModelPinResult 单源：requestId 对账 + 权威态收敛/失败回滚 + 队列串行续派）
+      applyModelPinResult(msg);
       break;
     }
     case "usage_info": {

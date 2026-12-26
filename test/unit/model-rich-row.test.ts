@@ -262,7 +262,9 @@ describe("Issue #78 ④ B-⑨ 回归（set_model 通道 + pin 置顶零改动）
     sendModels(RICH_FULL);
     openMenu();
     const labels = [...modelMenuEl().querySelectorAll(".model-group-label")].map((n) => n.textContent);
-    expect(labels).toEqual(["置顶", "全部模型"]);
+    // 【批 M1 重锚（#131）】「全部模型」平铺头退役 → provider 分组头（置顶 google/flash 外
+    // 余项 anthropic/sonnet + openai/mini → 双组头，组间首次出现序）。
+    expect(labels).toEqual(["置顶", "anthropic", "openai"]);
     expect([...modelMenuEl().querySelectorAll(".model-item-name")][0].textContent).toContain("google/flash");
     expect([...modelMenuEl().querySelectorAll(".model-item")][0].querySelectorAll(".model-item-chip").length).toBeGreaterThan(0); // 置顶行富信息同构
     document.body.click();
@@ -287,8 +289,8 @@ describe("Issue #78 ⑤ 协议/翻译层源码锚", () => {
     const src = read("src/panel/messages.ts");
     const hostMembers = src.match(/export type HostToWebview[\s\S]*?export type WebviewToHost/)?.[0].match(/^\s+\| \{/gm)?.length ?? 0;
     const webviewMembers = src.match(/export type WebviewToHost[\s\S]*?export function isHostToWebview/)?.[0].match(/^\s+\| \{/gm)?.length ?? 0;
-    expect(hostMembers).toBe(28); // 扩容前亲数（config…file_list 28 成员）
-    expect(webviewMembers).toBe(25); // ready…run_shell 25 成员——本批零新成员
+    expect(hostMembers).toBe(29); // config…file_list 28 +【批 M1（TASK-074 §0，总调度裁决 2026-12-26）】model_pin_result 1
+    expect(webviewMembers).toBe(26); // ready…run_shell 25 +【批 M1】set_model_pin 1（#132 行内 pin 往返）
     expect(src).toContain("| { kind: \"usage_info\"; totalTokens: number | null; contextWindow: number | null; usage?: UsageBreakdown }");
   });
 });

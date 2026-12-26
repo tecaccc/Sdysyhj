@@ -189,8 +189,8 @@ describe("Issue #97 ② Enter 选中派发（与 click 路径同源）", () => {
     setRunState("idle");
   });
 
-  it("选中单源源码锚：click 与键盘 Enter 共用 selectModelItem（守卫内聚单源）", () => {
-    const src = read("webview/main.ts");
+  it("选中单源源码锚：click 与键盘 Enter 共用 selectModelItem（守卫内聚单源）【M1 拆分重锚：模型菜单域迁 webview/main/modelMenu.ts——锚文本不变，扫描面随迁】", () => {
+    const src = read("webview/main/modelMenu.ts");
     expect(src).toContain("function selectModelItem(model: ModelSummary): void");
     // click 接线与键盘 Enter 接线均指向单源（双通道同判——#80 守卫零复制粘贴分叉）
     expect(src).toContain("selectModelItem(model);");

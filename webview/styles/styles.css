@@ -2437,6 +2437,75 @@ pre code.hljs {
   color: var(--sd-fg-faint);
   padding: var(--sd-space-xs) var(--sd-space-sm) var(--sd-space-xs);
   user-select: none;
+  /* Issue 131：provider 组头 = 品牌图标 + 显示名（图标与文本同行）；置顶组头纯文本零受影响 */
+  display: flex;
+  align-items: center;
+  gap: var(--sd-space-xs);
+}
+
+/* Issue 131：组头品牌图标容器（128 providerIconNode 载体；行内 currentColor 随主题）。 */
+.model-group-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+/* Issue 133：搜索命中片段高亮段（textContent 分段拼接零 innerHTML——背景轻染 + 圆角）。 */
+.model-item-name-hl {
+  background: color-mix(in srgb, var(--sd-accent) 26%, transparent);
+  border-radius: var(--sd-radius-sm);
+}
+
+/* Issue 132：行内 pin 钮（行尾——勾选标记对侧；span[role=button] 载体不嵌套交互元素）。
+   未置顶半隐、置顶 accent 实亮（.is-pinned）；运行态随行锁定（aria-disabled——80 口径）。 */
+.model-item-pin {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 0 var(--sd-space-xs);
+  cursor: pointer;
+  opacity: 0.5;
+  color: var(--sd-fg-faint);
+}
+
+.model-item-pin:hover {
+  opacity: 0.85;
+}
+
+.model-item-pin.is-pinned {
+  opacity: 1;
+  color: var(--sd-accent);
+}
+
+.model-item-pin[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.3;
+}
+
+/* Issue 132：不可用置顶警示行（内联 SVG 警示三角 + 「ref · 当前不可用」；非交互行 faint 态）。 */
+.model-item-warn {
+  display: flex;
+  align-items: center;
+  gap: var(--sd-space-sm);
+  width: 100%;
+  padding: var(--sd-space-xs) var(--sd-space-sm);
+  color: var(--sd-fg-faint);
+  font-size: var(--sd-font-xs);
+  user-select: none;
+}
+
+.model-item-warn-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--sd-warning);
+  flex-shrink: 0;
+}
+
+.model-item-warn-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* B-⑨ 运行中菜单整体 wait 态（仅样式：cursor wait + opacity .62——A-② #model-selector.running 同口径，

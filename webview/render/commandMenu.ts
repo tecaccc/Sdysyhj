@@ -55,6 +55,22 @@ export class CommandMenuState {
     this.move(1);
   }
 
+  /** Issue #134：Home——高亮直达首项（模型菜单键盘协议补全；纯追加公开方法，
+   * cmd/file/model 三消费面既有行为零变化）。菜单未打开/无项时无操作。 */
+  moveFirst(): void {
+    if (!this.open) return;
+    if (this.items.length === 0) return;
+    this.highlighted = 0;
+  }
+
+  /** Issue #134：End——高亮直达末项（同 moveFirst 纯追加口径）。 */
+  moveLast(): void {
+    if (!this.open) return;
+    const count = this.items.length;
+    if (count === 0) return;
+    this.highlighted = count - 1;
+  }
+
   /** Esc / 选中后关闭：不发送、不改输入文本。 */
   close(): void {
     this.open = false;

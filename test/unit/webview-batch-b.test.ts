@@ -329,7 +329,9 @@ describe("B-⑨ 预设 pin：置顶分组（config.pinnedModels 载荷透传）"
     sendModels(MODELS_FIXTURE);
     modelBtnEl().click();
     const labels = [...modelMenuEl().querySelectorAll(".model-group-label")].map((n) => n.textContent);
-    expect(labels).toEqual(["置顶", "全部模型"]);
+    // 【批 M1 重锚（#131）】「全部模型」平铺头退役 → provider 分组头（品牌图标 + 显示名）；
+    // pin 命中外唯一余项 mock/alpha → 单 mock 组头。
+    expect(labels).toEqual(["置顶", "mock"]);
     const items = [...modelMenuEl().querySelectorAll(".model-item-name")].map((n) => n.textContent);
     // 配置序置顶（sonnet 先于 beta，非 modelsCache 序）
     expect(items[0]).toContain("anthropic/sonnet");
@@ -349,20 +351,28 @@ describe("B-⑨ 预设 pin：置顶分组（config.pinnedModels 载荷透传）"
     sendConfig(); // 不携带 pinnedModels 字段
     sendModels(MODELS_FIXTURE);
     modelBtnEl().click();
-    expect(modelMenuEl().querySelectorAll(".model-group-label").length).toBe(0);
+    // 【批 M1 重锚（#131）】无置顶时不再平铺——全部段按 provider 归组（mock → anthropic，
+    // 组间首次出现序）；「无置顶分组」语义 = 「置顶」组头零渲染（pin 语义面零变化）。
+    const labels = [...modelMenuEl().querySelectorAll(".model-group-label")].map((n) => n.textContent);
+    expect(labels).toEqual(["mock", "anthropic"]);
+    expect(labels).not.toContain("置顶");
     expect(modelMenuEl().querySelectorAll(".model-item").length).toBe(3);
     document.body.click();
   });
 
-  it("未命中引用静默忽略 + 重复引用去重（不杜撰不重复）", () => {
+  it("【批 M1 重锚（#132）】不可用引用警示行呈现 + 重复引用去重（静默忽略 → 警示行可见）", () => {
     sendConfig(["mock/alpha", "不存在/provider", "mock/alpha"]);
     sendModels(MODELS_FIXTURE);
     modelBtnEl().click();
     const labels = [...modelMenuEl().querySelectorAll(".model-group-label")].map((n) => n.textContent);
-    expect(labels).toEqual(["置顶", "全部模型"]); // 有命中即分组（未命中忽略）
+    // 【批 M1 重锚（#131/#132）】全部段 provider 归组 + 不可用置顶引用不再静默忽略——
+    // 置顶区警示行（.model-item-warn，「ref · 当前不可用」）呈现（Issue 132 验收 2）。
+    expect(labels).toEqual(["置顶", "mock", "anthropic"]);
     const pinnedNames = [...modelMenuEl().querySelectorAll(".model-item-name")].map((n) => n.textContent);
     expect(pinnedNames.filter((t) => t.includes("mock/alpha")).length).toBe(1); // 重复去重
-    expect(modelMenuEl().querySelectorAll(".model-item").length).toBe(3); // 非命中仍归全部
+    expect(modelMenuEl().querySelectorAll(".model-item").length).toBe(3); // 命中行三（警示行非 .model-item）
+    const warns = [...modelMenuEl().querySelectorAll(".model-item-warn")].map((w) => w.textContent);
+    expect(warns).toEqual(["不存在/provider · 当前不可用"]); // 警示行（零 emoji——SVG 警示三角）
     document.body.click();
   });
 
@@ -375,12 +385,16 @@ describe("B-⑨ 预设 pin：置顶分组（config.pinnedModels 载荷透传）"
     search.dispatchEvent(new Event("input", { bubbles: true }));
     // 过滤后 beta（pin 命中）置顶，alpha 归全部
     const labels = [...modelMenuEl().querySelectorAll(".model-group-label")].map((n) => n.textContent);
-    expect(labels).toEqual(["置顶", "全部模型"]);
+    // 【批 M1 重锚（#131）】「全部模型」头 → provider 组头（余项 mock/alpha → mock 组）。
+    expect(labels).toEqual(["置顶", "mock"]);
     expect([...modelMenuEl().querySelectorAll(".model-item-name")][0].textContent).toContain("mock/beta");
-    // 过滤掉全部 pin 命中 → 分组零渲染（空分组不杜撰）
+    // 过滤掉全部 pin 命中 → 「置顶」组头零渲染（空分组不杜撰；provider 组头随命中项保留——
+    // 【批 M1 重锚（#131）】平铺时代零组头判定退役，组头存在性 = 命中行存在性）。
     search.value = "alpha";
     search.dispatchEvent(new Event("input", { bubbles: true }));
-    expect(modelMenuEl().querySelectorAll(".model-group-label").length).toBe(0);
+    const labels2 = [...modelMenuEl().querySelectorAll(".model-group-label")].map((n) => n.textContent);
+    expect(labels2).toEqual(["mock"]);
+    expect(labels2).not.toContain("置顶");
     document.body.click();
   });
 

@@ -161,6 +161,19 @@ export type HostToWebview =
   | { kind: "input_prefill"; text: string }
   | { kind: "commands"; commands: SlashCommandInfo[] }
   | { kind: "models_list"; models: ModelSummary[] }
+  | {
+      /** Issue #132：set_model_pin 回执（requestId 关联往返；协议扩容经总调度裁决 2026-12-26，
+       * 成员形态 = Issue 正文权威口径——新增 union 成员先例见 settings/shell 域多例，
+       * 字段清单登记于任务单 TASK-074 §0）。ok=true 携更新后全量权威 pinnedModels
+       * （webview 即时对账收敛）；ok=false 零写入（webview 按失败回滚 + toast，30s 超时兑底）。 */
+      kind: "model_pin_result";
+      /** 关联的 set_model_pin.requestId（回执对账键） */
+      requestId: string;
+      /** 写入结果（false = 校验失败/配置写入失败，零存储变更） */
+      ok: boolean;
+      /** 更新后全量置顶引用（「provider/modelId」数组；ok=false 缺省不携带） */
+      pinnedModels?: string[];
+    }
   /** Issue #79（成员扩字段非新 union 成员，先例 = config.pinnedModels/file_ref.source）：
    * 最近一条助手消息的全量 Usage 明细（captureUsage 全量捕获）；缺省 = 旧宿主/无四维快照 →
    * 信息卡明细行静默不渲染（标题行/计量表面不受影响）。 */
@@ -256,6 +269,21 @@ export type WebviewToHost =
   | { kind: "request_commands" }
   | { kind: "request_models" }
   | { kind: "set_model"; provider: string; modelId: string }
+  | {
+      /** Issue #132：模型置顶行内管理（菜单内 pin/unpin 钮；协议扩容经总调度裁决
+       * 2026-12-26，新增 union 成员 + 字段清单登记于任务单 TASK-074 §0）。
+       * 宿主 = 校验 → 更新 sdysyhj.pinnedModels（Global 作用域）→ 回发 model_pin_result
+       * + pushWebviewConfig 既有广播；webview 侧乐观更新 + 30s 超时回滚（队列串行派发）。 */
+      kind: "set_model_pin";
+      /** 往返对账 id（webview crypto.randomUUID 生成；model_pin_result.requestId 同值回携） */
+      requestId: string;
+      /** 模型 provider（与 models_list 同源字段） */
+      provider: string;
+      /** 模型 id */
+      modelId: string;
+      /** true = 置顶（追加序 = 优先级序末位）；false = 取消置顶 */
+      pinned: boolean;
+    }
   | { kind: "switch_session"; sessionPath: string }
   | { kind: "request_compact" } // Issue #58 B-⑧：一键压缩入口（协议第三增，阶段四 sessions_list/switch_session 演进先例；恰一条新成员）
   | { kind: "update_setting"; key: string; value: SettingsValue; scope: SettingsScope } // Issue #59：settings 读写协议 ③/④ —— 写入通道（作用域路由规则②/③在宿主解析）

@@ -15,7 +15,7 @@ import type { SdysyhjConfig } from "../util/config";
 import type { Logger } from "../util/log";
 import { SessionFileWatcher, defaultSessionsRoot, encodeSessionDirName, listSessions, mostRecentSession } from "../session/sessionStore";
 import { firstLine, truncateToTail } from "../util/text";
-import { isHostToWebview, type HostToWebview, type SessionSidebarItem, type SettingsItemState, type SettingsScope, type SettingsValue, type WebviewToHost } from "./messages";
+import { isHostToWebview, type HostToWebview, type ModelSummary, type SessionSidebarItem, type SettingsItemState, type SettingsScope, type SettingsValue, type WebviewToHost } from "./messages";
 import type { ModelInfo } from "../bridge/protocol";
 
 /**
@@ -32,6 +32,15 @@ export type { StartupError } from "./hostActions";
 
 /** Issue #58 C-⑩：! shell 直通执行超时上限（spec「如 30s」定值；超时 SIGTERM 终止）。 */
 const SHELL_TIMEOUT_MS = 30_000;
+
+// ---------- Issue #130：模型列表空态自动补推（request_models 退避重试 + 启动监视器） ----------
+
+/** Issue #130：request_models 空结果请求内退避重试梯子（spec 定值 500/1500ms 两档；
+ * 任一档非空即回发，梯子耗尽仍空则如实回空，不杜撞）。 */
+const MODELS_RETRY_DELAYS_MS: readonly number[] = [500, 1500];
+/** Issue #130：启动监视器轮询梯子（指数退避 750→8000ms 封顶，五档后一次性收尾；
+ * 只读 RPC 不干扰运行中会话；观察到非空即补发 models_list 并停——防重复推送）。 */
+const MODELS_MONITOR_DELAYS_MS: readonly number[] = [750, 1500, 3000, 5000, 8000];
 
 // ---------- Issue #59：内置设置屏（settings 读写宿主面） ----------
 
@@ -114,6 +123,13 @@ export class ChatPanel implements vscode.WebviewViewProvider {
   private shellSessionChanged = false;
   /** shell 执行序（宿主单源执行 id：shell-1…）。 */
   private shellSeq = 0;
+
+  // ---------- Issue #130：模型列表空态自动补推宿主面 ----------
+
+  /** 非空 models_list 已推送（request_models/监视器共源置位；监视器防重复推送停条件）。 */
+  private modelsNonEmptyPushed = false;
+  /** 启动监视器在途定时器（null = 空闲/已收尾；ready 重发防双启）。 */
+  private modelsMonitorTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -261,6 +277,9 @@ export class ChatPanel implements vscode.WebviewViewProvider {
           this.activeSessionId = mostRecentSession(this.cwd, this.sessionsRoot)?.id ?? null;
         }
         this.pushSessionsList();
+        // Issue #130：panel ready 后启动一次性模型可用性监视器（指数退避轮 listModels，
+        // 观察到非空即补发 models_list——auth 后补场景下用户无需重开菜单/重载窗口）。
+        this.startModelsMonitor();
         break;
       }
       case "prompt":
@@ -317,24 +336,20 @@ export class ChatPanel implements vscode.WebviewViewProvider {
       }
       case "request_models": {
         // FR-MOD-01③：底部内联选择器的列表数据（与状态栏/命令面板入口同一通道 listModels）
+        // Issue #130：空结果请求内退避重试（500/1500ms 两档，任一非空即回发；仍空如实回空）。
         // Issue #78：翻译层全量透传（pi Model → ModelSummary 一对一映射）——富信息四字段
         // （contextWindow/cost.input/output/input 模态）在此前被丢弃（chatPanel 翻译层丢弃面）；
         // cost/input 未入 bridge ModelInfo 类型面 → 本地结构性拓宽（protocol.ts 不在本批写域，
         // pi-ai types.d.ts 亲证字段名对齐），缺省静默不携带（旧 pi 不发 → webview chip 不渲染）。
-        const models = (await this.bridge.listModels()) as RichModelInfo[];
-        this.post({
-          kind: "models_list",
-          models: models.map((m) => ({
-            id: m.id,
-            provider: m.provider,
-            name: m.name,
-            reasoning: m.reasoning,
-            ...(typeof m.contextWindow === "number" ? { contextWindow: m.contextWindow } : {}),
-            ...(typeof m.cost?.input === "number" ? { costInput: m.cost.input } : {}),
-            ...(typeof m.cost?.output === "number" ? { costOutput: m.cost.output } : {}),
-            ...(Array.isArray(m.input) ? { inputs: m.input } : {}),
-          })),
-        });
+        await this.requestModelsWithRetry();
+        break;
+      }
+      case "set_model_pin": {
+        // Issue #132：行内 pin/unpin —— 校验 → 更新 sdysyhj.pinnedModels（Global 作用域）
+        // → 回发 model_pin_result + pushWebviewConfig 既有广播通道（零新建存储）。失败回发
+        // ok:false（webview 即时回滚 + toast；30s 超时兑底）——不经 guard error 卡：回执通道
+        // 自带失败面，避免双错误面叠加（裁决留痕：任务单 TASK-074 §2-#132）。
+        await this.applyModelPin(msg);
         break;
       }
       case "set_model":
@@ -423,6 +438,123 @@ export class ChatPanel implements vscode.WebviewViewProvider {
         break;
       default:
         break;
+    }
+  }
+
+  // ---------- Issue #130：模型列表空态自动补推（request_models 重试 + 启动监视器宿主面） ----------
+
+  /** listModels 安全包装：RPC 失败收敛为空列表 + 日志留痕（不炸消息循环；空与失败同走补推路径）。 */
+  private async fetchModelsSafe(): Promise<RichModelInfo[]> {
+    try {
+      return (await this.bridge.listModels()) as RichModelInfo[];
+    } catch (err) {
+      this.logger.warn(`listModels 失败（Issue #130 补推面按空处理）：${err instanceof Error ? err.message : String(err)}`);
+      return [];
+    }
+  }
+
+  /** Issue #78 翻译层（RichModelInfo → ModelSummary 一对一映射；缺省字段静默不携带）。 */
+  private toModelSummaries(models: RichModelInfo[]): ModelSummary[] {
+    return models.map((m) => ({
+      id: m.id,
+      provider: m.provider,
+      name: m.name,
+      reasoning: m.reasoning,
+      ...(typeof m.contextWindow === "number" ? { contextWindow: m.contextWindow } : {}),
+      ...(typeof m.cost?.input === "number" ? { costInput: m.cost.input } : {}),
+      ...(typeof m.cost?.output === "number" ? { costOutput: m.cost.output } : {}),
+      ...(Array.isArray(m.input) ? { inputs: m.input } : {}),
+    }));
+  }
+
+  /** Issue #130：models_list 组帧单源（request_models/监视器共源；非空置位防重推标志）。 */
+  private postModelsList(models: RichModelInfo[]): void {
+    const summaries = this.toModelSummaries(models);
+    if (summaries.length > 0) this.modelsNonEmptyPushed = true;
+    this.post({ kind: "models_list", models: summaries });
+  }
+
+  /** Issue #130：request_models 处理器主体——空结果退避重试梯子（首查 → +500ms → +1500ms；
+   * 任一次非空即组帧回发，梯子耗尽仍空则如实回空，不杜撞）。 */
+  private async requestModelsWithRetry(): Promise<void> {
+    let models = await this.fetchModelsSafe();
+    for (const delay of MODELS_RETRY_DELAYS_MS) {
+      if (models.length > 0) break;
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      models = await this.fetchModelsSafe();
+    }
+    this.postModelsList(models);
+  }
+
+  /** Issue #130：启动监视器（ready 后一次性；ready 重发在途防双启）。 */
+  private startModelsMonitor(): void {
+    if (this.modelsMonitorTimer !== null) return;
+    this.scheduleModelsMonitorPoll(0);
+  }
+
+  private scheduleModelsMonitorPoll(step: number): void {
+    if (step >= MODELS_MONITOR_DELAYS_MS.length) return; // 一次性监视任务：梯子耗尽即收
+    this.modelsMonitorTimer = setTimeout(() => {
+      this.modelsMonitorTimer = null;
+      void this.pollModelsMonitor(step);
+    }, MODELS_MONITOR_DELAYS_MS[step]);
+  }
+
+  /** Issue #130：监视器单轮——已推过非空即停（防重复推送）；非空即补发后自停；
+ * 仍空则续排下一档（只读 RPC，不干扰运行中会话）。 */
+  private async pollModelsMonitor(step: number): Promise<void> {
+    if (this.modelsNonEmptyPushed) return;
+    const models = await this.fetchModelsSafe();
+    if (models.length > 0) {
+      this.postModelsList(models); // 置位 modelsNonEmptyPushed（组帧单源）
+      return;
+    }
+    this.scheduleModelsMonitorPoll(step + 1);
+  }
+
+  // ---------- Issue #132：模型置顶行内管理宿主面 ----------
+
+  /** sdysyhj.pinnedModels 配置读取（非法项静默剔除；与 package.json 声明同源键）。 */
+  private readPinnedModelsConfig(): string[] {
+    return (vscode.workspace.getConfiguration("sdysyhj").get<unknown[]>("pinnedModels", []) ?? []).filter(
+      (p): p is string => typeof p === "string" && p.trim().length > 0
+    );
+  }
+
+  /** Issue #132：set_model_pin 宿主处理——校验 → 更新 Global 配置 → 回执 + config 广播。 */
+  private async applyModelPin(msg: { requestId: string; provider: string; modelId: string; pinned: boolean }): Promise<void> {
+    const reply = (ok: boolean, pinnedModels?: string[]): void => {
+      this.post({
+        kind: "model_pin_result",
+        requestId: msg.requestId,
+        ok,
+        ...(pinnedModels !== undefined ? { pinnedModels } : {}),
+      });
+    };
+    if (
+      typeof msg.provider !== "string" ||
+      msg.provider.length === 0 ||
+      typeof msg.modelId !== "string" ||
+      msg.modelId.length === 0 ||
+      typeof msg.pinned !== "boolean"
+    ) {
+      this.logger.warn(`模型置顶请求参数非法（Issue #132，零写入）：${String(msg.provider)}/${String(msg.modelId)}`);
+      reply(false);
+      return;
+    }
+    const ref = `${msg.provider}/${msg.modelId}`;
+    try {
+      const current = this.readPinnedModelsConfig();
+      const next = msg.pinned
+        ? [...current.filter((r) => r !== ref), ref] // 追加序 = 置顶优先级序末位；重复引用幂等
+        : current.filter((r) => r !== ref);
+      await vscode.workspace.getConfiguration("sdysyhj").update("pinnedModels", next, vscode.ConfigurationTarget.Global);
+      this.logger.info(`模型置顶更新（Issue #132）：${msg.pinned ? "pin" : "unpin"} ${ref} → [${next.join(", ")}] @global`);
+      reply(true, next);
+      this.pushWebviewConfig(); // 既有广播通道（config.pinnedModels 权威快照）
+    } catch (err) {
+      this.logger.error(`模型置顶写入失败（Issue #132）：${err instanceof Error ? err.message : String(err)}`);
+      reply(false);
     }
   }
 
@@ -602,9 +734,8 @@ export class ChatPanel implements vscode.WebviewViewProvider {
     // Issue #53 阶段三:粘贴徽标阈值(chatPanel 配置读取路径;SdysyhjConfig 未扩字段,直取工作区配置)
     const pasteBadge = vscode.workspace.getConfiguration("sdysyhj").get<number>("pasteBadgeThreshold", 15);
     // Issue #58 B-⑨:预置 pin 直取工作区配置(阶段三同构,SdysyhjConfig 不扩字段;非法项静默剔除)
-    const pinnedModels = (vscode.workspace.getConfiguration("sdysyhj").get<unknown[]>("pinnedModels", []) ?? []).filter(
-      (p): p is string => typeof p === "string" && p.trim().length > 0
-    );
+    // Issue #132：读取收敛 readPinnedModelsConfig 单源（与 applyModelPin 同源，行为零变化）
+    const pinnedModels = this.readPinnedModelsConfig();
     this.post({
       kind: "config",
       tailLines: config.outputTailLines,
@@ -738,6 +869,11 @@ export class ChatPanel implements vscode.WebviewViewProvider {
   }
 
   dispose(): void {
+    // Issue #130：启动监视器定时器随面板生命周期回收（在途轮次天折，零残留）
+    if (this.modelsMonitorTimer !== null) {
+      clearTimeout(this.modelsMonitorTimer);
+      this.modelsMonitorTimer = null;
+    }
     for (const d of this.disposables) {
       d.dispose();
     }
