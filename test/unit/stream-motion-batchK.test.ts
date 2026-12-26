@@ -140,10 +140,10 @@ describe("Issue #174 组 1：入场 animation 自管终态（类滞留 ≠ 透�
     expect(MOTION_ENTER_CLASS_FALLBACK_MS).toBe(TEST_EXPECTED_ENTER_FALLBACK_MS); // P-18 锚定核对
   });
 
-  it("③ 连续开合零 sd-motion-in 残留（入场 × 出场交替 3 轮——兜底定时器全程排空）", () => {
+  it("③ 连续开合零 sd-motion-in 残留（入场 × 出场交替 10 轮——r31 注记重锚 Issue #174 验收②字面口径;兜底定时器全程排空）", () => {
     const el = document.createElement("div");
     document.body.appendChild(el);
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 10; i++) {
       motionEnter(el);
       expect(el.classList.contains("sd-motion-in")).toBe(true);
       let closed = false;
@@ -283,8 +283,8 @@ describe("Issue #174 组 2：流式中模型菜单开合全链路（透明态修
     expect(modelMenuEl().hidden).toBe(true);
   });
 
-  it("③ 连续开合零 sd-motion-in 残留（3 轮——出场兜底 80ms + 入场兜底 200ms 全程排空）", async () => {
-    for (let i = 0; i < 3; i++) {
+  it("③ 连续开合零 sd-motion-in 残留（10 轮——r31 注记重锚字面口径;出场兜底 80ms + 入场兜底 200ms 全程排空）", async () => {
+    for (let i = 0; i < 10; i++) {
       modelBtnEl().click(); // 开
       expect(modelMenuEl().classList.contains("sd-motion-in")).toBe(true);
       if (i === 0) {
