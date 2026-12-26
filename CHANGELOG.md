@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.1.44 — 模型UX+品牌解析链批 M2(#135~#142)
+
+- **模型切换乐观更新**(#135):选中即改本地态 + 失败回滚通道 + R-79 双失败交错修复(并行审计发现在途快照面,当批修复)
+- **命令面板 cycleModel**(#136):可用模型间循环切换 + ctrl+alt+m 键位
+- **命令面板 openModelsJson**(#137):一键打开 pi models.json + 缺失引导提示
+- **新会话默认模型配置**(#138):sdysyhj.defaultModel(空 = 不干预,两入口单源)
+- **品牌图标双注册表**(#139):provider 别名五族 + 模型名级注册(规范化子串匹配,生成器重生成)
+- **品牌图标五级解析链**(#140):synthetic→openrouter 上游透出→模型名级→provider 级→兜底
+- **品牌图标兜底升级与解析缓存**(#141):首字母兜底 + provider\0model 结果缓存(4096 全清)
+- **品牌图标渲染面微对齐**(#142):data-provider-icon 调试属性 + PROVIDER_ICON_SIZE=13 单源
+- 协议扩容:HostToWebview 29→30(set_model_failed{provider,modelId,detail?}),WebviewToHost 零新
+- 追溯:任务单 TASK-075;核验 report-batchM2-t135-142 PASS(r27 干净检出;12 轮变异全红;对抗回归 153 例;md5 生成器复现逐字节一致;P-08 pi 1.12.0 漂移留痕)
+
 ## 0.1.43 — 模型菜单核心五连批 M1(#130~#134)
 
 - **模型列表空态自动补推**(#130):request_models 空结果重试梯[500,1500]ms + ready 监视器五档梯 750→8000ms + modelsNonEmptyPushed 单源防重推 + dispose 回收
