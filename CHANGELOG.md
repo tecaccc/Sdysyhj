@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.47 — 输入框面批 M5 七连·roadmap 收官批(#166~#172)
+
+- **自定义撤销历史**(#166):双栈深 200+键盘接管+同类型合并 amend;程序化 record 六接线;草稿双向保栈
+- **输入框高度缓动**(#167):WAAPI 平滑动画 180ms token(#117 高度模型增强;关动效跳过)
+- **光标形态可配**(#168):line/underline/block × 闪烁速度(caret-shape 原生优先+自绘兜底)
+- **富占位符**(#169):markdown 粗体子集(零 innerHTML)+状态化占位族+i18n 7 键
+- **键位可配+右键菜单**(#170):发送/插话键三选+就地改键+Tab 双语义+IME 守卫
+- **粘贴路由增强**(#171):四路优先级(图片>路径列表>长文>文本)+图片附件通道(attach_image/image_ref 往返+@file 组帧+vision 引导)
+- **空态 ghost 后续提示**(#172):one-shot pi 生成(模型透传+上下文内嵌)+Tab 接受+requestId 竞态丢弃+opt-in 开关
+- 宿主四点承接+空载荷守卫:attach_image 暂存/one-shot 生成/@file 拼接/config 五键热推送
+- r30 F-1/F-2 当批回补:extension.ts 五键热更+宿主缝六例新簿(收官批零留缝)
+- 协议扩容:W→H 28→30(attach_image/request_prompt_suggestion)+H→W 30→32(image_ref/prompt_suggestion)+成员扩字段 7
+- 追溯:任务单 TASK-079;核验 report-batchM5-t166-172 PASS(r30;8 轮变异;协议 30/32 python 亲数;研发 7/7·16 红独立复现逐轮全等;F-1/F-2 当批回补闭环)
+- **本批完成 = roadmap 43 张全清(#130~#172),v0.1.43~v0.1.47 五连发版**
+
 ## 0.1.46 — 打磨面批 M4 十连(#156~#165)
 
 - **动效 token 体系**(#156):入/出场时长两档+位移+九族时长 token+四弹层出入场编排类+散落时长字面全量收敛
