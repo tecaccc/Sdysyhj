@@ -46,4 +46,13 @@ export class FollowState {
   shouldAutoScroll(): boolean {
     return this.running && this.following;
   }
+
+  /** Issue #173（批 K）：渲染点跟随推进决策——内容**增长才推进**（增量补偿），收缩保持视口不动。
+   *  增长推进 = 滚到新底（新底 = 旧底 + 增量，视口底缘随内容底缘下移——与既有“保持底部”
+   *  锚定等价）；收缩保持 = 尾段占位切换/收养定型/重排紧凑化（KaTeX 成形等）不反拉视口，
+   *  跟随期零上跳（渲染类高度变化不再逐 mutation 硬设 scrollTop——#173 根因一）。
+   *  高度度量与增长判定由接线层（main.ts）承担，本方法仅消费布尔方向。 */
+  shouldAdvanceFollowOnRender(contentGrew: boolean): boolean {
+    return this.shouldAutoScroll() && contentGrew;
+  }
 }

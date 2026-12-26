@@ -420,21 +420,21 @@ class TextBlockView extends BlockView implements StreamTextHost {
     detailsOpen.forEach((open, i) => {
       if (i < detailsList.length) detailsList[i].open = open;
     });
-    // Issue #150：尾段行数占位（data-tail-lines + --sd-tail-lines——流式中后续内容高度预估；
-    // 尾段 commit 后随 completeForAdoption/renderFullFallback 清场，零双重计入）。
-    const tailLines = tail.length === 0 ? 0 : tail.split("\n").length;
-    mdEl.dataset.tailLines = String(tailLines);
-    mdEl.style.setProperty("--sd-tail-lines", String(tailLines));
+    // Issue #173（批 K）：尾段行数占位（data-tail-lines + --sd-tail-lines 容器级 ::after 预留）
+    // 退役——换行数代理 ≠ 视觉高度且与尾段实渲染内容双重计入：逐帧随换行步进膨胀、块提交
+    // 时整体塌缩，跟随滚动硬设 scrollTop 即把该振荡放大为视口反复上跳（#173 根因二）。
+    // 收紧后占位语义 = 尾段以实渲染内容承载自身高度（commitStable 对同文本重解析高度等价，
+    // 提交点零高度断崖）；稳定块 data-lines 下限占位（#150 提交锚）保持不动。
   }
 
   /** Issue #148 二档 legacy 全量重渲染（现有全量重排路径保留为降级二档），
-   *  焦点/交互态元素经 preserveFocusDuring 不被重建打断。 */
+   *  焦点/交互态元素经 preserveFocusDuring 不被重建打断。【批 K/#173】尾段占位已退役
+   *  （renderTailText 注）——本路径零占位清场动作。 */
   renderFullFallback(text: string): void {
     this.preserveFocusDuring(() => {
       this.mdEl.innerHTML = renderMarkdown(text);
       this.stableCount = this.mdEl.childNodes.length;
     });
-    this.clearTailReservation();
   }
 
   /** Issue #148 三档纯文本兜底：textContent 形态 + <wbr> 逐段拼接（零 HTML 解析——
@@ -447,7 +447,6 @@ class TextBlockView extends BlockView implements StreamTextHost {
       this.mdEl.appendChild(document.createTextNode(text.slice(i, i + CHUNK)));
     }
     this.stableCount = this.mdEl.childNodes.length;
-    this.clearTailReservation();
   }
 
   /** Issue #149：权威完成态比对（trim 归一；挂起尾段渲染先落地——收养判据 = DOM 现时
@@ -459,19 +458,14 @@ class TextBlockView extends BlockView implements StreamTextHost {
   }
 
   /** Issue #149 收养收尾：降格 pending 代码块恢复上色签名（独立 200ms 定时器一次性上色
-   *  ——收养路径零重排，上色复用 #147 基础设施）+ 尾段占位清场（零双重计入）。 */
+   *  ——收养路径零重排，上色复用 #147 基础设施）。【批 K/#173】尾段占位已退役（renderTailText
+   *  注）——本路径零占位清场动作，收养收尾面随之收敛。 */
   completeForAdoption(): void {
     for (const block of this.mdEl.querySelectorAll("pre.code-block[data-code-block-pending]")) {
       if (block instanceof HTMLPreElement) armPendingHighlightFromDom(block);
     }
-    this.clearTailReservation();
   }
 
-  /** Issue #150：尾段行数占位清场（commit 后占位由块级 data-lines 承接，容器级残留零计入）。 */
-  private clearTailReservation(): void {
-    delete this.mdEl.dataset.tailLines;
-    this.mdEl.style.removeProperty("--sd-tail-lines");
-  }
   private preserveFocusDuring(render: () => void): void {
     const FOCUSABLE = "a[href], button, summary, details, [tabindex]";
     const active = document.activeElement;

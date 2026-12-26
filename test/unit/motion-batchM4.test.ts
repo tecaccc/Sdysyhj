@@ -2,7 +2,8 @@
 //   ① #157 三层动效门控——OS 正向查询（matchMedia 桩双态）+ 宿主开关（body.sd-motion-off）
 //     + 切换瞬间抑制（在播出场登记项即时收敛）；
 //   ② #158 出入场编排协议——出场 transitionend 校验（target/属性名，冒泡误判防）+ 80ms 超时
-//     兜底 + 门控关零延迟回调 + 入场 rAF 批量（同帧多元素单批）+ 强制布局；
+//     兜底 + 门控关零延迟回调 +【批 K/#174 重锚】入场 animation 自管终态（animationend
+//     校验摘类 + 200ms 兜底定时器——rAF 批量/强制布局随 transition 形态退役）；
 //   ③ #156 动效 token 族——入/出场时长与位移 token 定义恰一处 + 弹层家族 origin/位移分档 +
 //     时长字面收敛（token 单一真源）；
 //   ④ #159 状态活着动效族——光标非对称眨眼关键帧 + thinking 呼吸/完成收束/命中 flash（0.9s）；
@@ -30,6 +31,7 @@ import {
   countWords,
   flashHit,
   HIT_FLASH_MS,
+  MOTION_ENTER_CLASS_FALLBACK_MS,
   MOTION_EXIT_FALLBACK_MS,
   motionEnabled,
   motionEnter,
@@ -178,29 +180,43 @@ describe("Issue #158 出入场编排协议", () => {
     expect(count).toBe(1);
   });
 
-  it("入场批量：同帧多元素单 rAF 批（强制布局后摘起始类——批量防逐帧布局抖动）", () => {
+  it("【批 K/#174 重锚】入场编排：animation 自管终态——起始类挂载 + animationend 校验摘类 + 兜底定时器双路径", () => {
     stubMatchMedia(true);
-    const queue: Array<(t: number) => void> = [];
-    vi.stubGlobal("requestAnimationFrame", (cb: (t: number) => void) => {
-      queue.push(cb);
-      return queue.length;
-    });
-    const track = vi.spyOn(Element.prototype, "getBoundingClientRect");
     const a = document.createElement("div");
     const b = document.createElement("div");
     document.body.append(a, b);
     motionEnter([a, b]);
-    expect(a.classList.contains("sd-motion-in")).toBe(true); // 起始态类在位（帧回调前）
+    expect(a.classList.contains("sd-motion-in")).toBe(true); // 起始态类在位（动画在途）
     expect(b.classList.contains("sd-motion-in")).toBe(true);
-    expect(queue.length).toBe(1); // 单 rAF 批（同帧多元素一回调）
-    const batch = queue.splice(0);
-    for (const cb of batch) cb(0);
-    expect(a.classList.contains("sd-motion-in")).toBe(false); // 强制布局后终态
+    // animationend 校验：子元素冒泡 / 异动画名不误判摘类
+    const child = document.createElement("span");
+    a.appendChild(child);
+    child.dispatchEvent(new Event("animationend", { bubbles: true }));
+    expect(a.classList.contains("sd-motion-in")).toBe(true);
+    a.dispatchEvent(new Event("animationend")); // jsdom Event 无 animationName 面 → 非 sd-pop-in 摘类不触发
+    expect(a.classList.contains("sd-motion-in")).toBe(true);
+    // 本体 sd-pop-in 动画完成 → 摘类（重触发就绪）
+    const endEvent = new Event("animationend");
+    Object.defineProperty(endEvent, "animationName", { value: "sd-pop-in" });
+    a.dispatchEvent(endEvent);
+    expect(a.classList.contains("sd-motion-in")).toBe(false);
+    // 兜底定时器路径：animationend 未达（jsdom/隐藏窗无动画推进）→ +200ms 兜底摘类
+    vi.advanceTimersByTime(MOTION_ENTER_CLASS_FALLBACK_MS);
     expect(b.classList.contains("sd-motion-in")).toBe(false);
-    expect(track.mock.calls.length).toBe(2); // 逐元素强制布局（同帧批量共享）
-    // 追加入场：新批一次 rAF（批队列不跨帧合并）
-    motionEnter(a);
-    expect(queue.length).toBe(1);
+  });
+
+  it("【批 K/#174】入场幂等重挂：在位类先摘 + 强制布局再挂（快速重开动画重启起点确定）", () => {
+    stubMatchMedia(true);
+    const el = document.createElement("div");
+    document.body.appendChild(el);
+    motionEnter(el);
+    expect(el.classList.contains("sd-motion-in")).toBe(true);
+    const track = vi.spyOn(Element.prototype, "getBoundingClientRect");
+    motionEnter(el); // 类在位重挂：摘 + 强制布局 + 复挂（flashHit 重挂同构）
+    expect(track.mock.calls.length).toBe(1);
+    expect(el.classList.contains("sd-motion-in")).toBe(true); // 复挂在位（重启就绪）
+    vi.advanceTimersByTime(MOTION_ENTER_CLASS_FALLBACK_MS);
+    expect(el.classList.contains("sd-motion-in")).toBe(false); // 兜底摘类收敛
   });
 
   it("门控关入场 = 零动作（元素直呈自然态，零起始类零 rAF）", () => {
@@ -247,7 +263,10 @@ describe("Issue #156 动效 token 族补全（静态源断言——token 单一�
   it("弹层家族出入场：四弹层 origin/位移分档（底锚 +y/bottom；顶部锚镜像 -y/top）+ 编排类契约", () => {
     expect(css).toMatch(/\.model-menu,\s*\n\s*\.usage-card,\s*\n\s*\.send-mode-menu\s*\{[^}]*transform-origin:\s*bottom center/);
     expect(css).toMatch(/\.sessions-menu\s*\{[^}]*transform-origin:\s*top center/);
-    expect(css).toMatch(/\.sd-motion-in\s*\{[^}]*transform:\s*translateY\(var\(--sd-motion-enter-from/);
+    // 【批 K/#174 重锚】入场 = animation 自管终态（位移入 sd-pop-in 关键帧 from——类内零
+    // 常驻 opacity 声明，类滞留 ≠ 透明态）；出场过渡形态保持（挂类即 after-change 态）。
+    expect(css).toMatch(/\.sd-motion-in\s*\{[^}]*animation:\s*sd-pop-in var\(--sd-motion-enter-duration-fast\) var\(--sd-ease-out\)/);
+    expect(css).toMatch(/@keyframes sd-pop-in\s*\{[\s\S]*?from\s*\{[^}]*opacity:\s*0[^}]*transform:\s*translateY\(var\(--sd-motion-enter-from/);
     expect(css).toMatch(/\.sd-motion-out\s*\{[^}]*transform:\s*translateY\(var\(--sd-motion-exit-to/);
     // 编排消费面：四弹层开合经 motionEnter/motionExit（源锚——弹层家族为 #158 首个消费面）
     expect(modelMenuSrc).toContain("motionEnter(modelMenuEl)");

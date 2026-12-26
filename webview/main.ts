@@ -707,10 +707,19 @@ function scrollMessagesToBottom(): void {
   shellScrollEl.scrollTop = target;
 }
 
-/** 消息追加/增量渲染后的统一滚动决策：跟随则保持“在底部”，
- * 打断则不推动滚动位置（scrollTop 保持用户所选，②）。 */
+/** 消息追加/增量渲染后的统一滚动决策：跟随则保持“在底部”，打断则不推动滚动位置
+ *  （scrollTop 保持用户所选，②）。
+ *  【批 K/#173】增量补偿：仅内容增长时推进（滚到新底 = 旧底 + 增量，视口底缘随内容底缘
+ *  下移）；内容收缩（占位切换/收养定型/重排紧凑化——KaTeX 成形等）保持视口不动，跟随滚动
+ *  零上跳（渲染类高度变化不再逐 mutation 硬设 scrollTop——#173 根因一）。基线随每次渲染点
+ *  刷新（打断/idle 亦刷新，恢复跟随时增量自当前点起算）。 */
+let followBaseHeight = 0;
+
 function applyFollowScroll(): void {
-  if (follow.shouldAutoScroll()) scrollMessagesToBottom();
+  const height = shellScrollEl.scrollHeight;
+  const grew = height > followBaseHeight;
+  followBaseHeight = height;
+  if (follow.shouldAdvanceFollowOnRender(grew)) scrollMessagesToBottom();
 }
 
 // 增量渲染点 = 消息区 DOM 实际变化点（增量合并渲染：正文稳定前缀+尾段增量，三档节流

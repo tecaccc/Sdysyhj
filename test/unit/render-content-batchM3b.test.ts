@@ -5,8 +5,9 @@
 //     trim 归一比对；closesFence 尾段降格 pending 恢复上色（#147 定时器复用）；工具卡
 //     全字段匹配收养 + 聚合分组同构保持 + 计时面保留；已 finalize 二次终稿恒重放。
 //   #150 流式布局稳定与入场动效：稳定段提交块 data-lines + --sd-lines 占位 + md-reveal
-//     入场类；尾段 data-tail-lines 占位；收养/全量重排清场；CSS 源断言（reveal 动画
-//     80–120ms 单一缓动 + data-lines min-height + reduced-motion 零动效降级）。
+//     入场类；【批 K/#173 重锚】尾段容器级 ::after 行数占位退役（换行数代理与实渲染内容
+//     双重计入 = 跟随视口振荡源）——收紧语义 = 尾段实渲染内容自持高度；CSS 源断言
+//     （reveal 动画 80–120ms 单一缓动 + data-lines min-height + 尾段占位规则退役）。
 //   #154 工具卡输出富渲染：未知工具输出 markdown 全管线（表格/代码高亮，流中 defer）；
 //     bash 原始终端语义不破坏；已知工具原始输出语义保持；复制钮语义保持。
 //   #155 工具卡卡顿诚实标记：30s 无输出 stalled 态（label 无响应 + 降调类）；新输出到达
@@ -233,14 +234,17 @@ describe("Issue #150：流式布局稳定（行数占位 + reveal 入场 + reduc
     }
   });
 
-  it("① 尾段行数占位：data-tail-lines 承载（流式后续内容高度预估）+ 收养清场", () => {
+  it("① 【批 K/#173 重锚】尾段行数占位退役：流式全程零 data-tail-lines/--sd-tail-lines 承载（换行数代理与实渲染内容双重计入 = 跟随视口振荡源）；收养/全量重排零清场面", () => {
     const view = mountAssistant();
     view.textDelta(0, "para\n\ntail line1\ntail line2");
     vi.advanceTimersByTime(50);
     const mdEl = view.root.querySelector(".md") as HTMLElement;
-    expect(mdEl.getAttribute("data-tail-lines")).toBe("2"); // 尾段两行
+    // 退役断言：尾段实渲染内容自持高度（子节点在位 = 真实高度承载），容器级占位零承载
+    expect(mdEl.hasAttribute("data-tail-lines")).toBe(false);
+    expect(mdEl.style.getPropertyValue("--sd-tail-lines")).toBe("");
+    expect(mdEl.children.length).toBeGreaterThan(0); // 尾段实渲染在位（自持高度面）
     view.finalize(asstMessage([{ type: "text", text: "para\n\ntail line1\ntail line2" }]));
-    expect(mdEl.hasAttribute("data-tail-lines")).toBe(false); // 收养清场零双重计入
+    expect(mdEl.hasAttribute("data-tail-lines")).toBe(false); // 收养清场面随机制退役收敛
     expect(mdEl.style.getPropertyValue("--sd-tail-lines")).toBe("");
   });
 
@@ -257,7 +261,11 @@ describe("Issue #150：流式布局稳定（行数占位 + reveal 入场 + reduc
     expect(css).toMatch(/--sd-motion-reveal-duration:\s*100ms/);
     expect(css).toMatch(/@keyframes sd-md-reveal/);
     expect(css).toMatch(/\.md > \[data-lines\] \{\s*min-height: calc\(var\(--sd-lines, 1\) \* var\(--sd-line-height-body\) \* 1em\);/);
-    expect(css).toMatch(/\.md\[data-tail-lines\]::after/);
+    // 【批 K/#173 重锚】尾段容器级 ::after 占位规则退役（换行数代理 ≠ 视觉高度 + 双重计入）
+    // ——判据域 = 剥注释可执行规则（退役注记在案、可执行面零残留）
+    const cssExec = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(cssExec).not.toMatch(/\.md\[data-tail-lines\]::after/);
+    expect(cssExec).not.toMatch(/--sd-tail-lines/);
   });
 
   it("③ 动效不进帧预算：commitStable 零 rAF/定时器调度（纯 CSS 动画——源面结构断言）", () => {

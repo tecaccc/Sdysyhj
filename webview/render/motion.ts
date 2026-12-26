@@ -16,6 +16,11 @@ export const REVEAL_STAGGER_CAP_MS = 48;
 /** Issue #158：出场超时兜底（+80ms——transitionend 未达时的移除兑底）。 */
 export const MOTION_EXIT_FALLBACK_MS = 80;
 
+/** Issue #174（批 K）：入场类清除兜底（animationend 未达时的摘类兜底）。动画 fill-mode
+ *  none 自管终态（类滞留 ≠ 透明态）——本兜底仅收敛类残留面（重触发就绪）；值 = 入场时长
+ *  120ms + 80ms 余量（与出场兜底同档口径）。jsdom/隐藏窗等无动画推进环境下即本路径生效。 */
+export const MOTION_ENTER_CLASS_FALLBACK_MS = 200;
+
 /** Issue #159：跳转命中 flash 消隐时长（0.9s——与完成收束同档 token 化时长）。 */
 export const HIT_FLASH_MS = 900;
 
@@ -69,31 +74,52 @@ export function applyHostMotionConfig(reduceMotion: boolean | undefined): void {
   }
 }
 
-// ---------- Issue #158 出入场编排协议 ----------
-
-/** 入场队列（同帧多元素单 rAF 批——防逐帧布局抖动）。 */
-const enterQueue: HTMLElement[] = [];
-let enterScheduled = false;
+// ---------- Issue #158 出入场编排协议（【批 K/#174 重锚】入场 = animation 自管终态） ----------
 
 /**
- * 入场（#158 方案 1）：挂起始态类（sd-motion-in）→ 入队 → rAF 批量 →
- * getBoundingClientRect() 强制布局 → 摘起始态类（元素自然态即终态——单一过渡收敛）。
- * 门控关 = 零动作（元素直呈自然态，零起始类残留）。
+ * 入场（#158 方案 1 → Issue #174 批 K 重锚）：挂起始态类（sd-motion-in——styles.css
+ * sd-pop-in 关键帧 from 即起始态、终态 = 元素自然态，fill-mode none 自管）→ animationend
+ * 摘类（+200ms 兜底定时器双保险，MOTION_ENTER_CLASS_FALLBACK_MS）。门控关 = 零动作
+ * （元素直呈自然态，零起始类残留）。
+ *
+ * 【#174 根因留痕】原形态「挂类 → rAF 强制布局 → 摘类」依赖 transition 且过渡属性声明在
+ * 被摘除的类内（摘类后 after-change 态无 transition——按 CSS Transitions 起始规则入场过渡
+ * 不发生）；摘类 rAF 依赖渲染机会——流式长任务饱和下被饿死，类滞留期间元素停留在类内声明
+ * opacity:0 = 弹层呈透明态。animation 形态：动画自行推进至终态（opacity/transform 可合成器
+ * 推进，主线程饱和不冻结）——类滞留无害、摘类提前亦无害（自然态即终态）；类清除仅保留
+ * 重触发就绪语义，animationend 主路径 + 兜底定时器不再依赖 rAF 渲染机会。
  */
 export function motionEnter(els: HTMLElement | readonly HTMLElement[]): void {
   if (!motionEnabled()) return;
   const list = Array.isArray(els) ? els : [els];
   if (list.length === 0) return;
-  for (const el of list) el.classList.add("sd-motion-in");
-  enterQueue.push(...list);
-  if (enterScheduled) return;
-  enterScheduled = true;
-  requestAnimationFrame(() => {
-    enterScheduled = false;
-    const batch = enterQueue.splice(0, enterQueue.length);
-    for (const el of batch) void el.getBoundingClientRect(); // 强制布局（同帧批量共享）
-    for (const el of batch) el.classList.remove("sd-motion-in");
-  });
+  for (const el of list) {
+    // 幂等重挂（flashHit 重挂同构）：在位类先摘 + 强制布局再挂——快速重开入场动画重启起点确定。
+    if (el.classList.contains("sd-motion-in")) {
+      el.classList.remove("sd-motion-in");
+      void el.getBoundingClientRect();
+    }
+    el.classList.add("sd-motion-in");
+    armEnterClassRemoval(el);
+  }
+}
+
+/** 入场类清除单源（#174）：animationend 校验（target/动画名，防子元素冒泡误判）为主，
+ *  MOTION_ENTER_CLASS_FALLBACK_MS 兜底定时器为辅——无渲染机会环境类残留有界。 */
+function armEnterClassRemoval(el: HTMLElement): void {
+  let settled = false;
+  const finish = (): void => {
+    if (settled) return;
+    settled = true;
+    el.removeEventListener("animationend", onEnd);
+    el.classList.remove("sd-motion-in");
+  };
+  const onEnd = (event: AnimationEvent): void => {
+    if (event.target !== el || event.animationName !== "sd-pop-in") return;
+    finish();
+  };
+  el.addEventListener("animationend", onEnd);
+  window.setTimeout(finish, MOTION_ENTER_CLASS_FALLBACK_MS);
 }
 
 /**
@@ -107,6 +133,9 @@ export function motionExit(el: HTMLElement, done: () => void, property = "opacit
     return;
   }
   if (el.classList.contains("sd-motion-out")) return; // 出场在途：幂等不叠加
+  // 【批 K/#174】入场在途先摘：入场 animation 运行期级联压过出场 transition（animation 优先
+  // 于 transition）——先终止入场再挂出场，出场淡出可见性不被入场动画覆盖（重开快速关菜单面）。
+  if (el.classList.contains("sd-motion-in")) el.classList.remove("sd-motion-in");
   el.setAttribute("aria-hidden", "true");
   el.classList.add("sd-motion-out");
   let finished = false;

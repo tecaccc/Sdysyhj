@@ -2,6 +2,9 @@
 // 事件序列模拟 webview 接线层输入：run_state → onRunState(running)、
 // stream_start → onStreamStart()、用户滚动 → onUserScroll(距底 px)。
 // 阈值口径：距滚动底端 ≤40px 为“在底部”，>40px 为离开底部。
+// 【批 K/#173 增补】shouldAdvanceFollowOnRender：渲染点增长方向决策（增长才推进 / 收缩保持
+// 视口不动）——方向布尔由接线层度量注入（jsdom 无布局引擎，高度度量面在 stream-follow-scroll
+// 全链路测试以 defineProperty 仿真锚定）。
 
 import { describe, expect, it } from "vitest";
 import { FollowState, FOLLOW_THRESHOLD_PX } from "../../webview/render/followState";
@@ -110,5 +113,42 @@ describe("FollowState（FR-CHAT-09）", () => {
     follow.onUserScroll(100);
     follow.onStreamStart();
     expect(follow.shouldAutoScroll()).toBe(false);
+  });
+
+});
+
+describe("FollowState 渲染点增长决策（Issue #173，批 K：增长才推进 / 收缩保持视口）", () => {
+  it("① 跟随 + 内容增长 → 推进（滚到新底 = 增量补偿）；收缩 → 保持视口不动（零上跳）", () => {
+    const follow = roundStarted();
+    expect(follow.shouldAdvanceFollowOnRender(true)).toBe(true); // 增长推进
+    expect(follow.shouldAdvanceFollowOnRender(false)).toBe(false); // 收缩保持（#173 修向核心）
+  });
+
+  it("② 打断面保持：用户上滚打断后即使内容增长也不推进（② 尊重用户意图零回退）", () => {
+    const follow = roundStarted();
+    follow.onUserScroll(500); // 打断
+    expect(follow.shouldAdvanceFollowOnRender(true)).toBe(false);
+    expect(follow.shouldAdvanceFollowOnRender(false)).toBe(false);
+  });
+
+  it("④ idle 面保持：运行结束后的渲染高度变化（无论方向）零推进", () => {
+    const follow = roundStarted();
+    follow.onRunState(false); // idle
+    expect(follow.shouldAdvanceFollowOnRender(true)).toBe(false);
+    expect(follow.shouldAdvanceFollowOnRender(false)).toBe(false);
+  });
+
+  it("③ 恢复面：打断后滚回底部恢复跟随 → 增长恢复推进", () => {
+    const follow = roundStarted();
+    follow.onUserScroll(500);
+    follow.onUserScroll(0); // 滚回底部恢复
+    expect(follow.shouldAdvanceFollowOnRender(true)).toBe(true);
+    expect(follow.shouldAdvanceFollowOnRender(false)).toBe(false);
+  });
+
+  it("未开始的渲染变化零推进（跟随决策仅运行态 + 本轮 stream_start 后生效）", () => {
+    const follow = new FollowState();
+    follow.onRunState(true);
+    expect(follow.shouldAdvanceFollowOnRender(true)).toBe(false);
   });
 });

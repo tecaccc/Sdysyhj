@@ -2444,20 +2444,30 @@ pre code.hljs {
   color: var(--sd-fg-muted);
 }
 
-/* ---------- 批 M4：弹层家族出入场动效（Issue 156 方案 2 + 158 编排类契约面） ----------
-   开 = 淡入 + 自触发钮侧 origin 小位移（起始态类 sd-motion-in，rAF 批量 + 强制布局后摘类
-   ——JS 编排单源 webview/render/motion.ts motionEnter）；关 = 反向过渡 sd-motion-out，
-   过渡完成后才置 hidden（motionExit transitionend 校验 + 80ms 兑底——防半截截断）。
-   位移方向分档：底锚弹层（model-menu/usage-card/send-mode-menu）自触发钮（下）侧展开
-   （+y）+ origin bottom；顶部锚 .sessions-menu 镜像（-y）+ origin top。幅值/时长全走
-   token（--sd-motion-pop-enter-y / enter-duration-fast）。 */
+/* ---------- 批 M4：弹层家族出入场动效（Issue 156 方案 2 + 158 编排类契约面；【批 K 重锚】Issue 174 入场改 animation 自管终态） ----------
+   开 = 淡入 + 自触发钮侧 origin 小位移（起始态类 sd-motion-in + sd-pop-in 关键帧——
+   动画 from 即起始态、终态 = 元素自然态（fill-mode none 自管：类滞留 ≠ 透明态，174 根因）；
+   类清除由 JS 编排单源 webview/render/motion.ts motionEnter（animationend 为主 + 兑底定时器）。
+   关 = 反向过渡 sd-motion-out（过渡属性驻类内 = 挂类即 after-change 态，与入场互为镜像——
+   摘类方向无过渡可失）；过渡完成后才置 hidden（motionExit transitionend 校验 + 80ms 兑底
+   ——防半截截断）。位移方向分档：底锚弹层（model-menu/usage-card/send-mode-menu）自触发钮
+   （下）侧展开（+y）+ origin bottom；顶部锚 .sessions-menu 镜像（-y）+ origin top。
+   【批 K/174 修向留痕】原入场为「挂类 → rAF 强制布局 → 摘类」transition 形态：过渡属性声明
+   在被摘除的类内（摘类后 after-change 态无 transition——按 CSS Transitions 起始规则入场过渡
+   不发生）；且摘类依赖 rAF 渲染机会——流式长任务饱和下 rAF 被饿死，类滞留期间元素停留在
+   类内声明 opacity:0 = 透明态（174 根因）。animation 形态下动画自行推进至终态
+   （opacity/transform 可合成器推进，主线程饱和不冻结），类滞留无害、摘类提前亦无害（自然态
+   即终态）。幅值/时长全走 token（--sd-motion-pop-enter-y / enter-duration-fast）。 */
 @media (prefers-reduced-motion: no-preference) {
   .sd-motion-in {
-    opacity: 0;
-    transform: translateY(var(--sd-motion-enter-from, var(--sd-motion-pop-enter-y)));
-    transition:
-      opacity var(--sd-motion-enter-duration-fast) var(--sd-ease-out),
-      transform var(--sd-motion-enter-duration-fast) var(--sd-ease-out);
+    animation: sd-pop-in var(--sd-motion-enter-duration-fast) var(--sd-ease-out);
+  }
+
+  @keyframes sd-pop-in {
+    from {
+      opacity: 0;
+      transform: translateY(var(--sd-motion-enter-from, var(--sd-motion-pop-enter-y)));
+    }
   }
 
   .sd-motion-out {
@@ -3391,13 +3401,10 @@ pre code.hljs {
   min-height: calc(var(--sd-lines, 1) * var(--sd-line-height-body) * 1em);
 }
 
-/* Issue 150（批 M3b）：尾段行数占位（容器级 ::after 预留——伪元素不入 .md > *:first/last-child
-   间距链；尾段 commit 后由 JS 清场（completeForAdoption/renderFullFallback），零双重计入）。 */
-.md[data-tail-lines]::after {
-  content: "";
-  display: block;
-  height: calc(var(--sd-tail-lines, 0) * var(--sd-line-height-body) * 1em);
-}
+/* Issue 173（批 K）：尾段容器级 ::after 行数占位退役（原 .md[data-tail-lines]::after ——
+   换行数代理与尾段实渲染内容双重计入：逐帧随换行步进膨胀/块提交时整体塌缩，跟随滚动硬设
+   scrollTop 即把该振荡放大为视口反复上跳，173 根因二）。收紧后语义 = 尾段实渲染内容自持
+   高度（块提交对同文本重解析高度等价，零断崖）；稳定块 data-lines 下限（上行规则）保持。 */
 
 /* Issue 150（批 M3b）：新提交块 reveal 入场 +【批 M4 160】词分区错峰参数化：
    时长收敛 token（--sd-motion-reveal-duration，100ms 值不变）+ animation-delay 携
