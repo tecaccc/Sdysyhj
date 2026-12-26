@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.46 — 打磨面批 M4 十连(#156~#165)
+
+- **动效 token 体系**(#156):入/出场时长两档+位移+九族时长 token+四弹层出入场编排类+散落时长字面全量收敛
+- **三层动效门控**(#157):OS 偏好正向查询(11 块 no-preference 包裹)+宿主开关(workbench.reduceMotion→body.sd-motion-off)+切换瞬间在播出场 flush+JS 单源 motionEnabled()
+- **出入场编排协议**(#158):入场 rAF 批量+强制布局/出场 transitionend 双校验+80ms 兜底/门控零延迟短路
+- **状态「活着」动效族**(#159):thinking 呼吸+光标非对称眨眼+完成收束+跳转命中 flash
+- **transcript 入场动效参数化**(#160):词分区 stagger+backwards 填充+幅度梯度(消息 6px>块 4px>弹层 3px)
+- **控件密度从字号派生**(#161):--sd-ctl-h(×2.15)/--sd-ctl-h-sm(×1.85),28px/24px 字面全量退役
+- **webview 文案 i18n 化**(#162):自研键表 31 键+zh-CN 缺省/en 包+CLDR 复数+d() 单源(零新依赖)
+- **状态文案时态变形族**(#163):进行态→完成态词形+完成定格时长
+- **运行活文案**(#164):thinking 1s 刷新+增量字符计数(500ms 节流)+完成冻结
+- **加载态动效**(#165):模型菜单骨架行 shimmer+会话切换不确定进度细条
+- 宿主推送点承接:config 扩字段 locale(vscode.env.language)+reduceMotion(workbench.reduceMotion)——#157/#162 端到端闭环
+- 追溯:任务单 TASK-078;核验 report-batchM4-t156-165 PASS(r29;22 轮变异 23 红断言含 7 项交接面全量复测;11 块正向包裹亲数;零新依赖亲证;宣称计数失实 2 项勘误在案)
+
 ## 0.1.45 — 渲染升级批 M3 十三连(#143~#155)
 
 - **渲染事件泵**(#143):帧预算队列排干(8ms/帧)+同目标 delta 合并+rAF 排干+125ms 兜底+隐藏门控+1024 压缩
