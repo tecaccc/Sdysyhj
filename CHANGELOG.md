@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.43 — 模型菜单核心五连批 M1(#130~#134)
+
+- **模型列表空态自动补推**(#130):request_models 空结果重试梯[500,1500]ms + ready 监视器五档梯 750→8000ms + modelsNonEmptyPushed 单源防重推 + dispose 回收
+- **模型菜单按 provider 分组**(#131):groupModelEntries 同 provider 聚拢(组间首现序/组内 pi 序)+ 组头品牌图标 + 键盘导航跨组 + 「全部模型」平铺头退役
+- **模型置顶管理迁入菜单**(#132):协议两成员(set_model_pin/model_pin_result)+宿主 applyModelPin(Global 校验/回执+config 广播)+乐观重排+FIFO 串行队列+30s 超时/失败逆操作回滚+行内 pin 钮+不可用置顶警示行
+- **模型菜单搜索升级**(#133):glob 正则(转义不炸/全串锚/64上限缓存)+命中分片高亮(零 innerHTML);非通配路径零变化
+- **模型菜单键盘协议补全**(#134):moveFirst/moveLast(commandMenu 纯追加)+Home/End 接线+渐进渲染(首帧 40+rAF 自适应分批)
+- 模型菜单域拆分:webview/main/modelMenu.ts 747 行(R-65 阈值治理先例)
+- 追溯:任务单 TASK-074;核验 report-batchM1-t130-134 PASS(r26 干净检出;7 轮变异 24 红;对抗回归 115 例;协议 25→26/28→29 亲证;P-08 上游 pi 1.12.0 新跳变移交)
+
 ## 0.1.42 — 人类反馈批 J:会话提示 sticky + 模型品牌化 + 聚合 v3(#127/#128/#129)
 
 - **新建会话提示恒可见**(#127,BUG):在途占位条迁入输入区上方恒驻槽位(hidden 属性切换 + role=status)——长会话滚至上方也能看到「正在新建会话…」反馈(「点了没反应」观感终结)
