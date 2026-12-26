@@ -1,10 +1,11 @@
 // 消息流渲染：Markdown 正文 / thinking 折叠 / 工具调用卡片。
-// 渲染策略：*_delta 追加到对应内容块（流式）；thinking 恒 rAF 按帧合批（textContent 直写，无解析），
-// 正文 TextBlockView 按 buffer 尺寸分档节流——#D-09/Issue #35：小 buffer（≤ R37_RAF_LIMIT_BYTES）
-// rAF 按帧合批（与 thinking 同粒度，消除两处节流粒度不一致导致的 delta 攒批整块上屏顿挫）；
-// R-37/Issue #39：大 buffer（> 阈值）退让 R37_RENDER_THROTTLE_MS setTimeout 节流——正文每次重排
-// 为整个 buffer 的全量 marked.parse+DOMPurify+innerHTML，成本随尺寸线性增长，长/代码重回复
-// 每帧全量重排单帧即超 16.67ms 帧预算（R-05 机制类 ×18 频率复现，须退让重排粒度）；
+// 渲染策略（Issue #146 批 M3a 升级）：*_delta 追加到对应内容块（流式）；正文与 thinking 共用
+// 同一增量渲染器实例族（webview/render/streamText.ts——稳定前缀 + 尾段增量）：块切分器
+// （blockSplitter.ts，#145）boundary 之前渲染一次进 DOM 永不重触，仅尾段每 tick 重渲染——
+// 单帧重析量 = 尾段长度，告别全文重析（#39/R-05 根治闭环）；三档自适应节流（≤8KB rAF 按帧
+// 合批（#D-09 平滑域保持）/ 8–32KB 50ms / >32KB 100ms）；隐藏跳过 + 完成强刷；三级降级
+// （#148：增量→全量→纯文本，流式永不崩 UI）；高亮去耦（#147：markdown.ts 签名缓存 +
+// pending 标记 + 独立 200ms 定时器）。
 // message_final 整体替换该消息 DOM（权威终稿，全量重排兜底，终态一致）；大输出仅保留尾部
 // （outputTruncated 标记）。
 // Issue #53 阶段二（工具卡类型化渲染 + 活动分组 + 耗时显示）：类型化 body 分派 / 连续工具流
@@ -18,8 +19,10 @@
 // 计数 chip，批 J）。
 
 import type { UiBlock, UiMessage } from "../../src/panel/messages";
+import { openFenceMarkerOf } from "./blockSplitter";
 import { formatHHmm } from "./format";
 import { escapeText, renderMarkdown } from "./markdown";
+import { StreamTextRenderer, type StreamTextHost } from "./streamText";
 
 const STATUS_LABELS: Record<string, string> = {
   running: "进行中",
@@ -106,17 +109,10 @@ export function toolGroupIconDs(toolNames: string[]): string[] {
   return ds;
 }
 
-/** R-37/Issue #39 大 buffer 分档阈值（导出可测常量，门禁 test/unit/messages-render-budget.test.ts 断言）。
- *  量纲 = buffer.length（UTF-16 码元数）：全量重排成本（marked 词法 token / DOM 节点数）随码元而非
- *  UTF-8 字节增长——ASCII 域两口径一致；与第 25 轮剖析口径对齐（docs/review/report-2026-12-09b.md
- *  §1.2：散文 ≥8KB 单帧即超帧预算，代码重 8KB ≈332%）。≤ 阈值（含端点）保留 rAF。 */
-export const R37_RAF_LIMIT_BYTES = 8 * 1024;
-
-/** R-37/Issue #39 大 buffer 档节流值（导出可测常量）：人类裁决区间 50~100ms（TASK-019 §1）的自定
- *  落定值。取 80ms（区间中值偏保守）：32KB 散文单帧重排实测 32.29ms（帧预算 194%，jsdom 口径），
- *  80ms 粒度把重排频率压至 ≤12.5 次/s，该负载 CPU 占空比 194%→~40%；亦为 rAF（≈16.7ms）与
- *  历史 300ms 之间的中间档（平滑感与主线程成本的折中）。终稿 finalize 全量重排兜底，终态一致。 */
-export const R37_RENDER_THROTTLE_MS = 80;
+// Issue #146（批 M3a）：R37 两常量（8KB rAF 线 / 80ms 单档节流）退役——收敛为三档节流参数
+// （≤8KB rAF 按帧合批 / 8–32KB 50ms / >32KB 100ms），导出面迁 webview/render/streamText.ts
+// TEXT_RENDER_* 四常量；正文渲染改稳定前缀+尾段增量（块切分器 #145 消费点），单帧重析量 =
+// 尾段长度（与累计长度无关，#39 帧预算根治口径）；三级降级链 #148 在 streamText 基座。
 
 // ---------- Issue #53 阶段二：工具卡类型化渲染 + 活动分组 + 耗时显示 ----------
 
@@ -280,22 +276,16 @@ function splitDiffLines(text: string): string[] {
 }
 
 
-class TextBlockView extends BlockView {
-  private buffer = "";
-  /** 节流分档（#D-09/Issue #35 小 buffer rAF 合批 + R-37/Issue #39 大 buffer 退让）：
-   *  - ≤ R37_RAF_LIMIT_BYTES：rAF 合批（与 ThinkingBlockView 同粒度，≈16ms/帧）——连续帧内 delta
-   *    天然合批、首帧即时；buffer 有新 delta 必调度（回调空转时跳过渲染）；
-   *  - > R37_RAF_LIMIT_BYTES：R37_RENDER_THROTTLE_MS setTimeout 节流——全量重排成本随 buffer 线性
-   *    增长（第 25 轮剖析：散文 8KB 55%/32KB 194% 帧预算，代码重 8KB 即 332%），rAF 粒度主线程饱和；
-   *  - 档位以调度时 buffer 尺寸判定：升档（悬挂 rAF 跨阈值）取消悬挂 rAF 句柄改排定时器；流式
-   *    契约内 buffer 只增不降，降档点 = finalize（buffer 重置处，统一清两类句柄后全量重排）。 */
-  private rafHandle: number | null = null;
-  private timerHandle: number | null = null;
-  private dirty = false;
+class TextBlockView extends BlockView implements StreamTextHost {
+  /** 增量渲染基座（#146/#148 行为；本类四钩子承担 markdown DOM 形态）。 */
+  private readonly stream: StreamTextRenderer;
+  /** 稳定前缀子节点数（mdEl 前缀段长——尾段重渲染只动 [stableCount, end) 区间）。 */
+  private stableCount = 0;
 
   constructor() {
     super("blk blk-text");
     this.root.appendChild(el("div", "md"));
+    this.stream = new StreamTextRenderer(this);
   }
 
   private get mdEl(): HTMLElement {
@@ -303,75 +293,118 @@ class TextBlockView extends BlockView {
   }
 
   appendDelta(delta: string): void {
-    this.buffer += delta;
-    this.dirty = true;
-    this.scheduleRender();
+    this.stream.appendDelta(delta);
   }
 
-  private scheduleRender(): void {
-    if (this.rafHandle !== null) {
-      // 小 buffer 档悬挂中：重判档位（流式 delta 只增 buffer，跨阈值即升档——取消悬挂 rAF 句柄，
-      // 防其按帧渲染已越阈的 buffer）；未越阈则合批等待帧回调。
-      if (this.buffer.length > R37_RAF_LIMIT_BYTES) {
-        cancelAnimationFrame(this.rafHandle);
-        this.rafHandle = null;
-      } else {
-        return;
+  /** Issue #146 稳定前缀 commit：boundary 前缀块一次性进 DOM（此后永不重触）。
+   *  平铺结构保持（无包裹层——styles.css .md > *:first/last-child 间距链零回退）。 */
+  commitStable(chunk: string): void {
+    const template = document.createElement("template");
+    template.innerHTML = renderMarkdown(chunk);
+    const added = template.content.childNodes.length;
+    const anchor = this.mdEl.childNodes[this.stableCount] ?? null;
+    this.mdEl.insertBefore(template.content, anchor);
+    this.stableCount += added;
+  }
+
+  /** Issue #146 尾段增量：仅尾段每 tick 重渲染（closesFence 补同定界符闭合再解析——半截
+   *  代码围栏不闪烁）；尾段状态保持：重渲染前收集代码块滚动位置/展开态，渲染后回放。 */
+  renderTailText(tail: string, closesFence: boolean): void {
+    const mdEl = this.mdEl;
+    // 尾段状态采集（#146 正文：代码块滚动位置 + details 展开态 + 焦点元素——重渲染不跳变）
+    const codeScrollTops: number[] = [];
+    for (const pre of mdEl.querySelectorAll("pre.code-block")) codeScrollTops.push(pre.scrollTop);
+    const detailsOpen: boolean[] = [];
+    for (const details of mdEl.querySelectorAll("details")) detailsOpen.push(details.open);
+    this.preserveFocusDuring(() => {
+      // closesFence：补同定界符（``` / ~~~，openFenceMarkerOf 探测）闭合再解析——半截围栏
+      // 不闪烁（marked 以闭合围栏产出稳定 code-block 形态）
+      const text = closesFence
+        ? `${tail}\n${openFenceMarkerOf(tail) === "~" ? "~~~" : "```"}`
+        : tail;
+      const html = renderMarkdown(text);
+      // 尾段替换：仅移除 [stableCount, ∞) 子节点（稳定前缀零触碰）
+      while (mdEl.childNodes.length > this.stableCount) mdEl.removeChild(mdEl.lastChild!);
+      mdEl.insertAdjacentHTML("beforeend", html);
+      // 平铺标记：新增子节点挂 data-md-tail（稳定/尾段分界观测面）
+      for (let i = this.stableCount; i < mdEl.childNodes.length; i++) {
+        const node = mdEl.childNodes[i]!;
+        if (node instanceof HTMLElement) node.setAttribute("data-md-tail", "");
       }
-    } else if (this.timerHandle !== null) {
-      // 大 buffer 档悬挂中：buffer 只增不降，档位不可降（降档点 = finalize，彼处清句柄），等待到期。
-      return;
-    }
-    if (this.buffer.length > R37_RAF_LIMIT_BYTES) {
-      this.timerHandle = window.setTimeout(() => {
-        this.timerHandle = null;
-        this.flushDirty();
-      }, R37_RENDER_THROTTLE_MS);
-      return;
-    }
-    this.rafHandle = requestAnimationFrame(() => {
-      this.rafHandle = null;
-      this.flushDirty();
+      if (closesFence) {
+        // Issue #147：尾段未完成代码块降格纯 pending（去签名零上色；缓存命中形态摘高亮回纯转义）
+        const blocks = mdEl.querySelectorAll("pre.code-block");
+        const last = blocks.length > 0 ? blocks[blocks.length - 1] : null;
+        if (last) {
+          last.removeAttribute("data-code-sig");
+          last.setAttribute("data-code-block-pending", "");
+          const code = last.querySelector("code");
+          if (code) code.textContent = code.textContent;
+        }
+      }
+    });
+    // 尾段状态回放（#146：用户正看的内容不跳变）
+    const codeBlocks = mdEl.querySelectorAll("pre.code-block");
+    codeScrollTops.forEach((top, i) => {
+      if (i < codeBlocks.length) codeBlocks[i].scrollTop = top;
+    });
+    const detailsList = mdEl.querySelectorAll("details");
+    detailsOpen.forEach((open, i) => {
+      if (i < detailsList.length) detailsList[i].open = open;
     });
   }
 
-  private flushDirty(): void {
-    if (!this.dirty) return; // 回调空转（无新 delta）跳过渲染
-    this.dirty = false;
-    this.render();
+  /** Issue #148 二档 legacy 全量重渲染（现有全量重排路径保留为降级二档），
+   *  焦点/交互态元素经 preserveFocusDuring 不被重建打断。 */
+  renderFullFallback(text: string): void {
+    this.preserveFocusDuring(() => {
+      this.mdEl.innerHTML = renderMarkdown(text);
+      this.stableCount = this.mdEl.childNodes.length;
+    });
   }
 
-  private render(): void {
-    this.mdEl.innerHTML = renderMarkdown(this.buffer);
+  /** Issue #148 三档纯文本兜底：textContent 形态 + <wbr> 逐段拼接（零 HTML 解析——
+   *  任何解析器缺陷不致白屏；长词/长 URL 仍可换行）。 */
+  renderPlainText(text: string): void {
+    this.mdEl.replaceChildren();
+    const CHUNK = 30;
+    for (let i = 0; i < text.length; i += CHUNK) {
+      if (i > 0) this.mdEl.appendChild(document.createElement("wbr"));
+      this.mdEl.appendChild(document.createTextNode(text.slice(i, i + CHUNK)));
+    }
+    this.stableCount = this.mdEl.childNodes.length;
+  }
+
+  /** 焦点保持（#148 正文：降档全量重渲染不重建打断焦点/交互态元素）。 */
+  private preserveFocusDuring(render: () => void): void {
+    const FOCUSABLE = "a[href], button, summary, details, [tabindex]";
+    const active = document.activeElement;
+    let restoreIndex = -1;
+    if (active instanceof HTMLElement && this.mdEl.contains(active)) {
+      restoreIndex = [...this.mdEl.querySelectorAll(FOCUSABLE)].indexOf(active);
+    }
+    render();
+    if (restoreIndex >= 0) {
+      const target = this.mdEl.querySelectorAll(FOCUSABLE)[restoreIndex];
+      if (target instanceof HTMLElement) target.focus();
+    }
   }
 
   finalize(block: UiBlock): void {
-    this.clearPendingRender();
-    this.buffer = block.type === "text" ? block.text : this.buffer;
-    this.render();
-  }
-
-  /** 清理两类悬挂调度句柄：finalize = buffer 重置/降档点，终稿全量重排兜底，不留迟到回调。 */
-  private clearPendingRender(): void {
-    if (this.rafHandle !== null) {
-      cancelAnimationFrame(this.rafHandle);
-      this.rafHandle = null;
-    }
-    if (this.timerHandle !== null) {
-      window.clearTimeout(this.timerHandle);
-      this.timerHandle = null;
-    }
+    this.stream.finalizeText(block.type === "text" ? block.text : this.stream.currentText);
   }
 
   get currentText(): string {
-    return this.buffer;
+    return this.stream.currentText;
   }
 }
 
-class ThinkingBlockView extends BlockView {
-  private buffer = "";
-  /** 增量合并批处理：rAF 节流，避免逐 delta 刷 DOM（NFR-01） */
-  private rafHandle: number | null = null;
+class ThinkingBlockView extends BlockView implements StreamTextHost {
+  /** 增量渲染基座同构消费面（#146 正文：正文与 thinking 共用同一渲染器实例族——纯文本
+   *  钩子：稳定前缀文本节点一次进 DOM + 尾段单文本节点重写）。 */
+  private readonly stream: StreamTextRenderer;
+  /** 尾段文本节点（常驻：renderTailText 直写 textContent，稳定前缀节点插其前）。 */
+  private readonly tailNode: Text;
 
   constructor() {
     super("blk blk-thinking");
@@ -388,9 +421,12 @@ class ThinkingBlockView extends BlockView {
     summary.appendChild(label);
     summary.appendChild(el("span", "thinking-snippet"));
     const pre = el("pre", "thinking-text");
+    this.tailNode = document.createTextNode("");
+    pre.appendChild(this.tailNode);
     details.appendChild(summary);
     details.appendChild(pre);
     this.root.appendChild(details);
+    this.stream = new StreamTextRenderer(this);
   }
 
   private get preEl(): HTMLElement {
@@ -406,27 +442,35 @@ class ThinkingBlockView extends BlockView {
   }
 
   appendDelta(delta: string): void {
-    this.buffer += delta;
-    if (this.rafHandle === null) {
-      this.rafHandle = requestAnimationFrame(() => {
-        this.rafHandle = null;
-        this.preEl.textContent = this.buffer; // 展开后流式显示（按帧合批）
-      });
-    }
+    this.stream.appendDelta(delta);
+  }
+
+  /** 纯文本稳定前缀：一次进 DOM 永不重触（thinking 无解析成本，实例族同构共享调度/隐藏/降档基座）。 */
+  commitStable(chunk: string): void {
+    this.preEl.insertBefore(document.createTextNode(chunk), this.tailNode);
+  }
+
+  renderTailText(tail: string, _closesFence: boolean): void {
+    this.tailNode.textContent = tail; // 展开后流式显示（按帧合批）
+  }
+
+  /** 二档/三档同构（纯文本无解析：全量即整体 textContent，链上永不抛错）。 */
+  renderFullFallback(text: string): void {
+    this.preEl.textContent = text;
+  }
+
+  renderPlainText(text: string): void {
+    this.preEl.textContent = text;
   }
 
   finalize(block: UiBlock): void {
-    if (this.rafHandle !== null) {
-      cancelAnimationFrame(this.rafHandle);
-      this.rafHandle = null;
-    }
-    this.buffer = block.type === "thinking" ? block.text : this.buffer;
-    this.preEl.textContent = this.buffer;
+    const text = block.type === "thinking" ? block.text : this.stream.currentText;
+    this.stream.finalizeText(text);
     // Issue #47 终稿态：label 切「思考过程」（撤流式黄），snippet 填首行摘要（~40 字符截断）；
     // createFinalBlock 历史重建同走此路径（构造恒流式态 → finalize 切换），历史头部零「思考中…」残留。
     this.labelEl.textContent = "思考过程";
     this.labelEl.classList.remove("status-running");
-    this.snippetEl.textContent = thinkingSnippet(this.buffer);
+    this.snippetEl.textContent = thinkingSnippet(text);
   }
 }
 
@@ -633,6 +677,7 @@ class ToolCardView extends BlockView {
     this.rebuildBody();
   }
 }
+
 
 // ---------- Issue #53 阶段二：终态 body 类型化分派表（五类专用形态 + 通用兜底） ----------
 // 语义：head（#47 三段基干 + 状态 + elapsed）不动，body 按 toolName 分派；args 在 webview 侧

@@ -85,6 +85,11 @@ function hostMessage(data: unknown): void {
   window.dispatchEvent(new MessageEvent("message", { data: structuredClone(data) }));
 }
 
+/** 渲染事件泵排干节拍（批 M3a #143 重锚）：渲染类消息（stream_start/message_final）经泵
+ *  rAF 帧排干派发——rAF shim 为真实 setTimeout(0)，断言前须让帧回调落地（生产语义：
+ *  渲染类消息至迟下一帧/125ms 具底可达；旁路类 error 等仍同步直达零等待）。 */
+const drainPumpFrame = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
 /** Issue #125 真实序列（Playwright 取证同构）：stopReason=error 双写对——error 事件 +
  *  message_final（errorMessage 同文本）。streamId 给定即走 finalize 路径，缺省走 append 兑底。 */
 function driveRunError(streamId?: string): void {
@@ -109,8 +114,9 @@ function driveRunError(streamId?: string): void {
 }
 
 describe("Issue #125 ① 运行错误单通道收口（弹出卡退役——append 兑底路径）", () => {
-  it("错误行恰 1 行 + 弹出卡恰 0 张（同错误两份并存终结）", () => {
+  it("错误行恰 1 行 + 弹出卡恰 0 张（同错误两份并存终结）", async () => {
     driveRunError();
+    await drainPumpFrame(); // message_final 经泵帧派发（#143 重锚）
     const view = messagesColEl().querySelector('[data-message-id="err-final-1"]') as HTMLElement;
     expect(view.querySelectorAll(".message-error").length).toBe(1);
     expect(view.querySelectorAll(".error-card").length).toBe(0);
@@ -120,8 +126,9 @@ describe("Issue #125 ① 运行错误单通道收口（弹出卡退役——appe
 });
 
 describe("Issue #125 ② hint 承接面（修复指引不随卡退役丢失）", () => {
-  it("hint 并入消息内错误行 muted 次行（.message-error-hint 恰 1 + 全文在位）", () => {
+  it("hint 并入消息内错误行 muted 次行（.message-error-hint 恰 1 + 全文在位）", async () => {
     driveRunError("err-hint-1");
+    await drainPumpFrame();
     const view = messagesColEl().querySelector('[data-message-id="err-hint-1"]') as HTMLElement;
     const hints = view.querySelectorAll(".message-error-hint");
     expect(hints.length).toBe(1);
@@ -134,8 +141,9 @@ describe("Issue #125 ② hint 承接面（修复指引不随卡退役丢失）",
 });
 
 describe("Issue #125 ②b 流式 finalize 路径同口径（stream_start 前驱的运行错误）", () => {
-  it("finalize 就地更新路径：错误行 1 + 卡 0 + hint 次行 1", () => {
+  it("finalize 就地更新路径：错误行 1 + 卡 0 + hint 次行 1", async () => {
     driveRunError("err-stream-1");
+    await drainPumpFrame();
     const view = messagesColEl().querySelector('[data-message-id="err-stream-1"]') as HTMLElement;
     expect(view.querySelectorAll(".message-error").length).toBe(1);
     expect(view.querySelectorAll(".error-card").length).toBe(0);

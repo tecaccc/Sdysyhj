@@ -531,7 +531,7 @@ describe("A-⑥ 队列状态机（running follow-up 即时入列；消息流出�
     setRunState("idle");
   });
 
-  it("消息流 user_message 出列：已投递条目按回声文本移除；未投递同文本不入匹配面", () => {
+  it("消息流 user_message 出列：已投递条目按回声文本移除；未投递同文本不入匹配面", async () => {
     sent.length = 0;
     setRunState("streaming");
     sendModeEl().value = "followUp";
@@ -552,10 +552,17 @@ describe("A-⑥ 队列状态机（running follow-up 即时入列；消息流出�
       new MessageEvent("message", { data: { kind: "user_message", id: "u-echo-1", text: "未投递同文文本" } })
     );
     expect(queueRowEl().textContent).toContain("未投递同文文本");
-    // 回声已投递文本：出列
+    // 回声已投递文本：出列（批 M3a #143 重锚：user_message 经泵帧派发 + 帧预算 8ms 排干——
+    // 单条派发超预算时下一条顺延一帧；有界确定性等待收敛（golden waitFor 同口径，非 flaky：
+    // jsdom 单线程帧回调必达））
     window.dispatchEvent(
       new MessageEvent("message", { data: { kind: "user_message", id: "u-echo-2", text: "出列判据文本" } })
     );
+    const start = Date.now();
+    while (queueRowEl().textContent.includes("出列判据文本")) {
+      if (Date.now() - start > 2000) throw new Error("泵排干等待超时：user_message 回声出列未收敛");
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
     expect(queueRowEl().textContent).not.toContain("出列判据文本");
     setRunState("idle");
   });

@@ -111,12 +111,18 @@ describe("A-⑥/A-⑦ getState 恢复（setState 持久化闭环）", () => {
     expect(draftRowEl().textContent).toContain("重载恢复的草稿乙");
   });
 
-  it("恢复态即活：sent 条目回声出列 / 未投递条目正常收敛投递不重投 sent", () => {
+  it("恢复态即活：sent 条目回声出列 / 未投递条目正常收敛投递不重投 sent", async () => {
     sent.length = 0;
-    // 已投递条目回声 → 出列
+    // 已投递条目回声 → 出列（批 M3a #143 重锚：user_message 经泵帧派发——出列断言前让
+    // 泵帧回调落地；生产语义：至迟下一帧/125ms 具底可达）
     window.dispatchEvent(
       new MessageEvent("message", { data: { kind: "user_message", id: "u1", text: "重载恢复的已投递插话" } })
     );
+    const start = Date.now();
+    while (queueRowEl().textContent.includes("重载恢复的已投递插话")) {
+      if (Date.now() - start > 2000) throw new Error("泵排干等待超时：user_message 回声出列未收敛");
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
     expect(queueRowEl().textContent).not.toContain("重载恢复的已投递插话");
     expect(queueRowEl().textContent).toContain("重载恢复的未投递插话");
     // 未投递条目：正常收敛投递（running→idle）→ 补投恰一条

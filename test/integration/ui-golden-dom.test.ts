@@ -324,6 +324,15 @@ describe("golden-prompt-basic E2E DOM 回放（经典面板，P0）", () => {
     h.post({ kind: "prompt", text: String(sends[0].message), mode: "auto" });
     await waitFor(() => document.querySelectorAll(".message-user").length === 1, 5000, "发送即时展示");
     await waitFor(() => h.bridge.getRunState() === "idle", 10000, "golden basic settled");
+    // 批 M3a #143 重锚：run_state 为旁路类直达（abort 确认零排队口径），message_final 经泵帧
+    // 派发可晚至一帧/125ms 具底——终稿 DOM 断言前先收敛等待（净态同帧内完成，负载窗下有界）
+    await waitFor(
+      () =>
+        document.querySelectorAll("#messages-col .message").length === expectedCount &&
+        assistantTexts.every((t) => normalize(document.body.textContent ?? "").includes(normalize(t))),
+      5000,
+      "终稿渲染收敛（条数 + 文本）"
+    );
 
     // 时点②③：user 回声到达 + 助手终稿渲染完成后仍恰一条（回声就地更新，不新增不合并）
     expect(document.querySelectorAll(".message-user").length).toBe(1);
@@ -351,6 +360,13 @@ describe("golden-steer-followup E2E DOM 回放（经典面板，P1）", () => {
     h.post({ kind: "prompt", text: String(sends[1].message), mode: "followUp" });
     h.post({ kind: "prompt", text: String(sends[2].message), mode: "steer" });
     await waitFor(() => h.bridge.getRunState() === "idle", 10000, "golden mixed settled");
+    // 批 M3a #143 重锚：终稿经泵帧派发（run_state 旁路直达先行）——三轮全量文本收敛等待
+    await waitFor(
+      () =>
+        assistantTexts.every((t) => normalize(document.body.textContent ?? "").includes(normalize(t))),
+      5000,
+      "三轮 assistant 终稿渲染收敛"
+    );
 
     // user 气泡恰 3 条（每发送一条，回声乱序投递不新增不合并——FR-CHAT-11 ①②）
     expect(document.querySelectorAll(".message-user").length).toBe(sends.length);
@@ -370,14 +386,25 @@ describe("FR-CHAT-03/04 工具卡与 thinking 折叠 E2E（经典面板，fake-p
     await waitFor(() => h.bridge.getRunState() === "idle", 10000, "TOOL settled");
     await waitFor(() => document.querySelectorAll(".toolcard").length >= 1, 5000, "工具卡渲染");
 
-    const card = document.querySelector(".toolcard")!;
-    expect(card.querySelector(".toolcard-name")?.textContent).toBe("bash");
+    // 批 M3a #143 重锚：渲染类消息经泵帧派发——message_final 终稿重建（DOM 节点换代）晚于
+    // 流式卡渲染到达；断言不得缓存跨终稿边界的节点引用，须逐次取活卡（生产语义：渲染类
+    // 消息至迟下一帧/125ms 具底可达，终态收敛不变）。
+    await waitFor(
+      () => (document.querySelector(".toolcard .toolcard-name")?.textContent ?? "") === "bash",
+      5000,
+      "工具卡名称"
+    );
     // 终态（toolResult 晚于终稿仍更新——#D-04 同语义经真实路由）
-    await waitFor(() => (card.querySelector(".toolcard-status")?.textContent ?? "").includes("成功"), 5000, "工具卡终态");
-    // 可展开输入输出
+    await waitFor(
+      () => (document.querySelector(".toolcard .toolcard-status")?.textContent ?? "").includes("成功"),
+      5000,
+      "工具卡终态"
+    );
+    // 可展开输入输出（活卡引用：终稿重建后的在位节点）
+    const card = document.querySelector(".toolcard")!;
     expect(card.querySelector(".toolcard-args")?.textContent?.length ?? 0).toBeGreaterThan(0);
     expect(card.querySelector(".toolcard-output")?.textContent?.length ?? 0).toBeGreaterThan(0);
-    // thinking 折叠（FR-CHAT-03：默认折叠）
+    // thinking 折叠（FR-CHAT-03：默认折叠——活查询）
     const thinking = document.querySelector("details.thinking-details") as HTMLDetailsElement | null;
     expect(thinking).not.toBeNull();
     expect(thinking!.open).toBe(false);
@@ -414,6 +441,8 @@ describe("UI-XSS 探针 E2E DOM（经典面板，fake-pi UI-XSS 剧本；TASK-01
       5000,
       "探针 user 气泡渲染"
     );
+    // 批 M3a #143 重锚：assistant 终稿（携带第 2 枚探针 img）经泵帧派发——img 双枚收敛等待
+    await waitFor(() => document.querySelectorAll("#messages-col img").length === 2, 5000, "探针终稿 img 收敛");
     const userMds = [...document.querySelectorAll(".message-user .md")];
     const assistantMds = [...document.querySelectorAll(".message-assistant .md")];
     expect(userMds.length).toBe(2); // 历史 hello + 探针回声（FR-CHAT-11 ①②就地更新，不新增第二条）
@@ -766,6 +795,8 @@ describe("golden-timing-interleave E2E DOM 回放（时序交织类①，TASK-01
       h.post({ kind: "prompt", text: String(sends[1].message), mode: "steer" });
       await waitFor(() => h.bridge.getRunState() === "idle", 10000, "golden timing settled");
       expect(h.posted.filter((m) => m.kind === "external_change")).toHaveLength(0); // 全程误报为零
+    // 批 M3a #143 重锚：终稿经泵帧派发（run_state 旁路直达先行）——条数收敛等待后断言
+    await waitFor(() => document.querySelectorAll("#messages-col .message").length === 4, 5000, "终稿渲染收敛");
 
       // 全量消息 = 2 user + 2 assistant（fixture 末条 get_messages 重建前：回声就地更新口径）
       expect(document.querySelectorAll("#messages-col .message").length).toBe(4);

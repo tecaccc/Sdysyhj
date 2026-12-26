@@ -18,6 +18,7 @@ import { CommandMenuState } from "./render/commandMenu";
 import { FollowState } from "./render/followState";
 import { formatContextUsage } from "./render/format";
 import { MessageView, svgIcon, TERMINAL_ICON_D, WARNING_ICON_D } from "./render/messages";
+import { createRenderPump, type RenderPumpAction } from "./render/renderPump";
 import {
   applySettingsPathPicked,
   applySettingsState,
@@ -655,8 +656,8 @@ function applyFollowScroll(): void {
   if (follow.shouldAutoScroll()) scrollMessagesToBottom();
 }
 
-// 增量渲染点 = 消息区 DOM 实际变化点（增量合并渲染：正文按 buffer 尺寸分档——小 buffer rAF
-// 按帧合批、大 buffer（> 8KB）80ms setTimeout 节流（R-37/Issue #39）；thinking 恒 rAF 合批）。
+// 增量渲染点 = 消息区 DOM 实际变化点（增量合并渲染：正文稳定前缀+尾段增量，三档节流
+// ≤8KB rAF / 8–32KB 50ms / >32KB 100ms，Issue #146；delta 事件经渲染事件泵合批，Issue #143）。
 // 在渲染点而非 delta 事件到达时做跟随决策：合批渲染真正改 DOM 后立刻回底，
 // 视口在两次渲染之间始终距底 0px（① “每次增量渲染后保持底部”）；打断时决策为 false，不动滚动位置（②）。
 // Issue #103：观察面随唯一滚动容器上移至 #app-shell 子树（队列/草稿/shell 行位于流内
@@ -682,6 +683,9 @@ function clearMessages(): void {
   messageViews.clear();
   streamingViews.clear();
   messagesEl.innerHTML = "";
+  // Issue #143：会话权威重建点同步清泵——丢弃旧会话陈旧渲染条目（迟至 final 不得落入新会话消息流），
+  // 悬挂排干调度一并撤销；同目标合并保证队列深度有界，丢弃零丢失面（新会话终稿由 history 回放权威重建）。
+  renderPump.reset();
 }
 
 function loadHistory(messages: UiMessage[]): void {
@@ -2438,6 +2442,84 @@ document.addEventListener("keydown", (event) => {
 // 【#113 凝聚域拆分】设置屏域（状态/DOM/交互/路由全套）已纯搬运至 ./main/settingsScreen.ts
 // （原 :2332-2941）；会话头部下拉渲染交互见上方 seam 注记（./main/sessionsMenu.ts）。
 
+// ---------- Issue #143/#144：渲染事件泵（帧预算队列排干 + 同目标合并 + 可见性门控 + 诊断上报） ----------
+
+/** 泵条目派发（下游视图零改动——原各 case 体纯搬运至本分派口）。 */
+function dispatchRenderAction(action: RenderPumpAction): void {
+  switch (action.kind) {
+    case "user_message": {
+      // §10.12 D1：视图 id 直接取宿主单源 id——回声终稿 message_final 以同一 id 命中既有视图，
+      // 走 finalize 就地更新（澄清 #16），不再产生第二个编号域
+      const view = new MessageView(action.id, "user", requestCopy);
+      view.finalize({
+        id: action.id,
+        role: "user",
+        blocks: [{ type: "text", text: action.text }],
+        timestamp: Date.now(),
+      });
+      appendMessageView(view);
+      // A-⑥ 队列状态机：消息流对应 user_message 出列（已投递条目按回声文本 FIFO）
+      dequeueByUserEcho(action.text);
+      break;
+    }
+    case "stream_start": {
+      // 每轮流式开始默认置跟随态（FR-CHAT-09 ①）：先置态，后追加，追加后的滚动决策即走跟随模块
+      follow.onStreamStart();
+      const view = new MessageView(action.messageId, "assistant", requestCopy);
+      streamingViews.set(action.messageId, view);
+      appendMessageView(view);
+      break;
+    }
+    case "text_delta": {
+      streamingViews.get(action.messageId)?.textDelta(action.index, action.delta);
+      break; // 滚动决策在渲染点（renderObserver），delta 到达时 DOM 尚未变化
+    }
+    case "thinking_delta": {
+      streamingViews.get(action.messageId)?.thinkingDelta(action.index, action.delta);
+      break;
+    }
+    case "toolcall_start": {
+      streamingViews.get(action.messageId)?.toolcallStart(action.index, action.id, action.tool, action.args, action.summary);
+      break;
+    }
+    case "toolcall_delta": {
+      streamingViews.get(action.messageId)?.toolcallDelta(action.index, action.delta);
+      break;
+    }
+    case "toolcall_status": {
+      const view = streamingViews.get(action.messageId) ?? messageViews.get(action.messageId);
+      view?.toolcallStatus(action.toolCallId, action.status, action.summary, action.output, action.outputTruncated);
+      break; // 工具输出增量同属流式增量，渲染点统一走跟随决策（②：打断时不得推动滚动位置）
+    }
+    case "message_final": {
+      // §10.12 D4：查视图顺序 streamingViews → messageViews；append 兑底收敛为两条合法场景
+      // （①账本空的全新 user 回声，如扩展 custom_message；②重载/恢复后视图缺失的迟到终稿），
+      // 幂等键 = 消息 id（appendMessageView 以 message.id 注册，同 id 重复 final → 就地 finalize 不再追加）
+      let view = streamingViews.get(action.messageId) ?? messageViews.get(action.messageId);
+      if (view) {
+        view.finalize(action.message);
+        streamingViews.delete(action.messageId);
+        applyRunErrorHint(view, action.message); // Issue #125：hint 并入消息内错误行（先于滚动决策——次行高度计入跟随面）
+        applyFollowScroll(); // 终稿重排后的滚动决策（此时仍在运行态，跟随则保持底部）
+      } else {
+        // fromUiMessage 内部已 finalize（错误行随终稿在位）→ hint 先于 append 注入，滚动决策同计高度
+        view = MessageView.fromUiMessage(action.message, requestCopy);
+        applyRunErrorHint(view, action.message);
+        appendMessageView(view);
+      }
+      break;
+    }
+  }
+}
+
+/** 渲染事件泵单例：帧预算 8ms 排干 + 同目标 delta 合并 + 125ms 具底 + 可见性门控（Issue #143）；
+ *  计数器经 render_diagnostics 周期/卡顿双路径上报宿主（Issue #144）。 */
+const renderPump = createRenderPump({
+  dispatch: dispatchRenderAction,
+  post,
+  now: (): number => performance.now(),
+});
+
 function handleHostMessage(raw: unknown): void {
   const msg = raw as HostToWebview;
   if (!msg || typeof msg !== "object" || typeof (msg as { kind?: unknown }).kind !== "string") return;
@@ -2481,65 +2563,40 @@ function handleHostMessage(raw: unknown): void {
       break;
     }
     case "user_message": {
-      // §10.12 D1：视图 id 直接取宿主单源 id——回声终稿 message_final 以同一 id 命中既有视图，
-      // 走 finalize 就地更新（澄清 #16），不再产生第二个编号域
-      const view = new MessageView(msg.id, "user", requestCopy);
-      view.finalize({
-        id: msg.id,
-        role: "user",
-        blocks: [{ type: "text", text: msg.text }],
-        timestamp: Date.now(),
-      });
-      appendMessageView(view);
-      // A-⑥ 队列状态机：消息流对应 user_message 出列（已投递条目按回声文本 FIFO）
-      dequeueByUserEcho(msg.text);
+      // Issue #143：用户回声属视图面消息（DOM 追加序与流式 final 保 FIFO——直发会在 final
+      // 尚在泵队时插入错序）；回声渲染体在 dispatchRenderAction（dequeueByUserEcho 随帧联办）
+      renderPump.enqueue({ kind: "user_message", id: msg.id, text: msg.text });
       break;
     }
+    // Issue #143（批 M3a）：渲染类消息改经渲染事件泵（帧预算 8ms 排干 + 同目标 delta 合并 +
+    // 125ms 具底 + 可见性门控 + 诊断上报）；旁路类消息（错误/run_state/配置等）不经泵直接
+    // 派发（下方各 case 原路径零变化）——分派体纯迁移 dispatchRenderAction，下游视图零改动。
     case "stream_start": {
-      // 每轮流式开始默认置跟随态（FR-CHAT-09 ①）：先置态，后追加，追加后的滚动决策即走跟随模块
-      follow.onStreamStart();
-      const view = new MessageView(msg.messageId, "assistant", requestCopy);
-      streamingViews.set(msg.messageId, view);
-      appendMessageView(view);
+      renderPump.enqueue({ kind: "stream_start", messageId: msg.messageId });
       break;
     }
     case "text_delta": {
-      streamingViews.get(msg.messageId)?.textDelta(msg.index, msg.delta);
-      break; // 滚动决策在渲染点（renderObserver），delta 到达时 DOM 尚未变化
+      renderPump.enqueue({ kind: "text_delta", messageId: msg.messageId, index: msg.index, delta: msg.delta });
+      break;
     }
     case "thinking_delta": {
-      streamingViews.get(msg.messageId)?.thinkingDelta(msg.index, msg.delta);
+      renderPump.enqueue({ kind: "thinking_delta", messageId: msg.messageId, index: msg.index, delta: msg.delta });
       break;
     }
     case "toolcall_start": {
-      streamingViews.get(msg.messageId)?.toolcallStart(msg.index, msg.id, msg.tool, msg.args, msg.summary);
+      renderPump.enqueue({ kind: "toolcall_start", messageId: msg.messageId, index: msg.index, id: msg.id, tool: msg.tool, args: msg.args, summary: msg.summary });
       break;
     }
     case "toolcall_delta": {
-      streamingViews.get(msg.messageId)?.toolcallDelta(msg.index, msg.delta);
+      renderPump.enqueue({ kind: "toolcall_delta", messageId: msg.messageId, index: msg.index, delta: msg.delta });
       break;
     }
     case "toolcall_status": {
-      const view = streamingViews.get(msg.messageId) ?? messageViews.get(msg.messageId);
-      view?.toolcallStatus(msg.toolCallId, msg.status, msg.summary, msg.output, msg.outputTruncated);
-      break; // 工具输出增量同属流式增量，渲染点统一走跟随决策（②：打断时不得推动滚动位置）
+      renderPump.enqueue({ kind: "toolcall_status", messageId: msg.messageId, toolCallId: msg.toolCallId, status: msg.status, summary: msg.summary, output: msg.output, outputTruncated: msg.outputTruncated });
+      break;
     }
     case "message_final": {
-      // §10.12 D4：查视图顺序 streamingViews → messageViews；append 兑底收敛为两条合法场景
-      // （①账本空的全新 user 回声，如扩展 custom_message；②重载/恢复后视图缺失的迟到终稿），
-      // 幂等键 = 消息 id（appendMessageView 以 message.id 注册，同 id 重复 final → 就地 finalize 不再追加）
-      let view = streamingViews.get(msg.messageId) ?? messageViews.get(msg.messageId);
-      if (view) {
-        view.finalize(msg.message);
-        streamingViews.delete(msg.messageId);
-        applyRunErrorHint(view, msg.message); // Issue #125：hint 并入消息内错误行（先于滚动决策——次行高度计入跟随面）
-        applyFollowScroll(); // 终稿重排后的滚动决策（此时仍在运行态，跟随则保持底部）
-      } else {
-        // fromUiMessage 内部已 finalize（错误行随终稿在位）→ hint 先于 append 注入，滚动决策同计高度
-        view = MessageView.fromUiMessage(msg.message, requestCopy);
-        applyRunErrorHint(view, msg.message);
-        appendMessageView(view);
-      }
+      renderPump.enqueue({ kind: "message_final", messageId: msg.messageId, message: msg.message });
       break;
     }
     case "run_state": {

@@ -34,6 +34,25 @@ export interface UiMessage {
   errorMessage?: string;
 }
 
+/**
+ * Issue #144（批 M3a）：渲染事件泵诊断计数面（webview 内建计数器打包上报；字段零可选——
+ * 宿主侧日志完整留痕）。计数为会话累计值（不随上报重置）；慢帧/卡顿口径 = 帧回调间隔
+ * （可见窗口内采样，隐藏期不计——后台 rAF 挂起非卡顿）。 */
+export interface RenderDiagnosticsCounters {
+  /** 同目标 delta 合并次数（同文本块连续 delta 原地合一条 / 同工具卡 partial 尾项覆盖）。 */
+  mergedDeltas: number;
+  /** 队列深度峰值（入队时点采样）。 */
+  maxQueueDepth: number;
+  /** rAF 帧回调排干次数。 */
+  rafDrains: number;
+  /** 125ms 具底定时器排干次数（rAF 被长任务阻塞时的保底推进）。 */
+  fallbackDrains: number;
+  /** 慢帧计数（帧间隔 ≥ 100ms）。 */
+  slowFrames: number;
+  /** 卡顿计数（帧间隔 ≥ 2s）。 */
+  stalls: number;
+}
+
 /** 运行状态（FR-CHAT-08） */
 export type RunState = "idle" | "starting" | "streaming" | "aborted" | "error";
 
@@ -311,6 +330,17 @@ export type WebviewToHost =
       command: string;
       /** 会话内粘性「不发送给模型」开关态（宿主日志留痕面：输出是否可随消息入上下文） */
       includeInContext: boolean;
+    }
+  | {
+      /** Issue #144（批 M3a）：渲染性能诊断上报（事件泵内建计数器打包回宿主，宿主 logger 留痕
+       *  ——默认 debug 级不打扰；新增 union 成员经总调度裁决登记任务单 TASK-076 §0）。
+       *  reason = "stall"（卡顿触发上报，10s 节流防刷屏）| "interval"（30s 周期打包上报）；
+       *  webview 侧零消费（纯上报通道），旧宿主未知成员静默忽略零兼容性风险。 */
+      kind: "render_diagnostics";
+      /** 诊断计数面（会话累计值，字段清单见 RenderDiagnosticsCounters） */
+      counters: RenderDiagnosticsCounters;
+      /** 上报缘由（stall = 卡顿事件触发 / interval = 周期打包） */
+      reason: "interval" | "stall";
     };
 
 export function isHostToWebview(msg: unknown): msg is HostToWebview {
