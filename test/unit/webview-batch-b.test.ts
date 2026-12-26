@@ -328,7 +328,11 @@ describe("B-⑨ 预设 pin：置顶分组（config.pinnedModels 载荷透传）"
     sendConfig(["anthropic/sonnet", "mock/beta"]);
     sendModels(MODELS_FIXTURE);
     modelBtnEl().click();
-    const labels = [...modelMenuEl().querySelectorAll(".model-group-label")].map((n) => n.textContent);
+    const labels = [...modelMenuEl().querySelectorAll(".model-group-label")].map((n) =>
+      // 【批 M2 重锚（#141）】剥 .model-group-icon 装饰段（未收录 provider 组头现渲染首字母
+      // 兜底 span，textContent 混入字母文本）——显示名断言语义保持。
+      [...n.childNodes].filter((ch) => !(ch instanceof Element && ch.classList.contains("model-group-icon"))).map((ch) => ch.textContent ?? "").join("")
+    );
     // 【批 M1 重锚（#131）】「全部模型」平铺头退役 → provider 分组头（品牌图标 + 显示名）；
     // pin 命中外唯一余项 mock/alpha → 单 mock 组头。
     expect(labels).toEqual(["置顶", "mock"]);
@@ -353,7 +357,11 @@ describe("B-⑨ 预设 pin：置顶分组（config.pinnedModels 载荷透传）"
     modelBtnEl().click();
     // 【批 M1 重锚（#131）】无置顶时不再平铺——全部段按 provider 归组（mock → anthropic，
     // 组间首次出现序）；「无置顶分组」语义 = 「置顶」组头零渲染（pin 语义面零变化）。
-    const labels = [...modelMenuEl().querySelectorAll(".model-group-label")].map((n) => n.textContent);
+    const labels = [...modelMenuEl().querySelectorAll(".model-group-label")].map((n) =>
+      // 【批 M2 重锚（#141）】剥 .model-group-icon 装饰段（未收录 provider 组头现渲染首字母
+      // 兜底 span，textContent 混入字母文本）——显示名断言语义保持。
+      [...n.childNodes].filter((ch) => !(ch instanceof Element && ch.classList.contains("model-group-icon"))).map((ch) => ch.textContent ?? "").join("")
+    );
     expect(labels).toEqual(["mock", "anthropic"]);
     expect(labels).not.toContain("置顶");
     expect(modelMenuEl().querySelectorAll(".model-item").length).toBe(3);
@@ -364,7 +372,11 @@ describe("B-⑨ 预设 pin：置顶分组（config.pinnedModels 载荷透传）"
     sendConfig(["mock/alpha", "不存在/provider", "mock/alpha"]);
     sendModels(MODELS_FIXTURE);
     modelBtnEl().click();
-    const labels = [...modelMenuEl().querySelectorAll(".model-group-label")].map((n) => n.textContent);
+    const labels = [...modelMenuEl().querySelectorAll(".model-group-label")].map((n) =>
+      // 【批 M2 重锚（#141）】剥 .model-group-icon 装饰段（未收录 provider 组头现渲染首字母
+      // 兜底 span，textContent 混入字母文本）——显示名断言语义保持。
+      [...n.childNodes].filter((ch) => !(ch instanceof Element && ch.classList.contains("model-group-icon"))).map((ch) => ch.textContent ?? "").join("")
+    );
     // 【批 M1 重锚（#131/#132）】全部段 provider 归组 + 不可用置顶引用不再静默忽略——
     // 置顶区警示行（.model-item-warn，「ref · 当前不可用」）呈现（Issue 132 验收 2）。
     expect(labels).toEqual(["置顶", "mock", "anthropic"]);
@@ -384,7 +396,11 @@ describe("B-⑨ 预设 pin：置顶分组（config.pinnedModels 载荷透传）"
     search.value = "mock";
     search.dispatchEvent(new Event("input", { bubbles: true }));
     // 过滤后 beta（pin 命中）置顶，alpha 归全部
-    const labels = [...modelMenuEl().querySelectorAll(".model-group-label")].map((n) => n.textContent);
+    const labels = [...modelMenuEl().querySelectorAll(".model-group-label")].map((n) =>
+      // 【批 M2 重锚（#141）】剥 .model-group-icon 装饰段（未收录 provider 组头现渲染首字母
+      // 兜底 span，textContent 混入字母文本）——显示名断言语义保持。
+      [...n.childNodes].filter((ch) => !(ch instanceof Element && ch.classList.contains("model-group-icon"))).map((ch) => ch.textContent ?? "").join("")
+    );
     // 【批 M1 重锚（#131）】「全部模型」头 → provider 组头（余项 mock/alpha → mock 组）。
     expect(labels).toEqual(["置顶", "mock"]);
     expect([...modelMenuEl().querySelectorAll(".model-item-name")][0].textContent).toContain("mock/beta");
@@ -392,7 +408,9 @@ describe("B-⑨ 预设 pin：置顶分组（config.pinnedModels 载荷透传）"
     // 【批 M1 重锚（#131）】平铺时代零组头判定退役，组头存在性 = 命中行存在性）。
     search.value = "alpha";
     search.dispatchEvent(new Event("input", { bubbles: true }));
-    const labels2 = [...modelMenuEl().querySelectorAll(".model-group-label")].map((n) => n.textContent);
+    const labels2 = [...modelMenuEl().querySelectorAll(".model-group-label")].map((n) =>
+      [...n.childNodes].filter((ch) => !(ch instanceof Element && ch.classList.contains("model-group-icon"))).map((ch) => ch.textContent ?? "").join("")
+    );
     expect(labels2).toEqual(["mock"]);
     expect(labels2).not.toContain("置顶");
     document.body.click();

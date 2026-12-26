@@ -151,7 +151,7 @@ const KEY_ORDER = [
  * 政策语义保持收紧：任何新增键必须进 KEY_ORDER（设置屏行）或显式加入本常量，二选一零静默通道
  * （豁免具名化后，后续键再入豁免须显式改本常量——可审计、可 grep，非一锤子暗门）。
  */
-const ADVANCED_HOST_ONLY_KEYS: string[] = ["rpcSessionOpTimeoutMs"];
+const ADVANCED_HOST_ONLY_KEYS: string[] = ["rpcSessionOpTimeoutMs", "defaultModel"]; // 【批 M2 重锚（TASK-075 #138）】+defaultModel：新会话默认模型键走豁免面（设置屏行需 webview/main/settingsScreen.ts 写域——本批写权不含该文件，#102 豁免同款先例；VS Code 原生设置编辑器完整可见可编辑）
 
 /** 快照断言基线：注入三档形态（workspace 覆盖 / 仅全局 / 全默认）——规则①三面全覆盖。 */
 const SEED = {

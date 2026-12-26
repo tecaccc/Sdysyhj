@@ -146,6 +146,20 @@ export type HostToWebview =
   | { kind: "message_final"; messageId: string; message: UiMessage }
   | { kind: "run_state"; state: RunState; detail?: string }
   | { kind: "model_info"; model: string; thinkingLevel: string; sessionName: string }
+  | {
+      /** Issue #135：set_model 失败回滚通道（模型切换乐观更新的失败回执）。新增 union 成员
+       *  经总调度裁决入任务单 TASK-075 §0；成员形态 = Issue 正文权威口径 {provider, modelId}
+       *  + 可选 detail（研发定夺留痕：携宿主错误详情入 toast 文案族，可行动性保持；失败不
+       *  经 guard error 卡——回执通道自带失败面，#132 双错误面去重同构）。webview 收到 →
+       *  回滚乐观态 + toast（文案沿用既有「切换模型失败」族）。 */
+      kind: "set_model_failed";
+      /** 失败的切换目标 provider（与 set_model 同源字段） */
+      provider: string;
+      /** 失败的切换目标模型 id */
+      modelId: string;
+      /** 切换失败错误详情（宿主错误原文；缺省不携带 → webview 纯回滚提示） */
+      detail?: string;
+    }
   | { kind: "session_name"; name: string }
   | { kind: "error"; message: string; hint?: string }
   | { kind: "toast"; text: string }

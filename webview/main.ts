@@ -30,7 +30,7 @@ import {
 } from "./main/settingsScreen";
 import { applySessionsSnapshot, renderSessions } from "./main/sessionsMenu";
 import { applyModelMenuRunState, applyModelsList, applyModelPinResult, applyPinnedModelsConfig, handleModelMenuDismiss } from "./main/modelMenu";
-import { providerFromModelRef, providerIconNode } from "./main/providerIconView";
+import { providerIconNodeFromRef } from "./main/providerIconView";
 import "./styles/styles.css";
 
 declare function acquireVsCodeApi(): {
@@ -265,6 +265,45 @@ let currentModel = "";
 /** 【M1 拆分】模型菜单域读取面（./main/modelMenu.ts 消费：当前模型行锚定）——写入仅限本文件（ESM 单向写权）。 */
 export function currentModelRef(): string {
   return currentModel;
+}
+/** Issue #135：在途乐观切换链（ref + 回滚位）——选中即改本地态；失败回滚 = 链条目逆恢复；
+ *  权威 model_info 到达整链清空（覆盖语义，正文「保持面」口径）。 */
+interface OptimisticModelSwitch {
+  ref: string;
+  previousModel: string;
+}
+const optimisticModelSwitches: OptimisticModelSwitch[] = [];
+
+/** Issue #135：模型切换乐观更新——选中即本地改 currentModel + 底部钮就地刷新（无网络等待感；
+ *  菜单勾选标记随 currentModelRef 单源同步）；同一模型重选 = 无操作（零链条目）。
+ *  modelMenu.selectModelItem 在 post set_model 后调用（失败回滚经 set_model_failed 回执）。 */
+export function applyOptimisticModel(provider: string, modelId: string): void {
+  const ref = `${provider}/${modelId}`;
+  if (currentModel === ref) return;
+  optimisticModelSwitches.push({ ref, previousModel: currentModel });
+  currentModel = ref;
+  renderModelDisplay(ref, currentThinkingLevel);
+}
+
+/** Issue #135：切换失败回滚（set_model_failed 回执）——链条目按 ref 对账摘除 + 链压缩
+ *  （R-79：失败项摘除后，以失败态为回滚位的后续条目改指失败项的前位——双失败交错
+ *  [选中 B → 覆盖选 C → B 失败 → C 失败] 的回滚终点恒为真实在位态，不错标已失败乐观态）；
+ *  仅当失败项仍为当前展示态时回滚（被后续选中/权威回推覆盖则不动覆盖态）；toast 沿用
+ *  既有「切换模型失败」文案族（detail 携宿主错误详情，缺省纯回滚提示）。 */
+export function applySetModelFailed(provider: string, modelId: string, detail?: string): void {
+  const ref = `${provider}/${modelId}`;
+  const idx = optimisticModelSwitches.findIndex((s) => s.ref === ref);
+  if (idx === -1) return; // 无在途记录（非本面板乐观路径，如宿主侧 QuickPick 通道失败）——本地态未被乐观改，零动作
+  const entry = optimisticModelSwitches[idx]!;
+  optimisticModelSwitches.splice(idx, 1);
+  // R-79 链压缩：失败态从未真实在位——以之为回滚位的在途条目改指失败项前位（交错回滚终点正确性）
+  for (const later of optimisticModelSwitches) {
+    if (later.previousModel === ref) later.previousModel = entry.previousModel;
+  }
+  if (currentModel !== ref) return; // 已被更新乐观态/权威 model_info 覆盖——不回滚覆盖态
+  currentModel = entry.previousModel;
+  renderModelDisplay(entry.previousModel, currentThinkingLevel);
+  showToast(detail ? `切换模型失败：${detail}，已回滚` : "切换模型失败，已回滚");
 }
 /** 当前 thinking 等级（A-④ 状态行分段重组需要，与 currentModel 同源同寿命） */
 let currentThinkingLevel = "";
@@ -916,10 +955,20 @@ function refreshHeader(model: string, thinkingLevel: string, sessionName: string
   // FR-MOD-01③/FR-MOD-03：底部内联选择器常显当前模型（Issue #104 后模型展示唯一常驻位），与命令面板入口同步
   currentModel = model;
   currentThinkingLevel = thinkingLevel;
-  // Issue #128：provider 品牌图标随 model_info 联动刷新（provider 自 ref 串前段提取——协议
-  // 零改动展示侧派生；未命中 provider → 通用芯片 glyph 兑底，槽位恒在零布局跳变）。
+  // Issue #135：权威 model_info 到达 → 在途乐观切换链清空（权威态覆盖本地态——正文保持面口径）
+  optimisticModelSwitches.length = 0;
+  renderModelDisplay(model, thinkingLevel);
+}
+
+/** FR-MOD-01③/Issue #135：底部模型钮模型段渲染单源（品牌图标 + 名称 + thinking 次文本 +
+ *  aria-label + 用量 title 聚合段）——model_info 权威路径与 #135 乐观更新/回滚路径共源
+ *  （会话名不属本段：乐观路径不动会话名）。Issue #140：图标消费 = ref 串双参面
+ *  （providerIconNodeFromRef——聚合上游/模型名级解析链两数据面之一）。 */
+function renderModelDisplay(model: string, thinkingLevel: string): void {
+  // Issue #128/#140：provider 品牌图标随模型联动刷新（ref 串解析链派生——协议零改动；
+  // 未命中 → #141 兑底三态：首字母 span / 纯符号中性芯片，槽位恒在零布局跳变）。
   modelIconEl.textContent = "";
-  modelIconEl.appendChild(providerIconNode(providerFromModelRef(model)));
+  modelIconEl.appendChild(providerIconNodeFromRef(model));
   modelNameEl.textContent = model || "(未设置模型)";
   // Issue #81：模型钮 thinking 次文本（model_info 既有数据零新增协议；空/off = 空次文本不占位）
   modelThinkingEl.textContent = thinkingLevel && thinkingLevel !== "off" ? `· ${thinkingLevel}` : "";
@@ -934,9 +983,6 @@ function refreshHeader(model: string, thinkingLevel: string, sessionName: string
       ? `当前模型：${model || "(未设置模型)"} · thinking ${thinkingLevel}`
       : `当前模型：${model || "(未设置模型)"}`
   );
-  // Issue #104：状态行拼段退役——refreshHeader（model_info 双写点）不再重聚状态行，
-  // 按钮消费保持（模型名/thinking 唯一常驻位 = 底部模型钮）；运行态/速度消费在
-  // setRunState/usage_info 路径不变。
   // Issue #81：计量表 title 会话名行随 model_info 联动重聚（三行聚合单源）
   usageEl.title = usageTitleText(lastUsageTokens);
 }
@@ -2507,6 +2553,12 @@ function handleHostMessage(raw: unknown): void {
     }
     case "model_info": {
       refreshHeader(msg.model, msg.thinkingLevel, msg.sessionName);
+      break;
+    }
+    case "set_model_failed": {
+      // Issue #135：切换失败回滚通道（宿主 set_model 失败回执——乐观态回滚 + toast，
+      // 文案沿用既有「切换模型失败」族）。
+      applySetModelFailed(msg.provider, msg.modelId, msg.detail);
       break;
     }
     case "session_name": {

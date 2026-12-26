@@ -130,7 +130,10 @@ describe("Issue #69 ② 五档全量采用（71 处硬编码收敛）", () => {
     // --sd-font-mono-size（代码字号独立可控——null 默认同值，渲染零漂移）；设置屏
     // stepper 控件（.settings-stepper-btn/.settings-stepper-input）为 UI 控件面保持 md 档。
     expect(count("--sd-font-md")).toBe(18);
-    expect(count("--sd-font-lg")).toBe(1);
+    // 【批 M2 重锚（TASK-075 #141）】lg 1→2：.provider-icon-letter 首字母兜底字号走基号档
+    // （与品牌 glyph 13 视口同档——Issue #142 尺寸口径收敛面；测试侧字面量 13 锚在
+    // provider-icon-chain.test.ts 三消费位 width 断言）。
+    expect(count("--sd-font-lg")).toBe(2);
     // Issue #73：.header-actions button 由字符钮改图标钮（去文字性），font-size 消费面退役
     // 一处——xl 现余唯一消费 .error-dismiss（保留不变）。#69 的 71 处收敛为历史口径。
     expect(count("--sd-font-xl")).toBe(1);

@@ -89,6 +89,16 @@
         "command": "sdysyhj.sendToPi",
         "title": "Send to Pi",
         "category": "Sdysyhj"
+      },
+      {
+        "command": "sdysyhj.cycleModel",
+        "title": "Cycle Model",
+        "category": "Sdysyhj"
+      },
+      {
+        "command": "sdysyhj.openModelsJson",
+        "title": "Open pi models.json",
+        "category": "Sdysyhj"
       }
     ],
     "menus": {
@@ -191,9 +201,22 @@
           "maximum": 16,
           "description": "代码与等宽文本字号（px，合法域 10~16）：消息代码块、工具卡参数/输出、shell 输出、diff。设置屏「外观」分组可调；空/未设置 = 自动（跟随界面字阶）。即时生效（config 推送热更，零重载）。",
           "order": 10
+        },
+        "sdysyhj.defaultModel": {
+          "type": "string",
+          "default": "",
+          "description": "新建会话默认模型（「provider/modelId」全串，如 anthropic/claude-sonnet-4-5）。新建会话建立后若在可用列表命中即应用；未命中回退 pi 默认并提示一次。空 = 不干预（完全沿用 pi 默认）。新建会话时应用。",
+          "order": 11
         }
       }
-    }
+    },
+    "keybindings": [
+      {
+        "command": "sdysyhj.cycleModel",
+        "key": "ctrl+alt+m",
+        "mac": "cmd+alt+m"
+      }
+    ]
   },
   "scripts": {
     "build": "node esbuild.mjs",

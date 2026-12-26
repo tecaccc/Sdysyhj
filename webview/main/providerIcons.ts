@@ -3,15 +3,23 @@
 // mono 变体 icons/<slug>.svg（viewBox 0 0 24 24 / fill=currentColor / 无 defs-gradient）；
 // 提取面 = path d 序列 + 可选 fill-opacity（多 path 分层 glyph 如 azure 双层 0.5/0.75）。
 // 生成命令：npm run gen:provider-icons（test/tooling/gen-provider-icons.mjs——provider→slug
-// 映射表在脚本内；升级 = 改映射表/依赖后重跑，产物提交入库随 esbuild 打包——零 CDN 零运行时拉取）。
-// 消费面：webview/main.ts providerIconNode()（底部模型钮 + 模型菜单行）；未命中 provider →
-// main.ts 自绘芯片中性 glyph 兜底（16 视框 stroke 族——未知品牌/自定义 provider 面）。
+// 映射表 + aliases/模型名品牌词表在脚本内；升级 = 改表/依赖后重跑，产物提交入库随 esbuild 打包
+// ——零 CDN 零运行时拉取）。【批 M2（#139~#142）】产物新增三表：PROVIDER_ICONS（provider →
+// glyph 精确表，含新成员 alibaba/synthetic）+ PROVIDER_ALIASES（provider 级别名词 → provider
+// 键，规范化子串匹配源）+ MODEL_BRAND_WORDS（模型名品牌词 → provider 键，模型名级注册源）；
+// 解析链/缓存/首字母兜底 = webview/main/providerIconView.ts（手写面——渲染逻辑与数据分离）。
+// 消费面：providerIconNode(provider, model?)（底部模型钮 + 模型菜单行 + 组头）；未命中 →
+// providerIconView 兜底（首字母 span / 纯符号-空串中性芯片 glyph）——数据侧三表生成源本脚本。
 
 /** 单 path 几何（d 必有；fillOpacity = 源文件 fill-opacity 分层，缺省 undefined）。 */
 export interface ProviderIconPath {
   readonly d: string;
   readonly fillOpacity?: number;
 }
+
+const ICON_ALIBABA: ReadonlyArray<ProviderIconPath> = [
+  { d: "M24 14.014c-2.8 1.512-5.62 2.896-8.759 3.524-.7.139-1.476.139-2.187.043-.678-.085-1.017-.682-.776-1.31.23-.585.536-1.181.93-1.671.852-1.065 1.814-2.034 2.678-3.088a15.75 15.75 0 001.422-2.054c.306-.511.164-1.129-.372-1.384-.897-.437-1.859-.745-2.81-1.075-.11-.043-.274.074-.492.149.273.244.47.425.743.67-2.821.48-5.49 1.16-8.08 2.098-.012.053-.033.095-.023.117.383.585.208 1.032-.35 1.394a2.365 2.365 0 00-.568.522c1.706.5 3.226.213 4.68-.735-.087-.127-.175-.244-.262-.372.546.096.874.394.918.862.011.107-.054.213-.087.32-.077-.086-.175-.17-.24-.267-.045-.064-.056-.138-.088-.245-1.728 1.15-3.587 1.438-5.632.842 0 .404-.022.745.011 1.075.022.287-.098.415-.36.564-.591.362-1.204.735-1.696 1.214-.59.585-.371 1.299.427 1.597.907.34 1.859.35 2.81.234 1.126-.139 2.23-.32 3.456-.49-1.433.67-2.844 1.14-4.33 1.33-1.04.14-2.078.214-3.106-.084-1.476-.415-2.133-1.501-1.75-2.96.361-1.363 1.236-2.449 2.176-3.45 3.139-3.332 7.108-5.024 11.7-5.365 1.072-.074 2.155.064 3.16.511 1.411.639 2.002 1.99 1.313 3.354-.448.905-1.072 1.735-1.695 2.555-.612.809-1.301 1.554-1.946 2.331-.186.234-.361.48-.503.745-.274.5-.088.83.492.778 1.213-.118 2.45-.213 3.62-.511 1.716-.437 3.389-1.054 5.084-1.597.175-.043.339-.107.492-.17z" },
+];
 
 const ICON_AZURE: ReadonlyArray<ProviderIconPath> = [
   { d: "M18.397 15.296H7.4a.51.51 0 00-.347.882l7.066 6.595c.206.192.477.298.758.298h6.226l-2.706-7.775z", fillOpacity: 0.75 },
@@ -96,6 +104,10 @@ const ICON_OPENROUTER: ReadonlyArray<ProviderIconPath> = [
   { d: "M18.654 3.87a5.087 5.087 0 110 10.174L23.7 19.09c.64.641.187 1.737-.72 1.737H8.48a8.479 8.479 0 010-16.958h10.175zM8.479 7.26a5.087 5.087 0 100 10.176 5.087 5.087 0 000-10.175z" },
 ];
 
+const ICON_PERCEPTRON: ReadonlyArray<ProviderIconPath> = [
+  { d: "m11.726 16.772 6.644-6.401a.2.2 0 0 1 .16-.053q.045.005.081.029a.2.2 0 0 1 .06.06l3.564 5.798a.94.94 0 0 0 .458.38 1 1 0 0 0 .604.037c.48-.124.78-.583.686-1.052l-1.304-6.531a2.2 2.2 0 0 0-.578-1.094 2.33 2.33 0 0 0-1.093-.632 2.4 2.4 0 0 0-1.033-.036c-.343.064-.666.2-.946.401a.22.22 0 0 1-.3-.039 4.28 4.28 0 0 0-2.319-1.51c-1.42-.365-3.087.061-4.136 1.071L5.63 13.601a.198.198 0 0 1-.302-.037L1.765 7.768a.94.94 0 0 0-.458-.38 1 1 0 0 0-.604-.037c-.48.124-.78.583-.686 1.052l1.304 6.531c.082.41.282.788.577 1.093a2.33 2.33 0 0 0 1.093.633c.338.087.69.099 1.034.036.342-.064.666-.2.946-.401a.22.22 0 0 1 .3.039 4.28 4.28 0 0 0 2.319 1.51c1.581.407 3.008.015 4.136-1.071m-5.36-1.79a.18.18 0 0 0-.03.224l.005.009a2.73 2.73 0 0 0 1.646 1.201c.464.12.952.12 1.416 0a2.76 2.76 0 0 0 1.226-.682l7.003-6.745a.18.18 0 0 0 .03-.224l-.005-.008a2.73 2.73 0 0 0-1.646-1.201 2.84 2.84 0 0 0-1.416 0 2.76 2.76 0 0 0-1.226.682zm15.259-3.38c.04.204-.245.307-.354.13l-1.529-2.488a.18.18 0 0 1 .03-.224l.09-.088a.8.8 0 0 1 .747-.193.8.8 0 0 1 .366.212.73.73 0 0 1 .194.366zm-19.251.767c-.04-.203.245-.307.354-.128l1.529 2.487a.18.18 0 0 1-.03.224l-.09.088a.8.8 0 0 1-.747.193.8.8 0 0 1-.367-.212.73.73 0 0 1-.193-.366z" },
+];
+
 const ICON_QWEN: ReadonlyArray<ProviderIconPath> = [
   { d: "M19.713 2.825h-5.907c0-.251-.066-.503-.196-.728L12.819.728A1.46 1.46 0 0 0 11.559 0h-1.58c-.52 0-1 .275-1.26.728l-2.42 4.19a1.45 1.45 0 0 0 0 1.453l.791 1.37c.26.448.74.727 1.26.727h11.36c.52 0 1-.275 1.26-.728l.79-1.37a1.45 1.45 0 0 0 0-1.451l-.79-1.37a1.46 1.46 0 0 0-1.26-.728zM.195 9.905l2.951 5.115a1.46 1.46 0 0 0-.531.531l-.791 1.37a1.45 1.45 0 0 0 0 1.452l.79 1.37c.26.448.74.727 1.26.727h4.84c.52 0 1-.275 1.26-.728l.79-1.37a1.45 1.45 0 0 0 0-1.451L5.086 7.083a1.46 1.46 0 0 0-1.26-.728h-1.58c-.52 0-1 .276-1.26.728l-.79 1.37a1.45 1.45 0 0 0 0 1.452m15.888 13.367 2.951-5.115c.217.125.469.196.728.196h1.582c.52 0 1-.275 1.26-.728l.79-1.37a1.45 1.45 0 0 0 0-1.451l-2.42-4.191a1.46 1.46 0 0 0-1.259-.728h-1.582c-.52 0-1 .276-1.259.728l-5.678 9.838a1.45 1.45 0 0 0 0 1.452l.79 1.37c.26.448.74.727 1.26.727h1.582c.52 0 1-.275 1.26-.728z" },
 ];
@@ -123,8 +135,9 @@ const ICON_ZAI: ReadonlyArray<ProviderIconPath> = [
 ];
 
 /** Issue #128：provider → 品牌 mono glyph path 序列（键 = pi ProviderId 字面；查表未命中
- *  → 通用回退（消费方处理）。变体族（±cn/individual/token-plan 等）收敛族图标。 */
+ *  → 兜底（消费方 providerIconView 处理）。变体族（±cn/individual/token-plan 等）收敛族图标。 */
 export const PROVIDER_ICONS: Readonly<Record<string, ReadonlyArray<ProviderIconPath>>> = {
+  "alibaba": ICON_ALIBABA,
   "amazon-bedrock": ICON_BEDROCK,
   "anthropic": ICON_CLAUDE,
   "azure": ICON_AZURE,
@@ -153,6 +166,7 @@ export const PROVIDER_ICONS: Readonly<Record<string, ReadonlyArray<ProviderIconP
   "qwen-token-plan-cn": ICON_QWEN,
   "qwen-token-plan-individual": ICON_QWEN,
   "qwen-token-plan-individual-cn": ICON_QWEN,
+  "synthetic": ICON_PERCEPTRON,
   "together": ICON_TOGETHER,
   "vercel-ai-gateway": ICON_VERCEL,
   "xai": ICON_XAI,
@@ -162,4 +176,32 @@ export const PROVIDER_ICONS: Readonly<Record<string, ReadonlyArray<ProviderIconP
   "xiaomi-token-plan-sgp": ICON_XIAOMIMIMO,
   "zai": ICON_ZAI,
   "zai-coding-cn": ICON_ZAI,
+};
+
+/** Issue #139：provider 级别名表（规范化别名词 → provider 键；provider 名规范化后
+ *  子串包含命中 → 该 provider 键 glyph。生成期断言：词为小写字母数字、目标键已注册。 */
+export const PROVIDER_ALIASES: Readonly<Record<string, string>> = {
+  "qwen": "alibaba",
+  "copilot": "github-copilot",
+  "gemini": "google",
+  "gemma": "google",
+  "vertexai": "google",
+  "googlecloud": "google",
+  "grok": "xai",
+  "glm": "zai",
+  "chatglm": "zai",
+  "bigmodel": "zai",
+};
+
+/** Issue #139：模型名级注册表（模型名品牌词 → provider 键；模型名规范化后子串包含
+ *  命中 → 该 provider 键 glyph。生成期断言：词为小写字母数字、目标键已注册。 */
+export const MODEL_BRAND_WORDS: Readonly<Record<string, string>> = {
+  "claude": "anthropic",
+  "gemini": "google",
+  "glm": "zai",
+  "grok": "xai",
+  "mimo": "xiaomi",
+  "nemotron": "nvidia",
+  "openai": "openai",
+  "qwen": "qwen-token-plan",
 };

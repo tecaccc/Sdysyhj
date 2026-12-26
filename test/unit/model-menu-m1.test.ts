@@ -111,7 +111,15 @@ const modelMenuEl = (): HTMLElement => document.getElementById("model-menu") as 
 const searchEl = (): HTMLInputElement => document.getElementById("model-search") as HTMLInputElement;
 const rows = (): HTMLElement[] => [...modelMenuEl().querySelectorAll(".model-item")] as HTMLElement[];
 const activeRow = (): HTMLElement | null => modelMenuEl().querySelector(".model-item-active");
-const groupLabels = (): string[] => [...modelMenuEl().querySelectorAll(".model-group-label")].map((g) => g.textContent ?? "");
+const groupLabels = (): string[] =>
+    // 【批 M2 重锚（#141）】组头 textContent 混入兜底图标文本（未收录 provider 组头现渲染
+    // .provider-icon-letter 首字母 span）——显示名断言语义保持：剥 .model-group-icon 装饰段取文本。
+    [...modelMenuEl().querySelectorAll(".model-group-label")].map((n) =>
+      [...n.childNodes]
+        .filter((ch) => !(ch instanceof Element && ch.classList.contains("model-group-icon")))
+        .map((ch) => ch.textContent ?? "")
+        .join("")
+    );
 const rowByRef = (ref: string): HTMLElement | null => modelMenuEl().querySelector(`.model-item[data-model-ref="${ref}"]`);
 
 function sendConfig(pinnedModels?: string[]): void {
@@ -164,7 +172,10 @@ describe("Issue #131 按 provider 分组（组头品牌图标 + 显示名；键�
     // 组头 = 品牌图标 + 显示名（.model-group-icon > svg；#128 providerIconNode 消费面）
     const icons = [...modelMenuEl().querySelectorAll(".model-group-icon")] as HTMLElement[];
     expect(icons).toHaveLength(2);
-    for (const icon of icons) expect(icon.querySelector("svg")).toBeTruthy();
+    // 【批 M2 重锚（#141）】未知 provider fixture（provB/provA 未收录）组头装饰根 = 兜底三态
+    // 首字母 span（芯片 glyph 降驻纯符号/空串态）；已知 provider 组头品牌 glyph 断言在
+    // provider-icon-chain.test.ts「三消费位尺寸一致」（组头位 svg width=13）。
+    for (const icon of icons) expect(icon.firstElementChild).toBeTruthy();
     expect(groupLabels()[0]).toBe("provB"); // 显示名 = provider 原文
   });
 

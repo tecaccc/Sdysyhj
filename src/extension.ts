@@ -1,12 +1,13 @@
 // 激活入口：注册命令/面板/输出通道，组装 PiBridge 运行链路（FR-CMD-01/02/05）。
 
+import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
 import { PiBridge } from "./bridge/piBridge";
 import { RpcClient } from "./bridge/rpcClient";
 import { PiRuntimeError, resolvePiRuntime, type ResolvedRuntime } from "./bridge/rpcTransport";
-import { ChatPanel, type StartupError } from "./panel/chatPanel";
+import { cycleModelCommand, ChatPanel, resolvePiModelsJsonPath, type StartupError } from "./panel/chatPanel";
 import { mostRecentSession } from "./session/sessionStore";
 import { DEFAULT_CONFIG, readConfig, type SdysyhjConfig } from "./util/config";
 import { createRedactingLogger, type Logger } from "./util/log";
@@ -137,7 +138,45 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand("sdysyhj.openChat", () => panel.reveal()),
     vscode.commands.registerCommand("sdysyhj.newSession", async () => {
       panel.reveal();
-      await guardCommand(() => bridge!.newSession(), logger);
+      // Issue #138：新建会话两入口单源（与 webview new_session 消息同路由）——会话建立后按
+      // sdysyhj.defaultModel 应用默认模型（空 = 不干预；错误面与 guard 同源，两入口统一）。
+      await panel.newSessionWithDefaultModel();
+    }),
+    // Issue #136：命令面板循环切换模型（可用模型间推进；定位/环绕/守卫单源 =
+    // chatPanel.cycleModelCommand，单测锚定；成功回显 = model_info 既有路径 + piBridge toast）。
+    vscode.commands.registerCommand("sdysyhj.cycleModel", async () => {
+      panel.reveal();
+      await guardCommand(
+        () =>
+          cycleModelCommand({
+            listModels: () => bridge!.listModels(),
+            currentModelRef: () => bridge!.getModelInfo().model,
+            runState: () => bridge!.getRunState(),
+            setModel: (provider, modelId) => bridge!.setModel(provider, modelId),
+            notify: (text) => {
+              void vscode.window.showInformationMessage(text);
+            },
+          }),
+        logger
+      );
+    }),
+    // Issue #137：一键打开 pi models.json（agentDir 推导单源 = chatPanel.resolvePiModelsJsonPath；
+    // 缺失/不可定位 → 引导提示不报错栈；仅路径展示零凭证面）。Providers 管理屏不在本 Issue 范围。
+    vscode.commands.registerCommand("sdysyhj.openModelsJson", async () => {
+      const modelsJsonPath = resolvePiModelsJsonPath(process.env, os.homedir());
+      if (!fs.existsSync(modelsJsonPath)) {
+        void vscode.window.showInformationMessage(
+          `Sdysyhj：未找到 pi models.json（${modelsJsonPath}）。可运行 pi config / pi auth 生成，或手动创建后再试。`
+        );
+        return;
+      }
+      try {
+        await vscode.window.showTextDocument(vscode.Uri.file(modelsJsonPath));
+      } catch (err) {
+        void vscode.window.showInformationMessage(
+          `Sdysyhj：打开 models.json 失败（${err instanceof Error ? err.message : String(err)}）。路径：${modelsJsonPath}`
+        );
+      }
     }),
     vscode.commands.registerCommand("sdysyhj.abort", async () => {
       await guardCommand(() => bridge!.abort(), logger);

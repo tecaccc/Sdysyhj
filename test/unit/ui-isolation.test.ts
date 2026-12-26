@@ -49,7 +49,7 @@ describe("① package.json 单面板结构断言（还原后契约面）", () =>
     expect(raw).not.toContain("openChatClassic");
   });
 
-  it("既有 9 项命令逐项零变更；openChatClassic / openChatLab 清零（A 项移除回退入口）", () => {
+  it("既有 9 项命令逐项零变更 + 批 M2 两命令合法新增（#136 cycleModel / #137 openModelsJson）；openChatClassic / openChatLab 清零（A 项移除回退入口）", () => {
     const frozen: Array<{ command: string; title: string; category?: string; icon?: string }> = [
       { command: "sdysyhj.openChat", title: "Open Chat", category: "Sdysyhj", icon: "$(comment-discussion)" },
       { command: "sdysyhj.newSession", title: "New Session", category: "Sdysyhj", icon: "$(add)" },
@@ -60,13 +60,16 @@ describe("① package.json 单面板结构断言（还原后契约面）", () =>
       { command: "sdysyhj.switchModel", title: "Switch Model", category: "Sdysyhj" },
       { command: "sdysyhj.switchThinking", title: "Switch Thinking Level", category: "Sdysyhj" },
       { command: "sdysyhj.sendToPi", title: "Send to Pi", category: "Sdysyhj" },
+      { command: "sdysyhj.cycleModel", title: "Cycle Model", category: "Sdysyhj" }, // 【批 M2（#136）】合法新增（同款先例：合法新增即基线更新+归因）
+      { command: "sdysyhj.openModelsJson", title: "Open pi models.json", category: "Sdysyhj" }, // 【批 M2（#137）】合法新增
     ];
     expect(pkg.contributes.commands).toEqual(frozen);
   });
 
-  it("10 项配置项基线（#58 B-⑨ pinnedModels / #102 rpcSessionOpTimeoutMs / #106 字号两键合法新增后基线——同款先例：合法新增即基线更新+归因）；activationEvents = 单 viewType 惰性；「实验/Lab」命名清零", () => {
+  it("11 项配置项基线（#58 B-⑨ pinnedModels / #102 rpcSessionOpTimeoutMs / #106 字号两键 / 批 M2 #138 defaultModel 合法新增后基线——同款先例：合法新增即基线更新+归因）；activationEvents = 单 viewType 惰性；「实验/Lab」命名清零", () => {
     expect(Object.keys(pkg.contributes.configuration.properties).sort()).toEqual(
       [
+        "sdysyhj.defaultModel", // 【批 M2 重锚（#138）】10 → 11 项：新会话默认模型合法新增（contributes 声明面；空 = 不干预）
         "sdysyhj.fontSize", // 【Issue #106 重锚】8 → 10 项：字号两键合法新增（contributes 声明面）
         "sdysyhj.monospaceFontSize", // 【Issue #106 归因】同上（批 G2 字体可配置）
         "sdysyhj.outputTailLines",

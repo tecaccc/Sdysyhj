@@ -41,17 +41,17 @@ const SPLIT_THRESHOLD_LINES = 3000;
 //   refreshHeader/buildItem 接线（渲染/派生面独立成模块 webview/main/providerIconView.ts——
 //   与生成产物 providerIcons.ts 均为新模块非三文件域搬运，不入守恒算式）、#129 无 main.ts 面
 //   （render/messages.ts 域）；其余两文件零改动（625/280 不动）——三文件之和 3872 → 3897。
-const MAIN_TS_LINES = 2698; // 拆分后 webview/main.ts 实测（原拆分前 = 3488；#113 拆分后 2623 →【#115/#116/#117】2764 →【#120~#124】2817 →【#125/#126】2967 →【#127/#128/#129 批 J】2992 →【批 M1 模型菜单域拆出】2698）
+const MAIN_TS_LINES = 2750; // 拆分后 webview/main.ts 实测（原拆分前 = 3488；#113 拆分后 2623 →【#115/#116/#117】2764 →【#120~#124】2817 →【#125/#126】2967 →【#127/#128/#129 批 J】2992 →【批 M1 模型菜单域拆出】2698 →【批 M2 #135】2750：乐观更新链态 + applyOptimisticModel/applySetModelFailed 双导出 + renderModelDisplay 单源提取 + set_model_failed 路由 case + R-79 链压缩环）
 const SETTINGS_SCREEN_LINES = 625; // 拆分后 webview/main/settingsScreen.ts 实测
 const SESSIONS_MENU_LINES = 280; // 拆分后 webview/main/sessionsMenu.ts 实测
 // 【批 M1（TASK-074）拆分扩容】模型菜单域（#131~#134 增量 + 原域纯搬运）拆出第四模块
 // webview/main/modelMenu.ts——①阈值守卫回线下 + ②守恒算式扩为四文件之和 + ③域单驻扩锚。
-const MODEL_MENU_LINES = 747; // 批 M1 拆分后 webview/main/modelMenu.ts 实测
+const MODEL_MENU_LINES = 751; // 批 M1 拆分后实测 747 →【批 M2 #135/#140】751：selectModelItem 乐观更新调用 + 行首图标双参消费
 // 守恒式：2817 + 625 + 280 = 3722 = 3488（拆分前 main.ts）+ 41（#113 接线/归因新增行：main.ts +17
 //   = import 块 11 + 双 seam 注记 6；settingsScreen.ts 头部块+撤销转发函数 +15；sessionsMenu.ts
 //   头部块 +9）− 1（原 :3200 分隔空行随拆分退役）+ 141（#115/#116/#117 合法演化净增）
 //   + 53（#120~#124 合法演化净增）+ 150（#125/#126 合法演化净增：#125 双通道去重段 + #126 alpha 地板纯函数/boot 段）= 3872；逐行算术 = 任务单 §等价性算术
-const EXPECTED_SPLIT_TOTAL_LINES = 4350; // 3897（批 J 后三文件）+ 453（批 M1 净增：M1 五连新增域码 + 拆分接线/导出面/seam 注记；模型域原 ~250 行随迁出 main.ts 后在四文件守恒式内闭环）
+const EXPECTED_SPLIT_TOTAL_LINES = 4406; // 3897（批 J 后三文件）+ 453（批 M1 净增）+ 56（批 M2 净增：#135 乐观更新/回滚双导出 + renderModelDisplay 提取 + 路由 case + modelMenu 乐观调用与双参消费——main.ts +52 含 R-79 链压缩段 / modelMenu.ts +4）
 const ORIGINAL_MAIN_TS_LINES = 3488; // 拆分前基线（wc -l 实测留档任务单；趋势基线 R-65 = 3469 为第 52 轮值，本批开工亲测 3488）
 
 describe("Issue #113 拆分等价性锚（main.ts 凝聚域拆分——R-65 阈值治理）", () => {

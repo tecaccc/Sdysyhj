@@ -1,7 +1,9 @@
 // Issue #128（批 J 人类反馈②）模型品牌图标单测：@lobehub/icons-static-svg mono 变体注册表
 // （生成产物 webview/main/providerIcons.ts）→ 底部模型钮 + 模型菜单行挂真实品牌 SVG。
 // 人类修法定向（第二轮明示）：「和模型提供商实际匹配的图标，不是你自己绘制的 SVG」——
-// 自绘芯片 glyph 仅作未知品牌/自定义 provider 兜底。断言口径（Issue #128 验收 2~3 域内，
+// 自绘芯片 glyph 仅作未知品牌/自定义 provider 兜底。【批 M2（TASK-075 #141）重锚】兜底三态
+// 升级：可读字符 → .provider-icon-letter 首字母 span；纯符号/空串 → 中性芯片 glyph（降驻该态）。
+// 断言口径（Issue #128 验收 2~3 域内，
 // webview 消费面）：① 注册表映射断言（抽样 anthropic/openai/deepseek/qwen + 变体族 +
 // 未收录面零注册）+ mono 契约（1~4 path、d 非空——测试侧字面量界）；② 底部钮 icon 段
 // （#model-selector-name 之前、24 视框 fill=currentColor 多 path 随主题 mono 适配、
@@ -157,13 +159,12 @@ describe("Issue #128 ② 底部模型钮 provider 品牌图标（model_info 联�
     expect(modelBtnEl().textContent).toContain("claude-sonnet-4-5"); // 名称面零改动（ref 串）
   });
 
-  it("未命中 provider（自定义）：回退自绘芯片 glyph（16 视框 stroke 族——自绘唯一合法位）", () => {
+  it("未命中 provider（自定义，可读字符）：首字母兜底 span（【批 M2 重锚（#141）】芯片 glyph 降驻纯符号/空串态；字母 = provider 首位可读字符大写 + data-provider-icon 兜底字面）", () => {
     sendModelInfo("my-custom/some-model");
-    const svg = iconSvg(modelIconEl());
-    expect(svg.getAttribute("viewBox")).toBe("0 0 16 16"); // 兜底 = 自绘 16 视框族（非品牌 glyph）
-    // stroke 属性在 path 级（svgIcon #47/#88 单色描边族口径——与品牌 fill 族互斥判据）
-    expect(svg.querySelector("path")!.getAttribute("stroke")).toBe("currentColor");
-    expect(iconDs(modelIconEl())).toHaveLength(1); // 芯片单 path glyph
+    const root = modelIconEl().firstElementChild as HTMLElement;
+    expect(root.className).toBe("provider-icon-letter"); // #141 首字母兜底（可读字符面）
+    expect(root.textContent).toBe("M");
+    expect(root.getAttribute("data-provider-icon")).toBe("my-custom"); // #42 兜底 key = provider 字面
   });
 
   it("空 model（未设置）：provider 空串走兜底（槽位恒在不随状态消失——零布局跳变）", () => {
@@ -172,9 +173,11 @@ describe("Issue #128 ② 底部模型钮 provider 品牌图标（model_info 联�
     expect(iconSvg(modelIconEl()).getAttribute("viewBox")).toBe("0 0 16 16");
   });
 
-  it("ref 无分隔符（自定义形态）：整串作 provider 走兜底（协议零改动派生的保守面）", () => {
+  it("ref 无分隔符（自定义形态）：整串作 provider 走兜底（【批 M2 重锚（#141）】可读字符 → 首字母 span；#140 验收「走兜底」= 五级链尾族）", () => {
     sendModelInfo("custom-alias-model");
-    expect(iconSvg(modelIconEl()).getAttribute("viewBox")).toBe("0 0 16 16");
+    const root = modelIconEl().firstElementChild as HTMLElement;
+    expect(root.className).toBe("provider-icon-letter");
+    expect(root.textContent).toBe("C");
   });
 });
 
@@ -221,10 +224,13 @@ describe("Issue #128 ④ 模型菜单行 provider 品牌图标（数据同源 Mo
       const main = item.querySelector(".model-item-main") as HTMLElement;
       expect(main.firstElementChild).toBe(icon);
     }
-    // 命中行走品牌 glyph（24 视框 fill）；未命中行（my-custom）走芯片兜底（16 视框 stroke）
+    // 命中行走品牌 glyph（24 视框 fill）；未命中行（my-custom）走首字母兜底（【批 M2 重锚
+    // （#141）】芯片 glyph 降驻纯符号/空串态——可读字符走 .provider-icon-letter span）
     expect(iconSvg(items[0]!.querySelector(".model-item-icon") as HTMLElement).getAttribute("viewBox")).toBe("0 0 24 24");
     expect(iconDs(items[0]!.querySelector(".model-item-icon") as HTMLElement)).toEqual(PROVIDER_ICONS.anthropic!.map((p) => p.d));
-    expect(iconSvg(items[1]!.querySelector(".model-item-icon") as HTMLElement).getAttribute("viewBox")).toBe("0 0 16 16");
+    const fallbackRoot = items[1]!.querySelector(".model-item-icon")!.firstElementChild as HTMLElement;
+    expect(fallbackRoot.className).toBe("provider-icon-letter");
+    expect(fallbackRoot.textContent).toBe("M");
     expect(iconSvg(items[2]!.querySelector(".model-item-icon") as HTMLElement).getAttribute("viewBox")).toBe("0 0 24 24");
     // 行 name/desc 语义面零改动（#78/#95 交付面）
     expect((items[0]!.querySelector(".model-item-name") as HTMLElement).textContent).toBe("anthropic/claude-sonnet-4-5");

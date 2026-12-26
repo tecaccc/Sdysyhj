@@ -9,7 +9,7 @@
 import type { HostToWebview, ModelSummary } from "../../src/panel/messages";
 import { CommandMenuState } from "../render/commandMenu";
 import { svgIcon, WARNING_ICON_D } from "../render/messages";
-import { compactTokenCount, currentModelRef, isRunning, post, showToast } from "../main";
+import { applyOptimisticModel, compactTokenCount, currentModelRef, isRunning, post, showToast } from "../main";
 import { providerIconNode } from "./providerIconView";
 
 /** 域内 DOM 锚（模板 chatPanel.getHtml 固定 id；settingsScreen errorsWrapEl 同构自持口径）。 */
@@ -173,6 +173,9 @@ function selectModelItem(model: ModelSummary): void {
     return;
   }
   post({ kind: "set_model", provider: model.provider, modelId: model.id });
+  // Issue #135：乐观更新——选中即改本地态（底部钮图标/名称就地刷新，无网络等待感）；
+  // 失败回滚经宿主 set_model_failed 回执（applySetModelFailed），权威覆盖经 model_info 既有路径。
+  applyOptimisticModel(model.provider, model.id);
   closeModelMenu();
 }
 
@@ -508,13 +511,14 @@ function buildModelItem(entry: ModelMatchEntry): HTMLButtonElement {
   // Issue #78：模型行三区重排（名/勾选标记 + 元信息 chip 组 / provider 次行）
   const main = document.createElement("span");
   main.className = "model-item-main";
-  // Issue #128：行首 provider 品牌图标（数据同源 ModelSummary.provider，零协议改动；
-  // .model-item-main 首子——main flex-basis 100% 语境下行外首子会被挤入独立 wrap 行）。
+  // Issue #128/#140：行首 provider 品牌图标（双参面 = ModelSummary 干净 provider/id 字段——
+  // 模型名级/聚合解析链数据面之一；#128 落位原为单参 provider，#140 扩参零协议改动）。
+  // .model-item-main 首子——main flex-basis 100% 语境下行外首子会被挤入独立 wrap 行。
   // aria-hidden 装饰面（行语义由 name/desc 文本承载）。
   const providerIcon = document.createElement("span");
   providerIcon.className = "model-item-icon";
   providerIcon.setAttribute("aria-hidden", "true");
-  providerIcon.appendChild(providerIconNode(model.provider));
+  providerIcon.appendChild(providerIconNode(model.provider, model.id));
   main.appendChild(providerIcon);
   const name = document.createElement("span");
   name.className = "model-item-name";

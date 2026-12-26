@@ -1140,12 +1140,22 @@ body.input-resizing {
 
 /* Issue #128：模型钮 provider 品牌图标段（#model-selector-name 之前——webview 层手术注入，
  * chatPanel 模板写域外）。品牌 glyph = @lobehub mono（24 视框 fill currentColor，随主题）；
- * 未命中 provider → 自绘芯片 glyph（16 视框 stroke 族）。inline-flex 垂直居中 + flex-shrink:0
- * （钮 max-width 60% 收缩面让位给名称段 ellipsis）+ aria-hidden 装饰面。 */
+ * 未命中 → Issue #141 兜底三态（首字母 span / 纯符号中性芯片 glyph）。inline-flex 垂直居中 +
+ * flex-shrink:0（钮 max-width 60% 收缩面让位给名称段 ellipsis）+ aria-hidden 装饰面。 */
 .model-selector-icon {
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
+}
+
+/* Issue #141：未命中 provider 首字母兜底（可读字符面——Unicode 字母/数字首位大写；纯符号/
+ * 空串态仍走中性芯片 glyph，见 .provider-icon-letter 同族三态）。随主题前景色（color 继承）。
+ * Issue #142 尺寸口径：font-size = 基号档 --sd-font-lg（默认基号 13px 与品牌 glyph 13 视口
+ * 同档——研发定夺留痕：与 providerIconView PROVIDER_ICON_SIZE=13 单源字面对齐；CSS 侧走
+ * token 因排版哨兵禁裸 px，用户调基号时字母随档联动）。 */
+.provider-icon-letter {
+  font-size: var(--sd-font-lg);
+  line-height: 1;
 }
 
 .model-caret {

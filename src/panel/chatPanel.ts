@@ -15,7 +15,7 @@ import type { SdysyhjConfig } from "../util/config";
 import type { Logger } from "../util/log";
 import { SessionFileWatcher, defaultSessionsRoot, encodeSessionDirName, listSessions, mostRecentSession } from "../session/sessionStore";
 import { firstLine, truncateToTail } from "../util/text";
-import { isHostToWebview, type HostToWebview, type ModelSummary, type SessionSidebarItem, type SettingsItemState, type SettingsScope, type SettingsValue, type WebviewToHost } from "./messages";
+import { isHostToWebview, type HostToWebview, type ModelSummary, type RunState, type SessionSidebarItem, type SettingsItemState, type SettingsScope, type SettingsValue, type WebviewToHost } from "./messages";
 import type { ModelInfo } from "../bridge/protocol";
 
 /**
@@ -41,6 +41,80 @@ const MODELS_RETRY_DELAYS_MS: readonly number[] = [500, 1500];
 /** Issue #130：启动监视器轮询梯子（指数退避 750→8000ms 封顶，五档后一次性收尾；
  * 只读 RPC 不干扰运行中会话；观察到非空即补发 models_list 并停——防重复推送）。 */
 const MODELS_MONITOR_DELAYS_MS: readonly number[] = [750, 1500, 3000, 5000, 8000];
+
+// ---------- Issue #136/#137：命令面板模型通道（cycleModel 组合逻辑 + models.json 路径解析） ----------
+
+/**
+ * Issue #136：cycleModel 定位/环绕组合逻辑（纯函数——单测锚定）——当前模型在可用列表
+ * 定位（listModels 序，`${provider}/${id}` 全串精确比对，正文口径）→ 取下一项（尾环绕回首）；
+ * 未命中 → 首项（研发定夺留痕：当前模型不在可用列表时取列表序起点，确定可判且与「循环
+ * 推进」语义一致）；空列表 → null（调用面提示文案族承接）。
+ */
+export function pickNextCycleModel(
+  models: ReadonlyArray<{ provider: string; id: string }>,
+  currentRef: string
+): { provider: string; id: string } | null {
+  if (models.length === 0) return null;
+  const idx = models.findIndex((m) => `${m.provider}/${m.id}` === currentRef);
+  if (idx === -1) {
+    const first = models[0];
+    return first === undefined ? null : first;
+  }
+  const next = models[(idx + 1) % models.length];
+  return next === undefined ? null : next;
+}
+
+/** Issue #136：cycleModelCommand 依赖面（纯函数化——单测以 fake deps 驱动定位/环绕/守卫）。 */
+export interface CycleModelDeps {
+  /** pi 侧可用模型（listModels 序——定位基准） */
+  listModels(): Promise<Array<{ provider: string; id: string }>>;
+  /** 当前模型 ref（`${provider}/${id}` 全串——getModelInfo().model 同源） */
+  currentModelRef(): string;
+  /** 当前运行态（#80 口径守卫判据） */
+  runState(): RunState;
+  /** 切换通道（命中项应用；成功后 piBridge 既有 toast「模型已切换：…」承接回显） */
+  setModel(provider: string, modelId: string): Promise<void>;
+  /** 提示通道（空列表文案族 / #80 运行中提示） */
+  notify(text: string): void;
+}
+
+/**
+ * Issue #136：命令面板 sdysyhj.cycleModel 主体（可用模型间循环切换）。守卫序 =
+ * 运行态（#80 口径：运行中提示先停止，零 RPC 零切换）→ 空列表（沿用「没有可用模型」
+ * 文案族）→ 定位/环绕（pickNextCycleModel 单源）→ setModel（失败上抛由命令面 guard
+ * 承接，与 switchModel QuickPick 同族）。既有 QuickPick 通道零触碰（增量零破坏）；
+ * 正文验收 1「底部钮回显」= setModel 成功后 model_info 既有路径（piBridge.refreshState 联动）。
+ */
+export async function cycleModelCommand(deps: CycleModelDeps): Promise<void> {
+  const state = deps.runState();
+  if (state === "starting" || state === "streaming") {
+    deps.notify("Sdysyhj：运行中不可切换模型，请先停止。");
+    return;
+  }
+  const models = await deps.listModels();
+  if (models.length === 0) {
+    deps.notify("Sdysyhj：没有可用模型，请先运行 pi config / pi auth 配置。");
+    return;
+  }
+  const next = pickNextCycleModel(models, deps.currentModelRef());
+  if (next === null) return;
+  await deps.setModel(next.provider, next.id);
+}
+
+/**
+ * Issue #137：pi models.json 路径解析（纯函数——单测锚定）。研发定夺留痕（正文「优先
+ * pi 侧查询 / agentDir 推导」二选一）：取 agentDir 推导——$PI_CODING_AGENT_DIR 覆盖，
+ * 否则 ~/.pi/agent（与 sessionStore.defaultSessionsRoot 同族口径、与 technical-design
+ * 「会话/状态仅存 $HOME/.pi/agent/」一致）；零 RPC 依赖、离线可判、无凭证泄露面
+ * （仅路径展示；models.json = pi 权威文档 docs/models-configuration.md agent 目录面）。
+ */
+export function resolvePiModelsJsonPath(env: { PI_CODING_AGENT_DIR?: string | undefined }, home: string): string {
+  const agentDir =
+    env.PI_CODING_AGENT_DIR && env.PI_CODING_AGENT_DIR.trim().length > 0
+      ? path.resolve(env.PI_CODING_AGENT_DIR)
+      : path.join(home, ".pi", "agent");
+  return path.join(agentDir, "models.json");
+}
 
 // ---------- Issue #59：内置设置屏（settings 读写宿主面） ----------
 
@@ -130,6 +204,12 @@ export class ChatPanel implements vscode.WebviewViewProvider {
   private modelsNonEmptyPushed = false;
   /** 启动监视器在途定时器（null = 空闲/已收尾；ready 重发防双启）。 */
   private modelsMonitorTimer: ReturnType<typeof setTimeout> | null = null;
+
+  // ---------- Issue #138：新会话默认模型配置（sdysyhj.defaultModel）宿主面 ----------
+
+  /** Issue #138：未命中一次性提示已发（面板生命周期内存态——不持久化：避免配置外新存储面；
+   *  重载窗口后可再提示一次；正文「一次性提示（不重复打扰）」最小可判实现，留痕任务单 §1）。 */
+  private defaultModelMissPrompted = false;
 
   constructor(
     private readonly context: vscode.ExtensionContext,
@@ -294,7 +374,9 @@ export class ChatPanel implements vscode.WebviewViewProvider {
         await this.showHistory();
         break;
       case "new_session":
-        await this.guard(() => this.bridge.newSession(), "新建会话失败");
+        // Issue #138：新建会话两入口（webview 消息 + 命令面板 sdysyhj.newSession）收敛单源——
+        // bridge.newSession 后按 sdysyhj.defaultModel 应用默认模型（空 = 不干预零行为变化）。
+        await this.newSessionWithDefaultModel();
         break;
       // Issue #83：switch_model/switch_thinking 消息处理退役——webview 状态行 click/dblclick
       // 双派发源已删（状态行转纯展示）；协议成员保留作兼容窗口（WebviewToHost 联合成员在位，
@@ -352,9 +434,19 @@ export class ChatPanel implements vscode.WebviewViewProvider {
         await this.applyModelPin(msg);
         break;
       }
-      case "set_model":
-        await this.guard(() => this.bridge.setModel(msg.provider, msg.modelId), "切换模型失败");
+      case "set_model": {
+        // Issue #135：乐观更新失败回滚通道——失败经 set_model_failed 回发（webview 回滚乐观态
+        // + toast，文案沿用既有「切换模型失败」族），不再叠 guard error 卡（回执通道自带失败面，
+        // #132 双错误面去重同构）；错误详情入日志留痕 + detail 携 toast 可行动面。
+        try {
+          await this.bridge.setModel(msg.provider, msg.modelId);
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          this.logger.error(`切换模型失败（Issue #135）：${message}`);
+          this.post({ kind: "set_model_failed", provider: msg.provider, modelId: msg.modelId, detail: message });
+        }
         break;
+      }
       case "open_settings":
       case "request_settings":
         // Issue #59：open_settings 语义升级——⚙ 入口不再跳转系统设置，webview 内置设置屏
@@ -555,6 +647,59 @@ export class ChatPanel implements vscode.WebviewViewProvider {
     } catch (err) {
       this.logger.error(`模型置顶写入失败（Issue #132）：${err instanceof Error ? err.message : String(err)}`);
       reply(false);
+    }
+  }
+
+  // ---------- Issue #138：新会话默认模型应用（新建会话两入口单源） ----------
+
+  /** Issue #138：新建会话 + 默认模型应用单源（webview new_session 消息与命令面板
+   *  sdysyhj.newSession 两入口共源）——会话建立成功方应用默认模型（失败/防重入吞并
+   *  零应用）；错误面与既有 guard 同源（错误卡 + 宿主通知，两入口统一）。
+   *  配置归属纪律（§4.1）：sdysyhj.defaultModel 为插件 settings UI 项，模型应用走
+   *  pi 侧 setModel 通道（与手选同源，不另建存储）。 */
+  async newSessionWithDefaultModel(): Promise<void> {
+    let sessionCreated = false;
+    await this.guard(async () => {
+      await this.bridge.newSession();
+      sessionCreated = true;
+    }, "新建会话失败");
+    if (!sessionCreated) return; // RPC 失败/#46 防重入吞并——新会话未建立，默认模型零应用
+    await this.applyDefaultModelAfterNewSession();
+  }
+
+  /** Issue #138：sdysyhj.defaultModel 读取（空/非字符串 = 不干预；「provider/modelId」全串）。 */
+  private readDefaultModelConfig(): string {
+    const raw = vscode.workspace.getConfiguration("sdysyhj").get<unknown>("defaultModel");
+    return typeof raw === "string" ? raw.trim() : "";
+  }
+
+  /**
+   * Issue #138：新会话默认模型应用——配置非空且在可用列表命中（`${provider}/${id}` 全串）
+   * → setModel 应用；未命中 → 静默回退 pi 默认 + 一次性提示（不重复打扰）；空配置零动作
+   * （行为与现状完全一致，零额外 RPC——正文验收 3）。RPC 失败静默回退 + 日志留痕
+   * （新会话已建立，不因默认模型应用失败打扰会话面——正文「静默回退」口径）。
+   * 提示通道 = webview toast（两入口均已 reveal 面板——文案可见性承接）。
+   */
+  private async applyDefaultModelAfterNewSession(): Promise<void> {
+    const ref = this.readDefaultModelConfig();
+    if (ref.length === 0) return; // 空 = 不干预（零配置行为与现状完全一致）
+    try {
+      const models = (await this.bridge.listModels()) as RichModelInfo[];
+      const hit = models.find((m) => `${m.provider}/${m.id}` === ref);
+      if (hit !== undefined) {
+        await this.bridge.setModel(hit.provider, hit.id);
+        this.logger.info(`新会话默认模型应用（Issue #138）：${ref}`);
+        return;
+      }
+      if (!this.defaultModelMissPrompted) {
+        this.defaultModelMissPrompted = true;
+        this.logger.info(`新会话默认模型未命中可用列表（Issue #138）：${ref} → 回退 pi 默认`);
+        this.post({ kind: "toast", text: `默认模型 ${ref} 当前不可用，已沿用 pi 默认模型` });
+      }
+    } catch (err) {
+      this.logger.warn(
+        `新会话默认模型应用失败（Issue #138，静默回退 pi 默认）：${err instanceof Error ? err.message : String(err)}`
+      );
     }
   }
 
