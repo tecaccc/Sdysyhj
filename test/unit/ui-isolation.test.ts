@@ -69,6 +69,9 @@ describe("① package.json 单面板结构断言（还原后契约面）", () =>
   it("11 项配置项基线（#58 B-⑨ pinnedModels / #102 rpcSessionOpTimeoutMs / #106 字号两键 / 批 M2 #138 defaultModel 合法新增后基线——同款先例：合法新增即基线更新+归因）；activationEvents = 单 viewType 惰性；「实验/Lab」命名清零", () => {
     expect(Object.keys(pkg.contributes.configuration.properties).sort()).toEqual(
       [
+        "sdysyhj.caretBlinkSpeed", // 【批 M5 重锚（TASK-079）】11 → 16 项：输入面批五键合法新增（#168 光标两键 / #170 键位两键 / #172 ghost 开关）
+        "sdysyhj.caretStyle", // 【批 M5 归因】#168 光标形态（contributes 声明面 + 设置屏外观行）
+        "sdysyhj.chat.promptSuggestions", // 【批 M5 归因】#172 空态后续提示开关（默认关 = opt-in）
         "sdysyhj.defaultModel", // 【批 M2 重锚（#138）】10 → 11 项：新会话默认模型合法新增（contributes 声明面；空 = 不干预）
         "sdysyhj.fontSize", // 【Issue #106 重锚】8 → 10 项：字号两键合法新增（contributes 声明面）
         "sdysyhj.monospaceFontSize", // 【Issue #106 归因】同上（批 G2 字体可配置）
@@ -78,7 +81,9 @@ describe("① package.json 单面板结构断言（还原后契约面）", () =>
         "sdysyhj.piPath",
         "sdysyhj.piRuntime",
         "sdysyhj.rpcSessionOpTimeoutMs",
+        "sdysyhj.sendKeybinding", // 【批 M5 归因】#170 发送键位（右键菜单就地改键 + config 推送热更）
         "sdysyhj.sendMode",
+        "sdysyhj.steerKeybinding", // 【批 M5 归因】#170 插话键位（auto = 跟随发送键位）
         "sdysyhj.thinkingDefault",
       ].sort()
     );

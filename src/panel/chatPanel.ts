@@ -6,6 +6,8 @@
 // hostActions.ts 同名委托（TASK-009 D3 机械提取，行为零变化）。
 
 import * as childProcess from "child_process";
+import * as fs from "fs";
+import * as os from "os";
 import * as crypto from "crypto";
 import * as path from "path";
 import * as vscode from "vscode";
@@ -134,6 +136,12 @@ const SETTINGS_KEYS = [
   "sendMode",
   "fontSize",
   "monospaceFontSize",
+  // 批 M5（任务单 §0 宿主承接面）：#168 光标两键 + #170 键位两键 + #172 ghost 开关
+  "caretStyle",
+  "caretBlinkSpeed",
+  "sendKeybinding",
+  "steerKeybinding",
+  "chat.promptSuggestions",
 ] as const;
 
 /**
@@ -364,9 +372,28 @@ export class ChatPanel implements vscode.WebviewViewProvider {
       }
       case "prompt":
         await this.guard(async () => {
-          await this.bridge.sendPrompt(msg.text, msg.mode);
+          // Issue #171（批 M5）：图片附件通道②——imagePaths 非空时以 pi @file 引用语法
+          // 拼入消息文本（pi CLI @path 语义：首提示携带图片；宿主侧消费裁决 §0 留痕）。
+          const text = msg.imagePaths?.length
+            ? `${msg.text}\n${msg.imagePaths.map((ip) => `@${ip}`).join(" ")}`
+            : msg.text;
+          await this.bridge.sendPrompt(text, msg.mode);
         }, "发送失败");
         break;
+      case "attach_image": {
+        // Issue #171（批 M5）：图片附件通道①——dataUrl 暂存临时文件后 image_ref 回发
+        // （webview 以 path 建 chip + imagePaths 组帧；失败回执 ok 面即 webview 静默
+        // 丢弃——15s 待兑底同侧）。任务单 §0 宿主承接面。
+        await this.saveImageAttachment(msg.requestId, msg.dataUrl, msg.name);
+        break;
+      }
+      case "request_prompt_suggestion": {
+        // Issue #172（批 M5）：空态 ghost 后续提示——宿主 one-shot pi 调用生成（模型 =
+        // 当前会话模型 getModelInfo().model 透传 --model；上下文 = getMessages 最近一轮；
+        // 失败静默不回发——webview requestId 竞态丢弃契约）。任务单 §0 宿主承接面。
+        await this.generatePromptSuggestion(msg.requestId);
+        break;
+      }
       case "abort":
         await this.guard(() => this.bridge.abort(), "中止失败");
         break;
@@ -585,6 +612,86 @@ export class ChatPanel implements vscode.WebviewViewProvider {
 
   /** Issue #130：request_models 处理器主体——空结果退避重试梯子（首查 → +500ms → +1500ms；
    * 任一次非空即组帧回发，梯子耗尽仍空则如实回空，不杜撞）。 */
+  /**
+   * Issue #171（批 M5）：图片附件暂存（attach_image 宿主承接——任务单 §0）。
+   * dataUrl → base64 解码 → os.tmpdir 唯一文件 → image_ref 回发（requestId 对账；
+   * 失败回 ok:false 形态的 image_ref（path 空）→ webview 静默丢弃——15s 兑底同侧）。
+   */
+  private async saveImageAttachment(requestId: string, dataUrl: string, name: string): Promise<void> {
+    try {
+      const commaIdx = dataUrl.indexOf(",");
+      const meta = commaIdx > 0 ? dataUrl.slice(0, commaIdx) : "";
+      const b64 = commaIdx > 0 ? dataUrl.slice(commaIdx + 1) : "";
+      const mimeMatch = /data:(image\/(?:png|jpeg|jpg|gif|webp))/i.exec(meta);
+      const ext = mimeMatch ? `.${mimeMatch[1].split("/")[1].replace("jpeg", "jpg")}` : ".png";
+      const safeName = (name || "image").replace(/[^\w.-]+/g, "_").slice(0, 60) || "image";
+      const fileName = `sdysyhj-img-${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${safeName}${ext}`;
+      const filePath = path.join(os.tmpdir(), fileName);
+      await fs.promises.writeFile(filePath, Buffer.from(b64, "base64"));
+      this.logger.info(`图片附件暂存（Issue #171）：${fileName}（${Buffer.byteLength(b64, "base64")} 字节）`);
+      this.post({ kind: "image_ref", requestId, path: filePath, name: safeName });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.warn(`图片附件暂存失败（Issue #171）：${message}`);
+      this.post({ kind: "image_ref", requestId, path: "", name: "" });
+    }
+  }
+
+  /**
+   * Issue #172（批 M5）：空态 ghost 后续提示生成（request_prompt_suggestion 宿主承接——
+   * 任务单 §0）。one-shot `pi --print` 子进程（模型 = 当前会话模型透传 --model；上下文 =
+   * getMessages 最近用户/助手一轮内嵌提示文本；15s 超时；失败静默不回发——webview
+   * requestId 竞态丢弃契约同侧）。
+   */
+  private async generatePromptSuggestion(requestId: number): Promise<void> {
+    try {
+      const cfg = vscode.workspace.getConfiguration("sdysyhj");
+      if (!cfg.get<boolean>("chat.promptSuggestions", false)) return; // 开关关 = 零请求零 token
+      const msgs = this.bridge.getUiMessages();
+      const lastUser = [...msgs].reverse().find((m) => m.role === "user");
+      const lastAssistant = [...msgs].reverse().find((m) => m.role === "assistant");
+      const userText = lastUser
+        ? lastUser.blocks
+            .filter((b) => b.type === "text" && typeof b.text === "string")
+            .map((b) => (b as { text: string }).text)
+            .join("\n")
+            .slice(0, 400)
+        : "";
+      const asstText = lastAssistant
+        ? lastAssistant.blocks
+            .filter((b) => b.type === "text" && typeof b.text === "string")
+            .map((b) => (b as { text: string }).text)
+            .join("\n")
+            .slice(0, 600)
+        : "";
+      if (!userText && !asstText) return; // 空会话无上下文 → 不生成（首条建议无意义）
+      const model = this.bridge.getModelInfo().model;
+      const instruction =
+        "你是输入框后续提示生成器。根据以下对话最近一轮,输出一条用户接下来最可能输入的简短后续提示(不超过 60 个字符,与对话同语言,直接可发送的形态)。只输出提示文本本身,不要引号、不要解释、不要前缀。\n\n用户: " +
+        userText +
+        "\n\n助手: " +
+        asstText;
+      const { command, baseArgs } = this.bridge.piRuntimeCommand;
+      const args = [...baseArgs];
+      if (model) args.push("--model", model);
+      args.push("--print", instruction);
+      const result = await new Promise<string>((resolve, reject) => {
+        childProcess.execFile(command, args, { timeout: 15_000, maxBuffer: 1024 * 256 }, (err, stdout) => {
+          if (err) reject(err);
+          else resolve(String(stdout ?? ""));
+        });
+      });
+      const suggestion = result.trim().split("\n").filter(Boolean).pop()?.slice(0, 120) ?? "";
+      if (!suggestion) return; // 空输出 = 失败静默
+      this.post({ kind: "prompt_suggestion", requestId, text: suggestion });
+      this.logger.info(`ghost 后续提示生成（Issue #172）：${suggestion.slice(0, 50)}…`);
+    } catch (err) {
+      // 失败静默（零提示噪音——正文方案 4 口径）；日志留痕诊断面
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.debug(`ghost 后续提示生成失败（Issue #172）：${message}`);
+    }
+  }
+
   /**
    * Issue #153（批 M3b）：工作区路径链接点击 → 打开文件（宿主路由，TASK-077 §6-1 移交承接）。
    * 形态归一：绝对路径直接用；相对路径 → 工作区根拼接（存在性探测亲验，不存在 → status 提示）。
@@ -933,6 +1040,14 @@ export class ChatPanel implements vscode.WebviewViewProvider {
       // Issue #162（批 M4）：VS Code 界面语言原串（en* → en 包,其余 → zh-CN 缺省；
       // 旧 webview 忽略未知字段零兼容风险——任务单 §0 宿主推送点移交承接）
       locale: vscode.env.language,
+      // 批 M5（TASK-079 §0 宿主承接）：#168 光标两键 + #170 键位两键 + #172 ghost 开关
+      caretStyle: vscode.workspace.getConfiguration("sdysyhj").get<string>("caretStyle", "line"),
+      caretBlinkSpeed: vscode.workspace.getConfiguration("sdysyhj").get<string>("caretBlinkSpeed", "medium"),
+      sendKeybinding: vscode.workspace.getConfiguration("sdysyhj").get<string>("sendKeybinding", "enter"),
+      steerKeybinding: vscode.workspace.getConfiguration("sdysyhj").get<string>("steerKeybinding", "auto"),
+      promptSuggestions: vscode.workspace
+        .getConfiguration("sdysyhj")
+        .get<boolean>("chat.promptSuggestions", false),
       // Issue #157（批 M4）：宿主动效开关（workbench.reduceMotion=on → 全动效熄;
       // auto/off/缺省 = OS 偏好层单独生效——任务单 §0 移交承接同批）
       reduceMotion:

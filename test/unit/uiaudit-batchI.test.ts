@@ -284,9 +284,10 @@ describe("U-13（#121）follow-up 队列「已投递」条目：4 操作钮禁�
     expect(disabledRule).toMatch(/cursor:\s*default/);
     expect(css).toMatch(/\.queue-btn:not\(:disabled\):hover/);
     expect(css).toMatch(/\.queue-btn\.queue-remove:not\(:disabled\):hover/);
-    // 源锚（剥注释口径）：禁用判据在 mkBtn 可执行源在位
-    const mainExec = execSource("webview/main.ts");
-    expect(mainExec).toContain("btn.disabled = entry.sent;");
+    // 源锚（剥注释口径）：禁用判据在 mkBtn 可执行源在位【批 M5 重锚】队列/草稿域搬迁
+    // webview/main/composerQueueDraft.ts（TASK-079 §0——R-65 阈值守卫线下治理）
+    const queueDomainExec = execSource("webview/main/composerQueueDraft.ts");
+    expect(queueDomainExec).toContain("btn.disabled = entry.sent;");
   });
 });
 

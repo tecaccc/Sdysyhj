@@ -138,7 +138,7 @@ describe("Issue #53 阶段一 ② 组件规则引用 token 而非裸 --vscode-*�
     // 投影计数 2 → 4（四规则载体五弹层：#file-menu 复用 .cmd-menu 不新增）。归因注记
     // docs/tasks/TASK-057-batchD-paradigm.md。
     // 【#86 重锚】4 → 5：.sessions-menu 入弹层家族（会话头部下拉——popover-family 同锚双锄）
-    expect(shadows.length).toBe(5); // .cmd-menu（含 #file-menu 载体复用）/ .model-menu / .usage-card / .send-mode-menu / .sessions-menu
+    expect(shadows.length).toBe(6); // .cmd-menu（含 #file-menu 载体复用）/ .model-menu / .usage-card / .send-mode-menu / .sessions-menu 【批 M5 重锚】5 → 6：.sd-context-menu 入弹层家族（#170 右键上下文菜单——--sd-shadow 同源消费）
   });
 
   it("状态色三类走 token（status-running 黄既有口径收敛）", () => {

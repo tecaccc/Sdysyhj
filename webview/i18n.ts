@@ -3,7 +3,8 @@
 // 语言包为同序字符串数组（entry = 字符串或复数形态记录），随 esbuild webview bundle
 // 打入 media/main.js（零 CDN、零运行时拉取——离线纪律保持；media 构建产物不入 git，
 // 语言包源文本即入库权威面）。范围分期（Issue #162 方案 5）：首批 = 状态/工具卡/模型菜单/
-// 错误域四域，余域（会话/输入区/设置屏等）随批收编——清单留痕 docs/tasks/TASK-078。
+// 错误域四域；批 M5（#169）收编输入面占位符族（清单留痕 docs/tasks/TASK-079）；余域
+// （会话/设置屏等）随批收编——清单留痕 docs/tasks/TASK-078。
 // 宿主侧命令标题走 VS Code 标准 nls 机制，不在本模块（Issue #162 边界声明）。
 // 语言对齐：宿主经 config 载荷推送 VS Code 界面语言（vscode.env.language，main.ts 消费
 // setLocale）；旧宿主不发 → 缺省 zh-CN（既有行为零漂移）。CLDR 复数：zh 恒 other；
@@ -49,6 +50,14 @@ const KEY_TABLE = [
   // ---------- 错误域（webview 自有错误文案；宿主载荷透传与协议契约前缀不在键表） ----------
   "error.switchModelFailed",
   "error.staleViewSuffix",
+  // ---------- 输入面域（批 M5 #169 富占位符状态族 + #171 图片引导 + #172 ghost 生成态） ----------
+  "input.placeholder.default",
+  "input.placeholder.shell",
+  "input.placeholder.running",
+  "input.placeholder.unready",
+  "input.imageNotSupported",
+  "input.imageReadFailed",
+  "input.ghostGenerating",
 ] as const;
 
 export type I18nKey = (typeof KEY_TABLE)[number];
@@ -89,6 +98,13 @@ const PACK_ZH_CN: I18nPackEntry[] = [
   "接受图片输入",
   "切换模型失败，已回滚",
   "当前显示可能为陈旧状态。",
+  "输入消息…（**{send}** 发送 / Shift+Enter 换行；输入 **@** 引用文件、**/** 呼出命令、**!** shell 直通）",
+  "输入 shell 命令…（Enter 在工作区执行；删掉行首 ! 退出 shell 模式）",
+  "运行中：输入消息以 **{mode}** 方式插话…（Enter 发送）",
+  "未设置模型或未登录（先运行 **pi auth** / **pi config**）——暂时无法发送",
+  "当前模型不支持图片输入，图片不会进入模型上下文",
+  "图片读取失败，粘贴未生效",
+  "正在生成…",
 ];
 
 /** en 包（起步包，Issue #162 方案 2；one/other 复数形态）。 */
@@ -124,6 +140,13 @@ const PACK_EN: I18nPackEntry[] = [
   "Accepts image input",
   "Model switch failed; rolled back",
   "The current view may be stale.",
+  "Type a message… (**{send}** to send / Shift+Enter for a newline; type **@** for files, **/** for commands, **!** for shell)",
+  "Type a shell command… (Enter runs it in the workspace; remove the leading ! to exit)",
+  "Running: your message is sent as a **{mode}** interjection… (Enter to send)",
+  "No model set or not signed in (run **pi auth** / **pi config** first) — can't send yet",
+  "The current model doesn't accept image input; images won't reach the model",
+  "Failed to read the image; the paste was ignored",
+  "Generating…",
 ];
 
 /** 两包长度与键表一致（构建期常量断言面：i18n-batchM4.test.ts 逐包长度校验）。 */

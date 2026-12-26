@@ -202,7 +202,10 @@ describe("Issue #117 ③ 持久化闭环", () => {
     //   ③ 非法值（0/负数）走 null 默认（clamp 消费面兜底）。
     const mainExec = execSource("webview/main.ts");
     expect(mainExec).toContain("typeof saved.inputRestHeight === \"number\" && saved.inputRestHeight > 0");
-    expect(mainExec).toContain("inputRestHeight,"); // persistComposerState 载荷字段
+    // 【批 M5 重锚】persistComposerState 随队列/草稿域搬迁 webview/main/composerQueueDraft.ts
+    // （载荷字段经 inputRestHeightRef() 注入——TASK-079 §0 域搬迁注记）
+    const queueDomainExec = execSource("webview/main/composerQueueDraft.ts");
+    expect(queueDomainExec).toContain("inputRestHeight: inputRestHeightRef(),"); // persistComposerState 载荷字段
   });
 });
 

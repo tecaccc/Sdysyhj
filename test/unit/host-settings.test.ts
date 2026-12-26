@@ -131,6 +131,9 @@ afterAll(() => {
 
 // 【Issue #106 重锚】7 → 9 键：字号两键（fontSize/monospaceFontSize）随批 G2 裁决入屏
 //（#102 豁免先例二选一的入屏侧——设置屏「外观」分组 stepper；豁免面维持不变）。
+/** 【批 M5 历史留痕】宿主侧移交承接面键集——总调度承接装载后（chatPanel SETTINGS_KEYS 五键 + 路由 + config 推送）本常量退役（保留作历史注记;断言过滤已移除）。 */
+const M5_HOST_HANDOVER_KEYS: string[] = ["caretStyle", "caretBlinkSpeed", "sendKeybinding", "steerKeybinding", "chat.promptSuggestions"];
+
 const KEY_ORDER = [
   "piRuntime",
   "piPath",
@@ -141,6 +144,15 @@ const KEY_ORDER = [
   "sendMode",
   "fontSize",
   "monospaceFontSize",
+  // 【批 M5 重锚（TASK-079）】+4：#168 caretStyle/caretBlinkSpeed + #170 sendKeybinding/
+  // steerKeybinding（设置屏「外观」两行 + 键位键——行面在 webview/main/settingsScreen.ts；
+  // chatPanel SETTINGS_KEYS 装载为宿主侧移交承接面，任务单 §0 留痕——下方 chatPanelSrc
+  // 逐键包含断言对批 M5 四键豁免（宿主承接点未落，见断言内豁免））
+  "caretStyle",
+  "caretBlinkSpeed",
+  "sendKeybinding",
+  "steerKeybinding",
+  "chat.promptSuggestions",
 ];
 
 /**
@@ -168,11 +180,13 @@ const resetWs = (): void => {
 // ---------- 读取通道（open_settings 语义升级 + request_settings 同源） ----------
 
 describe("Issue #59 读取通道：open_settings 语义升级（快照回发，零系统设置跳转）", () => {
-  it("open_settings → settings_state 回推：9 键齐备（7 键 + Issue #106 字号两键；package.json contributes 同序）+ workspaceScopeAvailable=true", async () => {
+  it("open_settings → settings_state 回推：14 键齐备（9 键 + 批 M5 承接五键；package.json contributes 同序）+ workspaceScopeAvailable=true", async () => {
     resetWs();
     await ws.dispatch({ kind: "open_settings" });
     const states = ws.states();
     expect(states).toHaveLength(1);
+    // 【批 M5 重锚（宿主承接落点）】总调度承接装载 chatPanel SETTINGS_KEYS 五键后本断言
+    // 回锚全量 KEY_ORDER（14 键——9 + 批 M5 五键;M5_HOST_HANDOVER_KEYS 过滤退役）。
     expect(states[0].items.map((i) => i.key)).toEqual(KEY_ORDER);
     expect(states[0].workspaceScopeAvailable).toBe(true);
     // 语义升级源码锚：⚙ 不再跳转 workbench 系统设置（内置屏替代跳转；原生 UI 保留为存储层）。
@@ -187,7 +201,7 @@ describe("Issue #59 读取通道：open_settings 语义升级（快照回发，�
     resetWs();
     await ws.dispatch({ kind: "request_settings" });
     expect(ws.states()).toHaveLength(1);
-    expect(ws.states()[0].items).toHaveLength(9); // 【Issue #106 重锚】7 → 9（字号两键入屏）
+    expect(ws.states()[0].items).toHaveLength(14); // 【Issue #106 重锚】7 → 9;【批 M5 重锚】9 → 14（宿主承接五键装载后回锚）
   });
 });
 
@@ -428,6 +442,7 @@ describe("Issue #59 协议演进源码锚（settings 读写协议恰四条新成
     const declared = Object.keys(pkg.contributes.configuration.properties).map((k) => k.replace(/^sdysyhj\./, "")).sort();
     expect(declared).toEqual([...KEY_ORDER, ...ADVANCED_HOST_ONLY_KEYS].sort());
     const chatPanelSrc = readRepo("src/panel/chatPanel.ts");
+    // 【批 M5 重锚（宿主承接落点）】五键已装载 chatPanel SETTINGS_KEYS——豁免退役,逐键包含全量。
     for (const key of KEY_ORDER) {
       expect(chatPanelSrc).toContain(`"${key}"`);
     }

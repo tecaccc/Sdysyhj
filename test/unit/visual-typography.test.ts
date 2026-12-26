@@ -118,11 +118,11 @@ describe("Issue #69 ② 五档全量采用（71 处硬编码收敛）", () => {
   it("五档消费算术自洽：xs 17 / sm 37 / md 19 / lg 1 / xl 1 = 75（【批 M3b 重锚（TASK-077）】sm 36→37 + md 18→19：图省略占位 + 未知工具富渲染输出域；【批 M1 重锚（TASK-074）】xs 16→17：132 不可用置顶警示行 .model-item-warn font-size xs +1；#73 头部钮 SVG 化：字符钮 font-size 面退役，xl 消费 2→1；#78 模型行元信息 chip 新增 xs 一处；TASK-056 #89：组头计数徽标 xs +1 + 总耗时/展开段 sm +2；TASK-057 #85：插话自绘行 .send-mode-item md +1 + .send-mode-item-desc xs +1；【#86 重锚】#session-sidebar-title 随侧栏整体退役 sm -1（37→36）；【Issue #106 重锚】代码文本面 mono 改道 md -3（21→18）；【#107 重锚】.status-line 规则随状态行整行退役 sm -1（36→35）；【#110 重锚】计数徽标 xs 消费随分布 chips 升级迁位：.toolcard-group-count -1 + .toolcard-group-chip/.toolcard-group-icons-more +2（15→16）；【#125 重锚】sm 35→36：.message-error-hint font-size sm +1）", () => {
     const count = (token: string): number =>
       (componentRules.match(new RegExp(`font-size:\\s*var\\(${token}\\)`, "g")) ?? []).length;
-    expect(count("--sd-font-xs")).toBe(17); // 【批 M1 重锚】16→17：.model-item-warn 警示行字号 xs +1（132）
+    expect(count("--sd-font-xs")).toBe(19); // 【批 M5 重锚（TASK-079）】17→19：#172 ghost Tab 徽章 + #171 图片占位标记 font-xs +2 // 【批 M1 重锚】16→17：.model-item-warn 警示行字号 xs +1（132）
     // 【#86 重锚】37 → 36：#session-sidebar-title（会话标题行）随侧栏形态整体退役；
     // 其余 sm 消费面零增减（.session-empty 等迁移面改名不改档）。
     // 【#107 重锚】36 → 35：.status-line（状态行 font-sm 消费）随状态行整行退役。
-    expect(count("--sd-font-sm")).toBe(37); // 【#125 重锚】35→36：.message-error-hint font-size sm +1；【批 M3b 重锚（TASK-077）】36→37：.md-img-omitted 图片省略占位字号 sm +1
+    expect(count("--sd-font-sm")).toBe(39); // 【批 M5 重锚（TASK-079）】37→39：#170 右键菜单分组标签/条目 font-sm +2 // 【#125 重锚】35→36：.message-error-hint font-size sm +1；【批 M3b 重锚（TASK-077）】36→37：.md-img-omitted 图片省略占位字号 sm +1
     // 【#86 重锚】22 → 21：#session-sidebar-toggle（折叠钮）随侧栏形态整体退役；
     // .session-item 迁移面改名不改档（md 消费保持）。
     // 【Issue #106 重锚】21 → 18：三处代码文本面 mono 载体（.md pre.code-block 组块/
@@ -148,7 +148,9 @@ describe("Issue #69 ② 五档全量采用（71 处硬编码收敛）", () => {
 
   it("宿主基档 --sd-font-size 保留四处（body/#input/.shell-gutter/.shell-overlay；基础层不动）", () => {
     const base = componentRules.match(/font-size:\s*var\(--sd-font-size\)/g) ?? [];
-    expect(base.length).toBe(4);
+    // 【批 M5 重锚（TASK-079）】4 → 6：#169 占位 overlay + #172 ghost 与 #input 排版
+    // 同源对齐（输入面镜像文本——基档直引为语义正确面，非散写回退）。
+    expect(base.length).toBe(6);
     expect(cssRule("body")).toMatch(/font-size:\s*var\(--sd-font-size\)/);
     expect(cssRule("#input")).toMatch(/font-size:\s*var\(--sd-font-size\)/);
     expect(cssRule(".shell-gutter")).toMatch(/font-size:\s*var\(--sd-font-size\)/);
@@ -163,7 +165,7 @@ describe("Issue #69 ③ 字重两档语义 + 正文行高字面锚", () => {
     const semibold = componentRules.match(/font-weight:\s*var\(--sd-font-semibold\)/g) ?? [];
     // Issue #79（TASK-051）：.usage-card-title 新增 semibold 消费 1 处（7→8）；
     // Issue #86（TASK-058 批次 E）：#session-sidebar-title 随侧栏形态整体退役（8→7）。
-    expect(semibold.length).toBe(7);
+    expect(semibold.length).toBe(8); // 【批 M5 重锚（TASK-079）】7→8：#169 .placeholder-strong 强调段 semibold +1
   });
 
   it("medium 500 落点：.settings-row-label 正文强调档 + 【#87 重锚】UI 控件族铺开（1 → 9：菜单行名/条目名/钮文本/chip 文本/队列草稿条目）", () => {
@@ -269,7 +271,7 @@ describe("Issue #87 ④ UI 行高分档（--sd-leading-ui 1.4 / --sd-leading-com
     const compact = componentRules.match(/line-height:\s*var\(--sd-leading-compact\)/g) ?? [];
     // ui 1.4（chips/按钮文本/菜单行）：.att-chip/.steer-chip/.model-selector/.cmd-item/
     // .model-item/.send-mode-item + #86 迁移面 .session-new-row。
-    expect(ui.length).toBe(7);
+    expect(ui.length).toBe(9); // 【批 M5 重锚（TASK-079）】7→9：#169 占位 overlay + #172 ghost 行高与 #input 同源（ui 档对齐）+2
     // compact 1.45（列表条目）：#86 迁移面 .session-item + .queue-item + .draft-item-text。
     expect(compact.length).toBe(3);
     expect(ui.length + compact.length).toBeGreaterThanOrEqual(8); // 两档铺开下限锚（分档合计）

@@ -114,8 +114,10 @@ export interface SessionSidebarItem {
 /** Issue #59：设置写入作用域（VS Code 配置作用域的可序列化子集；作用域路由三规则见任务单 TASK-036）。 */
 export type SettingsScope = "global" | "workspace";
 
-/** Issue #59：设置项值的类型面（panel.json 声明类型同源：enum/string/number/数组）。 */
-export type SettingsValue = string | number | string[];
+/** Issue #59：设置项值的类型面（panel.json 声明类型同源：enum/string/number/数组）。
+ *  批 M5（#172）：增补 boolean（promptSuggestions 开关——panel.json type:boolean 声明同源；
+ *  联合扩容向后兼容，宿主读写面零语义变化）。 */
+export type SettingsValue = string | number | string[] | boolean;
 
 /**
  * Issue #59：设置屏单行状态（宿主单源快照子集；sdysyhj.* 配置键去前缀单名）。
@@ -163,6 +165,25 @@ export type HostToWebview =
        * webview 侧 true = 全动效熄（body.sd-motion-off）+ 切换瞬间在播动效直跳终态。
        * 成员扩字段先例同上；宿主侧推送点同为本批移交承接面（任务单 §0 登记）。 */
       reduceMotion?: boolean;
+      /** Issue #168（批 M5）：光标形态（line/underline/block；缺省 line）。
+       * 成员扩字段先例 = locale/reduceMotion（非新 union 成员）；webview 侧 caret-shape
+       * 原生优先（CSS.supports 检测，纯 CSS 消费）+ 自绘兜底（webview/render/caret.ts）。
+       * 宿主侧推送点（chatPanel.ts pushWebviewConfig 携 sdysyhj.caretStyle）为移交承接面，
+       * 登记于 docs/tasks/TASK-079-batchM5-input.md §0（写域边界非产品取舍，TASK-078 §0 先例）。 */
+      caretStyle?: string;
+      /** Issue #168（批 M5）：光标闪烁速度（none/slow/medium/fast；缺省 medium；none = 静态）。
+       * 自绘路径动画时长分档消费（styles.css 批 M5 光标节）。宿主侧推送点同 caretStyle。 */
+      caretBlinkSpeed?: string;
+      /** Issue #170（批 M5）：发送键位（enter/shiftEnter/ctrlEnter；缺省 enter = 既有语义）。
+       * IME isComposing 守卫全路径保持（既有口径零触碰）。宿主侧推送点同上（§0 移交承接面）。 */
+      sendKeybinding?: string;
+      /** Issue #170（批 M5）：插话键位（auto/enter/shiftEnter/ctrlEnter；缺省 auto = 跟随发送键位）。
+       * running 态以该组合发送（mode 走 sendMode 默认）；auto = 与 sendKeybinding 同组合。 */
+      steerKeybinding?: string;
+      /** Issue #172（批 M5）：空态 ghost 后续提示开关（sdysyhj.chat.promptSuggestions；缺省 false =
+       * 不发起 LLM 请求——主动消耗 token 的功能 opt-in，研发定夺留痕任务单 §0）。
+       * 语言 = webview 当前 locale（d() 单源）；模型 = 当前会话模型（宿主侧裁决，§0 移交留痕）。 */
+      promptSuggestions?: boolean;
     }
   | { kind: "session_reset"; sessionId: string; name: string }
   | { kind: "history_loaded"; messages: UiMessage[] }
@@ -278,12 +299,38 @@ export type HostToWebview =
       open: string[];
       /** 「工作区」组：findFiles 全量（宿主增量重推时随帧重取） */
       workspace: string[];
+    }
+  | {
+      /** Issue #171（批 M5）：图片粘贴暂存回发（attach_image 的响应）——宿主暂存路径随发；
+       * webview 以 path 建 chip（缩略图 + imagePaths 组帧）；requestId 不匹配（超时/陈旧）
+       * 丢弃。vision 模型检测消费面 = webview（models_list.inputs 含 image 判定 + 引导 toast）。 */
+      kind: "image_ref";
+      /** 关联的 attach_image.requestId（回执对账键） */
+      requestId: string;
+      /** 宿主暂存图片的绝对路径（发送链路 prompt.imagePaths 成员载荷） */
+      path: string;
+      /** 展示名（attach_image.name 透传或宿主定名） */
+      name: string;
+    }
+  | {
+      /** Issue #172（批 M5）：空态后续提示回发（request_prompt_suggestion 的响应）。
+     * text 缺省/空 = 失败或无建议（webview 静默清生成态零噪音）；requestId 不匹配丢弃。 */
+      kind: "prompt_suggestion";
+      /** 关联的 request_prompt_suggestion.requestId */
+      requestId: number;
+      /** 建议文本（缺省/空 = 失败静默） */
+      text?: string;
     };
 
 /** Webview → 宿主 */
 export type WebviewToHost =
   | { kind: "ready" }
-  | { kind: "prompt"; text: string; mode: "auto" | "steer" | "followUp" }
+  | { kind: "prompt"; text: string; mode: "auto" | "steer" | "followUp"; /** Issue #171（批 M5）：
+   *  图片附件通道②（发送链路）——已暂存图片的宿主绝对路径集合（attach_image→image_ref
+   *  往返取得）；成员扩字段非新 union 成员（config.pinnedModels 先例），旧宿主忽略零兼容风险。
+   *  vision 判定降级提示在 webview 发送分派点（非 vision 模型 toast 引导，消息照发——
+   *  消费裁决留宿主侧，§0 移交留痕）。 */
+  imagePaths?: string[] }
   | { kind: "abort" }
   | { kind: "open_history" }
   | { kind: "new_session" }
@@ -361,6 +408,30 @@ export type WebviewToHost =
       kind: "open_workspace_file";
       /** 点击的目标路径（markdown href 原文——相对/绝对路径形态，宿主解析工作区根） */
       path: string;
+    }
+  | {
+      /** Issue #171（批 M5）：图片粘贴附件通道①（webview→宿主暂存）——剪贴板图片项 →
+       * dataUrl 传输（研发定夺传输形态留痕：base64 dataUrl 经 postMessage 单帧传输，webview
+       * 侧不落盘；宿主暂存为临时文件后随 image_ref 回发 path）。requestId 往返对账
+       * （set_model_pin 先例）；旧宿主未知成员静默忽略（webview 15s 待兑底静默丢弃）。
+       * 新增 union 成员经任务单 §0 声明（open_workspace_file 先例）。 */
+      kind: "attach_image";
+      /** 往返对账 id（image_ref.requestId 同值回携；webview 单源序号） */
+      requestId: string;
+      /** 图片数据（data URL；image/* 剪贴板项 FileReader.readAsDataURL） */
+      dataUrl: string;
+      /** 建议文件名（剪贴板文件名或缺省 image.png） */
+      name: string;
+    }
+  | {
+      /** Issue #172（批 M5）：空态后续提示请求（输入空 + idle 回复结束后 N 秒）——宿主经
+       * pi 生成基于最近一轮上下文的续接建议，经 prompt_suggestion 回发；requestId 竞态
+       * 丢弃契约（切换会话/新消息/开始输入作废旧请求）。模型 = 当前会话模型（宿主侧
+       * 裁决留痕 §0）；失败静默（回发空 text 或不回发——webview 零提示噪音）。
+       * 新增 union 成员经任务单 §0 声明。 */
+      kind: "request_prompt_suggestion";
+      /** 往返对账 id（prompt_suggestion.requestId 同值回携；不匹配即丢弃） */
+      requestId: number;
     };
 
 export function isHostToWebview(msg: unknown): msg is HostToWebview {

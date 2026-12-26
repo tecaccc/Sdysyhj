@@ -207,6 +207,80 @@
           "default": "",
           "description": "新建会话默认模型（「provider/modelId」全串，如 anthropic/claude-sonnet-4-5）。新建会话建立后若在可用列表命中即应用；未命中回退 pi 默认并提示一次。空 = 不干预（完全沿用 pi 默认）。新建会话时应用。",
           "order": 11
+        },
+        "sdysyhj.caretStyle": {
+          "type": "string",
+          "enum": [
+            "line",
+            "underline",
+            "block"
+          ],
+          "enumDescriptions": [
+            "Vertical line caret (default)",
+            "Underscore caret at the text baseline",
+            "Block caret covering the glyph"
+          ],
+          "default": "line",
+          "description": "输入框光标形态（line/underline/block）。浏览器支持 caret-shape 时纯 CSS 生效，否则自绘光标兑底。设置屏「外观」分组可调。即时生效（config 推送热更，零重载）。",
+          "order": 12
+        },
+        "sdysyhj.caretBlinkSpeed": {
+          "type": "string",
+          "enum": [
+            "none",
+            "slow",
+            "medium",
+            "fast"
+          ],
+          "enumDescriptions": [
+            "Static caret (no blinking)",
+            "Slow blink",
+            "Medium blink (default)",
+            "Fast blink"
+          ],
+          "default": "medium",
+          "description": "输入框光标闪烁速度（none/slow/medium/fast；none = 静态光标）。动效关闭（workbench.reduceMotion=on 或系统偏好）时恒为静态。设置屏「外观」分组可调。即时生效（config 推送热更，零重载）。",
+          "order": 13
+        },
+        "sdysyhj.sendKeybinding": {
+          "type": "string",
+          "enum": [
+            "enter",
+            "shiftEnter",
+            "ctrlEnter"
+          ],
+          "enumDescriptions": [
+            "Enter sends, Shift+Enter inserts a newline (default)",
+            "Shift+Enter sends, Enter inserts a newline",
+            "Ctrl/Cmd+Enter sends, Enter inserts a newline"
+          ],
+          "default": "enter",
+          "description": "发送键位（enter/shiftEnter/ctrlEnter）。IME 合成中任何键不发送（既有口径保持）。输入框右键菜单可就地改键（即时生效）。即时生效（config 推送热更，零重载）。",
+          "order": 14
+        },
+        "sdysyhj.steerKeybinding": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "enter",
+            "shiftEnter",
+            "ctrlEnter"
+          ],
+          "enumDescriptions": [
+            "Follow sdysyhj.sendKeybinding (default)",
+            "Enter sends the interjection while running",
+            "Shift+Enter sends the interjection while running",
+            "Ctrl/Cmd+Enter sends the interjection while running"
+          ],
+          "default": "auto",
+          "description": "运行中插话（steer/follow-up）发送键位；auto = 跟随发送键位。输入框右键菜单可就地改键（即时生效）。即时生效（config 推送热更，零重载）。",
+          "order": 15
+        },
+        "sdysyhj.chat.promptSuggestions": {
+          "type": "boolean",
+          "default": false,
+          "description": "空态 ghost 后续提示：回复结束后输入框为空时请求模型生成一条续接建议（弱化 ghost 文本，Tab 接受、Esc 取消；失败静默）。默认关闭（主动消耗 token 的功能 opt-in）。语言跟随界面语言。设置屏「对话」分组可调。即时生效（config 推送热更，零重载）。",
+          "order": 16
         }
       }
     },

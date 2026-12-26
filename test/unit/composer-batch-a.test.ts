@@ -775,9 +775,13 @@ describe("A-⑤×A-⑦ 交叉：running 搁置仍可用（插话与搁置不互�
 
 describe("setState 持久化与 getState 恢复（webview 重载恢复面）", () => {
   it("源码锚：启动序列读 getState 恢复队列与草稿（形状校验容错）", () => {
+    // 【批 M5 重锚】队列/草稿域搬迁 webview/main/composerQueueDraft.ts（TASK-079 §0——
+    // R-65 阈值守卫线下治理；恢复块随域迁移，main.ts 保留 boot 调用点）
     const src = read("webview/main.ts");
     expect(src).toMatch(/const saved = vscode\.getState\(\)/);
-    expect(src).toMatch(/Array\.isArray\(saved\.queue\)/);
-    expect(src).toMatch(/Array\.isArray\(saved\.drafts\)/);
+    expect(src).toMatch(/restoreQueueDraftsFromSaved\(vscode\.getState\(\)\)/);
+    const domainSrc = read("webview/main/composerQueueDraft.ts");
+    expect(domainSrc).toMatch(/Array\.isArray\(s\.queue\)/);
+    expect(domainSrc).toMatch(/Array\.isArray\(s\.drafts\)/);
   });
 });

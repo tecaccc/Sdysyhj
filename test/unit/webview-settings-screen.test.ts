@@ -239,16 +239,18 @@ describe("Issue #59 路由：⚙ 语义升级（内置设置屏替代跳转系�
 // 高级宿主档豁免面（总调度裁决选项 A，具名常量见 host-settings.test.ts
 // ADVANCED_HOST_ONLY_KEYS），不进内置设置屏；本屏键面 = contributes UI 行面。
 
-describe("Issue #59 设置项分组呈现：UI 行面 9 键（5 分组；【Issue #106 重锚】字号两键入屏「外观」分组）", () => {
+describe("Issue #59 设置项分组呈现：UI 行面 12 键（6 分组；【Issue #106 重锚】字号两键 + 【批 M5 重锚】光标两键/ghost 开关入屏）", () => {
   it("settings_state 注入 → 5 分组标签在场 + 9 行齐备（键面 = package.json contributes UI 行面）", () => {
     resetSettingsFixtures();
     dispatchState(STATE_ITEMS);
     const groups = Array.from(document.querySelectorAll(".settings-group-label")).map((el) => el.textContent);
     // 【Issue #106 重锚】4 → 5 分组：「外观」插于「输入与输出」与「模型选择器」之间（字号两行）。
-    expect(groups).toEqual(["运行时", "会话与生成", "输入与输出", "外观", "模型选择器"]);
+    // 【批 M5 重锚（TASK-079）】5 → 6 分组 + 9 → 12 键：#168 caretStyle/caretBlinkSpeed 两行入
+    // 「外观」；#172 chat.promptSuggestions 一行新「对话」分组（插「外观」与「模型选择器」之间）。
+    expect(groups).toEqual(["运行时", "会话与生成", "输入与输出", "外观", "对话", "模型选择器"]);
     const keys = Array.from(document.querySelectorAll("[data-settings-key]")).map((el) => (el as HTMLElement).dataset.settingsKey);
     expect(keys.sort()).toEqual(
-      ["piRuntime", "piPath", "thinkingDefault", "outputTailLines", "pasteBadgeThreshold", "pinnedModels", "sendMode", "fontSize", "monospaceFontSize"].sort()
+      ["piRuntime", "piPath", "thinkingDefault", "outputTailLines", "pasteBadgeThreshold", "pinnedModels", "sendMode", "fontSize", "monospaceFontSize", "caretStyle", "caretBlinkSpeed", "chat.promptSuggestions"].sort()
     );
   });
 

@@ -19,7 +19,13 @@ import { FollowState } from "./render/followState";
 import { formatContextUsage } from "./render/format";
 import { MessageView, svgIcon, TERMINAL_ICON_D, WARNING_ICON_D } from "./render/messages";
 import { d, setLocale } from "./i18n";
-import { applyHostMotionConfig, motionEnter, motionExit } from "./render/motion";
+import { applyHostMotionConfig, motionEnabled, motionEnter, motionExit } from "./render/motion";
+import { createUndoHistory, isValidUndoState, type SerializedUndoState, type UndoHistoryController } from "./render/undoHistory";
+import { createCaretController, normalizeCaretBlinkSpeed, normalizeCaretStyle } from "./render/caret";
+import { createPlaceholderOverlay } from "./render/placeholder";
+import { createComposerPasteRouter, type ImageChipData } from "./render/composerPaste";
+import { createGhostScheduler, createGhostSuggestion } from "./render/ghostSuggestion";
+import { createComposerContextMenu, type SendKeybinding, type SteerKeybinding } from "./render/composerContextMenu";
 import { createRenderPump, type RenderPumpAction } from "./render/renderPump";
 import {
   applySettingsPathPicked,
@@ -34,6 +40,17 @@ import {
 import { applySessionsSnapshot, renderSessions } from "./main/sessionsMenu";
 import { applyModelMenuRunState, applyModelsList, applyModelPinResult, applyPinnedModelsConfig, handleModelMenuDismiss } from "./main/modelMenu";
 import { providerIconNodeFromRef } from "./main/providerIconView";
+import {
+  clearQueuedMessages,
+  enqueueQueued,
+  dequeueByUserEcho,
+  drainQueuedMessages,
+  persistComposerState,
+  renderDraftRow,
+  renderQueueRow,
+  restoreQueueDraftsFromSaved,
+  setAsideDraft,
+} from "./main/composerQueueDraft";
 import "./styles/styles.css";
 // Issue #151（批 M3b）：KaTeX 样式随 esbuild 入库（media/main.css 同名输出——离线纪律：
 // 零 CDN/零运行时拉取；output:"mathml" 渲染面不消费 webfont，字体 url() 以 esbuild
@@ -58,7 +75,7 @@ export const messagesWrapEl = document.getElementById("messages") as HTMLElement
 const shellScrollEl = document.getElementById("app-shell") as HTMLElement;
 /** 消息内容列（FR-CHAT-10 ①：与输入区共享同一 960px 居中列；消息追加在此层） */
 const messagesEl = document.getElementById("messages-col") as HTMLElement;
-const errorsEl = document.getElementById("errors-col") as HTMLElement;
+export const errorsEl = document.getElementById("errors-col") as HTMLElement;
 export const inputEl = document.getElementById("input") as HTMLTextAreaElement;
 const sendBtn = document.getElementById("btn-send") as HTMLButtonElement;
 export const newBtn = document.getElementById("btn-new") as HTMLButtonElement;
@@ -72,6 +89,20 @@ const sendModeMenuEl = document.getElementById("send-mode-menu") as HTMLElement;
 const sendModeLabelEl = document.getElementById("send-mode-label") as HTMLElement;
 // Issue #53 阶段三:粘贴徽标阈值(宿主 config 消息传入;默认 15,0=关闭)
 let pasteBadgeThreshold = 15;
+// 批 M5（#167）：高度缓动一次性立即路径（粘贴/拖放触发的重排不缓动——正文口径；
+// 消费点 = autoGrowInput，被消费后即复位）。
+let heightEaseSuppressed = false;
+// 批 M5（#168/#170/#172）：输入面配置（宿主 config 载荷可选字段；旧宿主不发 = 缺省档）。
+// 发送键位 enter = 既有 Enter 语义（Shift+Enter 换行）；插话键位 auto = 跟随发送键位。
+let sendKeybinding: "enter" | "shiftEnter" | "ctrlEnter" = "enter";
+let steerKeybinding: "auto" | "enter" | "shiftEnter" | "ctrlEnter" = "auto";
+// 批 M5（#169）：占位符状态族证据面（model_info 已达且模型空 / models_list 已达且空 →
+// 未就绪态；无证据不切——测试环境无 model_info 时保持正常态零误切）。
+let modelInfoReceived = false;
+let modelsEmptyKnown = false;
+// 批 M5（#171）：模型可用性快照（models_list 同帧镜像——vision 判定消费面；
+// modelMenu 域内聚不入双驻，此镜像为 main.ts 发送链路单源）。
+let knownModels: ModelSummary[] = [];
 
 /**
  * Issue #106：字号基号热更（config 载荷可选字段——旧宿主不发 = 继承态零动作）。
@@ -100,8 +131,14 @@ function applyFontScaleConfig(fontSize: number | null | undefined, monoFontSize:
  *  clamp 在 inputRestHeightPx 消费面统一执行（字号热更后自动重校）。 */
 let inputRestHeight: number | null = null;
 // Issue #53 阶段三:附件 chip 列表(@文件 → 可删 chip;发送时展开为正文文本)
-interface AttachChip { text: string; }
-const attachChips: AttachChip[] = [];
+// 批 M5（#171）：可选 image 面（图片附件 chip——缩略图 + 暂存 path；文本前缀组帧排除）
+// 【批 M5 域搬迁导出面】队列/草稿域（./main/composerQueueDraft.ts）消费（循环 import
+// 接线先例 = sessionsMenu/settingsScreen）。
+interface AttachChip {
+  text: string;
+  image?: ImageChipData;
+}
+export const attachChips: AttachChip[] = [];
 const attChipRow = document.createElement("div");
 attChipRow.id = "att-chip-row";
 attChipRow.className = "att-chip-row";
@@ -242,18 +279,9 @@ asideBtn.innerHTML =
   '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M8 2.6v6.2M5.5 6.7 8 9.2l2.5-2.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 10.4v2c0 .7.5 1.2 1.2 1.2h7.6c.7 0 1.2-.5 1.2-1.2v-2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
 document.getElementById("input-bottom")!.insertBefore(asideBtn, sendBtn);
 
-// A-⑥ 队列条目行 / A-⑦ 草稿行（输入区上方：#input-col 内、输入壳之前）。
+// A-⑥ 队列条目行 / A-⑦ 草稿行（输入区上方：#input-col 内、输入壳之前）——【批 M5 域搬迁】
+// DOM 创建随队列/草稿域归 ./main/composerQueueDraft.ts（#94 壳上族位 insertBefore 序保持）。
 const inputCol = document.getElementById("input-col") as HTMLElement;
-const queueRow = document.createElement("div");
-queueRow.id = "queue-row";
-queueRow.className = "queue-row";
-queueRow.hidden = true;
-const draftRow = document.createElement("div");
-draftRow.id = "draft-row";
-draftRow.className = "draft-row";
-draftRow.hidden = true;
-inputCol.insertBefore(queueRow, inputShell);
-inputCol.insertBefore(draftRow, queueRow.nextSibling);
 
 // 【#113 凝聚域拆分】会话头部下拉域（DOM 引用 + 未读差分状态 + 渲染交互全套）已纯搬运至
 // ./main/sessionsMenu.ts（原 :214-226 + :2942-3199；逐字节零行为变更）。
@@ -318,29 +346,7 @@ export function applySetModelFailed(provider: string, modelId: string, detail?: 
 /** 当前 thinking 等级（A-④ 状态行分段重组需要，与 currentModel 同源同寿命） */
 let currentThinkingLevel = "";
 
-// ---------- Issue #58 批次 A：本地队列 / 草稿 / 生成速度状态 ----------
-
-/** A-⑥ 队列条目：running 态 follow-up 插话即时入列的本地状态（sent = 已投递待回声出列）。 */
-interface QueuedMessage {
-  id: string;
-  /** 完整发送文本（含附件 chip 前缀，投递时原样作为 prompt 文本） */
-  text: string;
-  /** 已投递（正常收敛/下次运行投递点已 post），待消息流对应 user_message 回声出列 */
-  sent: boolean;
-}
-const queuedMessages: QueuedMessage[] = [];
-let queueSeq = 0;
-
-/** A-⑦ 草稿：搁置的输入内容（文本 + chip 附件/粘贴原文），恢复时两两交换零丢失。 */
-interface DraftEntry {
-  id: string;
-  text: string;
-  chips: string[];
-}
-const drafts: DraftEntry[] = [];
-let draftSeq = 0;
-/** 草稿上限（Issue #58 批次 A 定值；超限拒绝新搁置，不静默丢弃） */
-const DRAFTS_MAX = 20;
+// ---------- Issue #58 批次 A：本地队列 / 草稿状态（【批 M5 域搬迁】归 ./main/composerQueueDraft.ts——导出消费面接线见 import 块） ----------
 
 /** A-④ 生成速度：usage_info 相邻样本差值（tokens/秒）实测。null = 无增量不展示（不闪 0）。 */
 let lastUsageSample: { tokens: number; at: number } | null = null;
@@ -361,16 +367,51 @@ let lastUsageContextWindow: number | null = null;
 /** C-⑩ shell 变身态（输入以 ! 开头 = 在位；refreshShellMode 单源切换）。 */
 let shellMode = false;
 
-/** A-① idle 占位符：! 直通 shell 提示行（C-⑩ 已落地 → 实际提示，不再「（规划中）」；与 chatPanel 模板同文）。 */
-const IDLE_PLACEHOLDER = "输入消息…（Enter 发送 / Shift+Enter 换行；输入 @ 引用文件、/ 呼出命令、! shell 直通）";
+// 批 M5（#169）：占位符状态族与富渲染层接管 A-①/C-⑩ 既有两常量（i18n 键表单源
+// d() 派生；chatPanel 模板初值保留为无 JS 兑底——双源同步面注记任务单 §1-#169）。
 
 // ---------- Issue #58 批次 C：! Shell 直通（textarea 变身 + 宿主执行通道 + 标记块） ----------
 
-/** shell 模式占位符（变身态 placeholder，切 shell 语义）。 */
-const SHELL_PLACEHOLDER = "输入 shell 命令…（Enter 在工作区执行；删掉行首 ! 退出 shell 模式）";
 /** 标记块定界符（Issue #58 C-⑩ spec 字面）：随下一条消息附加的 shell 输出块。 */
 const SHELL_MARKER_BEGIN = "--- sdysyhj-shell-output ---";
 const SHELL_MARKER_END = SHELL_MARKER_BEGIN;
+
+// ---------- 批 M5（#169）：富占位符状态机（渲染层 render/placeholder.ts 注入） ----------
+// 状态族：shell（既有语义收编）/ running（既有）/ 未就绪（模型空或未认证引导）/
+// 正常（教学默认）——证据面见 modelInfoReceived/modelsEmptyKnown（无证据不切，
+// 测试环境无 model_info/models_list 时保持正常态零误切）。
+/** 占位符未就绪态判定（正向证据面：model_info 已达且模型空，或 models_list 已达且空）。 */
+function placeholderUnready(): boolean {
+  return (modelInfoReceived && currentModel === "") || modelsEmptyKnown;
+}
+
+/** 当前发送键位展示名（占位符 {send} 插值 + 右键菜单勾选文案共源）。 */
+function sendKeyLabel(): string {
+  if (sendKeybinding === "shiftEnter") return "Shift+Enter";
+  if (sendKeybinding === "ctrlEnter") return "Ctrl+Enter";
+  return "Enter";
+}
+
+/** 占位符状态族源文本（d() 单源；富源 → 原生属性 = stripEmphasis）。 */
+function placeholderRichText(): string {
+  if (shellModeActive()) return d("input.placeholder.shell");
+  if (isRunning())
+    return d("input.placeholder.running", { mode: sendModeEl.value === "followUp" ? "follow-up" : "steer" });
+  if (placeholderUnready()) return d("input.placeholder.unready");
+  return d("input.placeholder.default", { send: sendKeyLabel() });
+}
+
+const placeholderOverlay = createPlaceholderOverlay({
+  inputEl,
+  inputShell,
+  stateText: placeholderRichText,
+  ghostActive: (): boolean => ghostController.visible || ghostController.generating,
+});
+
+/** 双面收敛单源（refreshShellMode/输入/程序化路径共调；导出面 = 自适应重排测试直驱）。 */
+export function updatePlaceholderOverlay(): void {
+  placeholderOverlay.update();
+}
 
 /** 输入是否处于 shell 模式：文本以 ! 开头（前导空白容忍）。 */
 function shellModeActive(): boolean {
@@ -445,11 +486,8 @@ function refreshShellMode(): void {
   }
   shellGutter.hidden = !active;
   shellOverlay.hidden = !active;
-  inputEl.placeholder = active
-    ? SHELL_PLACEHOLDER
-    : isRunning()
-      ? `运行中：输入消息以 ${sendModeEl.value === "followUp" ? "follow-up" : "steer"} 方式插话…（Enter 发送）`
-      : IDLE_PLACEHOLDER;
+  // 批 M5（#169）：占位符状态族经 d() 单源 + overlay 双面收敛（富渲染 + 原生属性兕底）
+  updatePlaceholderOverlay();
   if (active) syncShellOverlay();
   shellToggle.hidden = !(active || shellFeatureUsed);
   refreshShellOutputRow();
@@ -627,6 +665,16 @@ export function isRunning(): boolean {
 
 export function post(message: WebviewToHost): void {
   vscode.postMessage(message);
+}
+
+/** 【批 M5 域搬迁导出面】队列/草稿域持久化通道（vscode.setState 单源保持 main.ts）。 */
+export function composerSetState(state: unknown): void {
+  vscode.setState(state);
+}
+
+/** 【批 M5 域搬迁导出面】静止高度读取（persistComposerState 载荷面）。 */
+export function inputRestHeightRef(): number | null {
+  return inputRestHeight;
 }
 
 // ---------- 渲染：消息流 ----------
@@ -998,6 +1046,8 @@ function refreshHeader(model: string, thinkingLevel: string, sessionName: string
   // FR-MOD-01③/FR-MOD-03：底部内联选择器常显当前模型（Issue #104 后模型展示唯一常驻位），与命令面板入口同步
   currentModel = model;
   currentThinkingLevel = thinkingLevel;
+  modelInfoReceived = true; // 批 M5（#169）：未就绪占位证据面（model_info 已达——模型空即正向证据）
+  updatePlaceholderOverlay();
   // Issue #135：权威 model_info 到达 → 在途乐观切换链清空（权威态覆盖本地态——正文保持面口径）
   optimisticModelSwitches.length = 0;
   renderModelDisplay(model, thinkingLevel);
@@ -1055,6 +1105,8 @@ function setRunState(state: RunState): void {
     // A-④ 完成定格「上轮 N tok/s」：定格 = 本轮最后实测（无测量轮 → null → 无段，不杜撰）
     frozenSpeed = liveSpeed;
     liveSpeed = null;
+    // 批 M5（#172）：回复结束后 N 秒去抖调度 ghost 建议（条件面在调度内重验：空输入 + 开关）
+    ghostScheduler.schedule();
   }
   // A-②/B-⑨/#80：模型钮 wait 态 + 菜单 wait 态 + 在开菜单行锁定（含 #132 pin 钮）——【M1 拆分】
   // 模型菜单域面统一由 ./main/modelMenu.ts 承接（applyModelMenuRunState 单源）。
@@ -1117,6 +1169,71 @@ function refreshSendEnabled(): void {
   asideBtn.disabled = nothingToCompose;
 }
 
+// ---------- 批 M5：输入面控制器（#166 撤销 / #167 高度缓动 / #168 光标 / #172 ghost） ----------
+
+/** 撤销/程序化编辑后派生刷新单源（输入事件监听体/undo 恢复/程序化插入三路共源；
+ *  #124 覆盖层同步由 refreshShellMode 内联承担）。 */
+export function refreshInputDerived(): void {
+  autoGrowInput();
+  refreshShellMode();
+  refreshSendEnabled();
+  updateCommandMenu(inputEl.value);
+  updateFileMenu();
+}
+
+/** Issue #166：自定义撤销历史实例（键盘接管 + 草稿持久化 + 程序化记录；导出测试面）。 */
+const inputUndo = createUndoHistory(inputEl, (value) => {
+  void value;
+  refreshInputDerived(); // 撤销应用后的派生刷新（变身态/高度/钮态/补全菜单）
+});
+export function inputUndoHistory(): UndoHistoryController {
+  return inputUndo;
+}
+
+/** Issue #168：光标形态控制器（config 载荷驱动；原生优先零 JS 消费）。 */
+const caretController = createCaretController(inputEl, inputShell);
+caretController.applyConfig("line", "medium"); // 缺省档（boot 即落 data 属性——CSS 消费面在位）
+
+/** Issue #172：ghost 建议控制器（状态机在下方 ghost 域；导出测试面）。 */
+const ghostController = createGhostSuggestion(inputEl, inputShell);
+
+/** Issue #167：增高缓动时长 token（--sd-motion-input-grow-duration；不可解析 → 180 兑底）。 */
+const INPUT_GROW_DURATION_FALLBACK_MS = 180;
+const INPUT_GROW_MIN_DELTA_PX = 2; // 位移 < 2px 跳过（正文口径）
+
+function inputGrowDurationMs(): number {
+  const raw = getComputedStyle(document.documentElement).getPropertyValue("--sd-motion-input-grow-duration");
+  const parsed = parseFloat(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : INPUT_GROW_DURATION_FALLBACK_MS;
+}
+
+/** 缓动曲线 token 消费（--sd-ease-out；不可解析 → ease-out 兑底）。 */
+function inputGrowEasing(): string {
+  const raw = getComputedStyle(document.documentElement).getPropertyValue("--sd-ease-out").trim();
+  return raw.length > 0 ? raw : "ease-out";
+}
+
+/** Issue #167：WAAPI 高度缓动（增高/收起「长出来」；门控关/位移<2px/无 animate → 跳过；
+ *  样式终态先行（布局即时正确——jsdom 断言面），动画为视觉层叠加）。 */
+function maybeEaseInputHeight(fromPx: number, toPx: number): void {
+  if (heightEaseSuppressed) {
+    heightEaseSuppressed = false; // 一次性立即路径（粘贴/拖放）
+    return;
+  }
+  if (Math.abs(toPx - fromPx) < INPUT_GROW_MIN_DELTA_PX) return;
+  if (!motionEnabled()) return; // 动效关闭 → 直达终态
+  if (typeof inputEl.animate !== "function") return; // 环境兑底（jsdom 无 WAAPI）
+  inputEl.animate([{ height: `${fromPx}px` }, { height: `${toPx}px` }], {
+    duration: inputGrowDurationMs(),
+    easing: inputGrowEasing(),
+  });
+}
+
+/** Issue #169：空态占位两行形态的高度地板（render/placeholder.ts 实测面）。 */
+function placeholderFloorHeightPx(): number {
+  return placeholderOverlay.floorHeightPx();
+}
+
 /** Issue #117：输入框高度模型——静止高度（resting height）地板 + 内容驱动增高：
  *  ①一行基线 oneLineHeightPx（computed 行高 + 垂直内距即时读——字号热更（#106）后自动重测）；
  *  ②静止高度 = 用户拖拽偏好（inputRestHeight，getState 持久化；null = 一行基线默认）；
@@ -1128,9 +1245,13 @@ function refreshSendEnabled(): void {
  *  Issue #48 的「行数收口由 CSS min/max-height 承担」分工随 #117 上限单源迁 JS 而收编
  *  （CSS min-height 保留为脚本未跑前的一行基线兕底）。 */
 function autoGrowInput(): void {
+  const fromPx = currentInputHeightPx(); // Issue #167：缓动起点（改版前高）
   inputEl.style.height = "auto";
   const contentHeight = inputEl.scrollHeight;
-  inputEl.style.height = `${clampInputHeight(Math.max(contentHeight, inputRestHeightPx()))}px`;
+  // Issue #169：空态最小高度联动（占位 overlay 两行形态 → 地板；jsdom 零布局 → 0 兑底）
+  const target = clampInputHeight(Math.max(contentHeight, inputRestHeightPx(), placeholderFloorHeightPx()));
+  inputEl.style.height = `${target}px`;
+  maybeEaseInputHeight(fromPx, target); // Issue #167：增高/收起 WAAPI 缓动（门控/周立即路径分派）
 }
 
 /** Issue #117：一行基线像素（行高 + 垂直内距；jsdom 无布局口径下的兕底档 20px——
@@ -1253,29 +1374,47 @@ function sendInput(): void {
     return;
   }
   // Issue #53 阶段三:附件 chip 展开为正文前缀(协议零改动:chip 文本 = @文件名,内联展开)
-  const chipPrefix = attachChips.length > 0 ? attachChips.map((c) => c.text).join(" ") + "\n" : "";
+  // 批 M5（#171）：图片 chip 不入文本前缀（path 对模型无文本语义；imagePaths 成员单载体）
+  const textChips = attachChips.filter((c) => !c.image);
+  const chipPrefix = textChips.length > 0 ? textChips.map((c) => c.text).join(" ") + "\n" : "";
   // Issue #58 C-⑩：待发送 shell 输出以标记块前缀附加（@文件引用同机制——正文文本组帧，发送后清除）
   const shellPayload = composeShellMarkerBlocks();
   const fullText = chipPrefix + (shellPayload ? shellPayload + "\n\n" : "") + text;
   if (fullText.trim().length === 0) return;
+  // 批 M5（#171）：已暂存图片集合（attach_image→image_ref 往返所得）随发；vision 判定
+  // 降级提示——非 vision 模型 toast 引导（消息照发：消费裁决留宿主侧，§0 移交留痕）
+  const imagePaths = attachChips.filter((c) => c.image).map((c) => c.image!.path);
+  if (imagePaths.length > 0 && !currentModelAcceptsImage()) showToast(d("input.imageNotSupported"));
   // A-⑥：running 态 follow-up 插话即时入列本地状态（本轮结束后投递；steer 即发不占列）
   if (isRunning() && sendModeEl.value === "followUp") {
     enqueueQueued(fullText);
     clearComposerAfterSend();
     return;
   }
-  post({ kind: "prompt", text: fullText, mode: isRunning() ? (sendModeEl.value as "steer" | "followUp") : "auto" });
+  const promptMsg: WebviewToHost = { kind: "prompt", text: fullText, mode: isRunning() ? (sendModeEl.value as "steer" | "followUp") : "auto" };
+  if (imagePaths.length > 0) promptMsg.imagePaths = imagePaths; // 成员扩字段（§0 声明面）
+  post(promptMsg);
   clearComposerAfterSend();
 }
 
-/** 发送/入列后统一清空输入面（正文 + 附件 chip + 高度复位 + 钮态刷新）。 */
-function clearComposerAfterSend(): void {
+/** Issue #171：当前模型 vision 判定（models_list.inputs 含 image；未知模型/未拉取 → true
+ *  宽容档——仅在有明确非 vision 证据时引导）。 */
+function currentModelAcceptsImage(): boolean {
+  const model = knownModels.find((m) => `${m.provider}/${m.id}` === currentModel);
+  if (!model || !Array.isArray(model.inputs)) return true; // 无证据不误报（宽容档）
+  return model.inputs.includes("image");
+}
+
+/** 发送/入列后统一清空输入面（正文 + 附件 chip + 高度复位 + 钮态刷新；导出面 = 队列/草稿域搁置路径）。 */
+export function clearComposerAfterSend(): void {
   attachChips.length = 0;
   renderAttChips();
   inputEl.value = "";
+  inputUndo.reset(); // Issue #166：发送语义断点——撤销/重做栈清空（搁置草稿已在 setAsideDraft 先行快照）
   autoGrowInput();
   refreshShellMode();
   refreshSendEnabled();
+  updatePlaceholderOverlay(); // 批 M5（#169）：清空后 overlay 复显
 }
 
 /**
@@ -1289,270 +1428,24 @@ function sendShellCommand(): void {
   post({ kind: "run_shell", command, includeInContext: shellIncludeInContext });
   shellFeatureUsed = true;
   inputEl.value = "";
+  inputUndo.reset(); // Issue #166：shell 命令执行同为发送语义断点（变身进出保栈不受影响——
+  // 栈随命令提交清空，零残留跨轮撤销）
   refreshShellMode();
   autoGrowInput();
   refreshSendEnabled();
+  updatePlaceholderOverlay();
 }
 
 // ---------- Issue #58 批次 A：队列状态机（A-⑥） + 草稿搁置（A-⑦） + 计量表（A-③） + 生成速度（A-④） ----------
 
-/** 文本单行摘要（chip 形态展示）：首行 + 超长截断。 */
-function summarizeText(text: string, max = 24): string {
-  const line = text.split("\n")[0] ?? "";
-  return line.length > max ? `${line.slice(0, max)}…` : line;
-}
+// ---------- A-⑥ 队列状态机 + A-⑦ 草稿搁置（【批 M5 域搬迁】纯搬运归 ./main/composerQueueDraft.ts
+// ——域函数/状态/DOM 全套随迁；接线面 = import 导出消费；行数守恒重锚见任务单 §0） ----------
 
-/** token 缩写（format.ts 同口径：k/M 一位小数去尾 0；本地副本——format.ts 不在本批写域）。 */
+/** token 缩写（format.ts 同口径：k/M 一位小数去尾 0；本地副本——format.ts 消费域留在 main）。 */
 export function compactTokenCount(n: number): string {
   if (n < 1000) return String(n);
   if (n < 1_000_000) return `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k`;
   return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
-}
-
-function persistComposerState(): void {
-  vscode.setState({
-    queue: queuedMessages.map((e) => ({ id: e.id, text: e.text, sent: e.sent })),
-    drafts: drafts.map((d) => ({ id: d.id, text: d.text, chips: [...d.chips] })),
-    // Issue #117：输入框静止高度随队列/草稿同器持久化（null = 一行基线默认态）。
-    inputRestHeight,
-  });
-}
-
-function enqueueQueued(text: string): void {
-  queuedMessages.push({ id: `q${++queueSeq}`, text, sent: false });
-  renderQueueRow();
-  persistComposerState();
-}
-
-/**
- * 投递点（A-⑥ 状态机）：正常收敛（running→idle）即时投递 / 新一轮 starting 补投
- * （停止后保留至下次运行——#46 语义对齐）。未投递（sent=false）条目逐条以 follow-up
- * 投递：idle 态首条经宿主 idle 分支成为新 run 的 run-head，其余入 pi follow-up 队列；
- * running 态（starting 补投）全部入 pi follow-up 队列。sent 标记防重投。
- */
-function drainQueuedMessages(): void {
-  let dispatched = false;
-  for (const entry of queuedMessages) {
-    if (entry.sent) continue;
-    post({ kind: "prompt", text: entry.text, mode: "followUp" });
-    entry.sent = true;
-    dispatched = true;
-  }
-  if (dispatched) {
-    renderQueueRow();
-    persistComposerState();
-  }
-}
-
-/** 消息流对应 user_message 出列（A-⑥）：已投递（sent）条目按回声文本 FIFO 出列；
- * 未投递条目不入匹配面（防 steer 同文即发时误出列）。 */
-function dequeueByUserEcho(text: string): void {
-  const idx = queuedMessages.findIndex((e) => e.sent && e.text === text);
-  if (idx < 0) return;
-  queuedMessages.splice(idx, 1);
-  renderQueueRow();
-  persistComposerState();
-}
-
-/** Issue #121（U-13）：已投递条目本地操作拒绝 toast 文案（禁用钮语义之外的反馈兑底面
- *  ——程序化 click / 键盘穿透路径不再静默 return）。 */
-const QUEUED_SENT_TOAST = "已投递条目已进入 pi 队列，本地操作不再生效（等待消息流回声出列）";
-
-function moveQueueEntry(index: number, delta: number): void {
-  // Issue #121（U-13）：已投递条目拒绝本地移序（顺序已入 pi 队列不可达）；钮已 disabled，
-  // 此处 toast 为程序化路径反馈兑底（与 #62 静默 return 缺口同族修法）。
-  if (queuedMessages[index]?.sent) {
-    showToast(QUEUED_SENT_TOAST);
-    return;
-  }
-  const target = index + delta;
-  if (target < 0 || target >= queuedMessages.length) return;
-  const [entry] = queuedMessages.splice(index, 1);
-  queuedMessages.splice(target, 0, entry);
-  renderQueueRow();
-  persistComposerState();
-}
-
-function removeQueueEntry(index: number): void {
-  if (index < 0 || index >= queuedMessages.length) return;
-  // Issue #121（U-13）：已投递条目拒绝本地移除（出列唯一通道 = 消息流回声 dequeueByUserEcho
-  // ——本地 splice 对 pi 队列零效果，恒全亮钮为语义错位）。
-  if (queuedMessages[index].sent) {
-    showToast(QUEUED_SENT_TOAST);
-    return;
-  }
-  queuedMessages.splice(index, 1);
-  renderQueueRow();
-  persistComposerState();
-}
-
-/** 转 steer 单发：未投递条目立即单发（running 态以 steer 即发；idle 态经宿主 idle 分支
- * 成新 run）并出列。已投递条目不允许改道（pi 队列无单条撤销通道，重发必双份——幂等拒绝；
- * Issue #121（U-13）：拒绝从静默 return 升级 toast 反馈，钮已 disabled 程序化路径兑底）。 */
-function sendQueuedAsSteer(index: number): void {
-  const entry = queuedMessages[index];
-  if (!entry) return;
-  if (entry.sent) {
-    showToast("已投递条目不可转 steer：pi 队列无单条撤销通道，重发会产生双份消息");
-    return;
-  }
-  post({ kind: "prompt", text: entry.text, mode: isRunning() ? "steer" : "auto" });
-  queuedMessages.splice(index, 1);
-  renderQueueRow();
-  persistComposerState();
-}
-
-function buildQueueItem(entry: QueuedMessage, index: number): HTMLElement {
-  const item = document.createElement("div");
-  item.className = entry.sent ? "queue-item queue-item-sent" : "queue-item";
-  item.title = entry.text;
-  const textEl = document.createElement("span");
-  textEl.className = "queue-item-text";
-  textEl.textContent = summarizeText(entry.text);
-  item.appendChild(textEl);
-  const mkBtn = (label: string, cls: string, title: string, onClick: () => void): HTMLButtonElement => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = cls;
-    btn.textContent = label;
-    btn.title = title;
-    btn.setAttribute("aria-label", `${title}（第 ${index + 1} 条）`);
-    btn.disabled = entry.sent; // Issue #121（U-13）：已投递条目操作钮禁用（本地操作对 pi 队列零效果——恒全亮语义错位锄点）
-    btn.addEventListener("click", onClick);
-    return btn;
-  };
-  item.appendChild(mkBtn("↑", "queue-btn queue-up", "上移", () => moveQueueEntry(index, -1)));
-  item.appendChild(mkBtn("↓", "queue-btn queue-down", "下移", () => moveQueueEntry(index, 1)));
-  item.appendChild(mkBtn("转steer", "queue-btn queue-steer", "转 steer 单发", () => sendQueuedAsSteer(index)));
-  item.appendChild(mkBtn("×", "queue-btn queue-remove", "移除", () => removeQueueEntry(index)));
-  if (entry.sent) {
-    const note = document.createElement("span");
-    note.className = "queue-item-note";
-    note.textContent = "已投递";
-    note.title = "已在投递途中，等待消息流回声出列";
-    item.appendChild(note);
-  }
-  return item;
-}
-
-function renderQueueRow(): void {
-  queueRow.innerHTML = "";
-  if (queuedMessages.length === 0) {
-    queueRow.hidden = true;
-    return;
-  }
-  queueRow.hidden = false;
-  const label = document.createElement("span");
-  label.className = "queue-row-label";
-  label.textContent = `排队 ${queuedMessages.length} 条 · 本轮结束后投递`;
-  queueRow.appendChild(label);
-  queuedMessages.forEach((entry, i) => queueRow.appendChild(buildQueueItem(entry, i)));
-}
-
-// ---------- A-⑦ 草稿搁置 ----------
-
-function setAsideDraft(): void {
-  const text = inputEl.value;
-  if (text.trim().length === 0 && attachChips.length === 0) return; // 无物可搁
-  if (drafts.length >= DRAFTS_MAX) {
-    showToast(`草稿已达上限 ${DRAFTS_MAX} 份，请先恢复或删除部分草稿`); // 不静默丢弃
-    return;
-  }
-  drafts.push({ id: `d${++draftSeq}`, text, chips: attachChips.map((c) => c.text) });
-  clearComposerAfterSend(); // 清空输入框（含 chip 附件与粘贴原文承载）
-  renderDraftRow();
-  persistComposerState();
-}
-
-/** 恢复 = 两两交换零丢失：草稿进输入框，当前输入内容（文本 + chip）原样转为新草稿。 */
-function restoreDraft(index: number): void {
-  const draft = drafts[index];
-  if (!draft) return;
-  const currentText = inputEl.value;
-  const currentChips = attachChips.map((c) => c.text);
-  drafts.splice(index, 1);
-  if (currentText.trim().length > 0 || currentChips.length > 0) {
-    // 交换不超上限：splice 已腾出一条位置，再 push 恒 ≤ DRAFTS_MAX
-    drafts.push({ id: `d${++draftSeq}`, text: currentText, chips: currentChips });
-  }
-  attachChips.length = 0;
-  for (const chipText of draft.chips) attachChips.push({ text: chipText });
-  renderAttChips();
-  inputEl.value = draft.text;
-  autoGrowInput();
-  refreshShellMode();
-  refreshSendEnabled();
-  renderDraftRow();
-  persistComposerState();
-}
-
-function deleteDraft(index: number): void {
-  const [removed] = drafts.splice(index, 1);
-  if (!removed) return;
-  renderDraftRow();
-  persistComposerState();
-  showUndoToast(`已删除草稿「${summarizeText(removed.text)}」`, () => {
-    drafts.splice(Math.min(index, drafts.length), 0, removed); // 原位回插（其后删除则尾插）
-    renderDraftRow();
-    persistComposerState();
-  });
-}
-
-/** 删除 5s undo toast：点击「撤销」原位恢复；5s 后自动消失（撤销窗口关闭）。 */
-function showUndoToast(text: string, onUndo: () => void): void {
-  const toast = document.createElement("div");
-  toast.className = "toast undo-toast";
-  const label = document.createElement("span");
-  label.textContent = text;
-  const undo = document.createElement("button");
-  undo.type = "button";
-  undo.className = "undo-toast-btn";
-  undo.textContent = "撤销";
-  undo.addEventListener("click", () => {
-    onUndo();
-    toast.remove();
-  });
-  toast.appendChild(label);
-  toast.appendChild(undo);
-  errorsEl.appendChild(toast);
-  setTimeout(() => toast.remove(), 5000);
-}
-
-function buildDraftItem(draft: DraftEntry, index: number): HTMLElement {
-  const item = document.createElement("div");
-  item.className = "draft-item";
-  const textEl = document.createElement("span");
-  textEl.className = "draft-item-text";
-  textEl.textContent = summarizeText(draft.text, 32);
-  textEl.title = draft.chips.length > 0 ? `${draft.text}\n（含 ${draft.chips.length} 个附件/粘贴 chip）` : draft.text;
-  item.appendChild(textEl);
-  const mkBtn = (label: string, title: string, onClick: () => void): HTMLButtonElement => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "draft-btn";
-    btn.textContent = label;
-    btn.title = title;
-    btn.setAttribute("aria-label", `${title}（第 ${index + 1} 份）`);
-    btn.addEventListener("click", onClick);
-    return btn;
-  };
-  item.appendChild(mkBtn("恢复", "恢复草稿（与当前输入内容交换）", () => restoreDraft(index)));
-  item.appendChild(mkBtn("删除", "删除草稿（5 秒内可撤销）", () => deleteDraft(index)));
-  return item;
-}
-
-function renderDraftRow(): void {
-  draftRow.innerHTML = "";
-  if (drafts.length === 0) {
-    draftRow.hidden = true;
-    return;
-  }
-  draftRow.hidden = false;
-  const label = document.createElement("span");
-  label.className = "draft-row-label";
-  label.textContent = `${drafts.length} 份草稿`;
-  draftRow.appendChild(label);
-  drafts.forEach((draft, i) => draftRow.appendChild(buildDraftItem(draft, i)));
 }
 
 // ---------- A-③ 上下文计量表（usage_info 数据源；Issue #79 卡 + #81 微文本重排） ----------
@@ -1727,33 +1620,38 @@ function handleUsageInfo(totalTokens: number | null, contextWindow: number | nul
   usageEl.title = usageTitleText(totalTokens);
 }
 
-// Issue #53 阶段三:粘贴折叠徽标(超阈值折叠为「[粘贴 N 行]」,点击展开预览;发送仍为全文)
-inputEl.addEventListener("paste", (e: ClipboardEvent) => {
-  if (pasteBadgeThreshold === 0) return; // 配置关闭
-  const text = e.clipboardData?.getData("text/plain") ?? "";
-  if (!text) return;
-  const lines = text.split("\n").length;
-  if (lines <= pasteBadgeThreshold) return; // 阈值内正常粘贴
-  e.preventDefault();
-  // 折叠:替换为徽标(原文暂存;发送时 chip 前缀+正文合并仍发全文)
-  const stored = text;
-  const badge = document.createElement("span");
-  badge.className = "paste-badge";
-  badge.textContent = `[粘贴 ${lines} 行]`;
-  badge.title = "点击展开预览";
-  badge.addEventListener("click", () => {
-    // R-48/#54 修复:展开 = 恢复原文本入输入框 + 撤销 chip 承载(发送单源 = 输入框,零双份)
-    insertAtCursor(stored);
-    const idx = attachChips.findIndex((c) => c.text === stored);
+// Issue #53 阶段三 + 批 M5 #171：粘贴四路路由接线（域体 = render/composerPaste.ts；
+// 焦点面判定 = 输入框监听面；chip 列表/光标插入/立即路径标记经注入通道）。
+/** Issue #171：图片附件 chip 追加（缩略图 + 暂存 path；chip 文本不入组帧前缀——
+ *  imagePaths 成员单载体，零文本双载）。 */
+function addImageChip(data: ImageChipData): void {
+  if (attachChips.some((c) => c.image?.path === data.path)) return; // 去重（path 唯一锄点）
+  attachChips.push({ text: `@${data.name}`, image: data });
+  renderAttChips();
+  refreshSendEnabled(); // A-⑦：图片 chip 入行后搁置/发送钮可用性
+}
+
+const composerPasteRouter = createComposerPasteRouter({
+  inputEl,
+  attChipRow,
+  post,
+  threshold: (): number => pasteBadgeThreshold,
+  pushTextChip: (text: string): void => {
+    attachChips.push({ text });
+  },
+  removeTextChip: (text: string): void => {
+    const idx = attachChips.findIndex((c) => c.text === text);
     if (idx >= 0) attachChips.splice(idx, 1);
-    badge.remove();
-    renderAttChips();
-  });
-  attChipRow.hidden = false;
-  attChipRow.appendChild(badge);
-  // chip 展开语义:发送时需展开全文——把原文存入 attachChips(与附件 chip 同协议)
-  attachChips.push({ text: stored });
-  refreshSendEnabled(); // A-⑦：粘贴承载入 chip 行后搁置钮可用
+  },
+  renderAttChips,
+  refreshSendEnabled,
+  insertAtCursor,
+  addImageChip,
+  showToast,
+  imageReadFailedLabel: (): string => d("input.imageReadFailed"),
+  suppressNextHeightEase: (): void => {
+    heightEaseSuppressed = true; // #167：粘贴即时路径（一次性——autoGrowInput 消费复位）
+  },
 });
 
 sendBtn.addEventListener("click", () => {
@@ -1941,6 +1839,25 @@ function handleSendModeMenuDismiss(target: EventTarget | null): void {
 document.addEventListener("click", (event) => handleSendModeMenuDismiss(event.target));
 
 inputEl.addEventListener("keydown", (event) => {
+  // 批 M5（#172）：ghost 建议双键——Tab 接受（建议在位时优先于补全导航/制表符）；
+  // Esc 取消（空态建议在位 → 无菜单冲突）。开始输入即取消由 input 监听承担。
+  if (event.key === "Tab" && !event.isComposing) {
+    if (ghostController.visible) {
+      event.preventDefault();
+      ghostScheduler.accept();
+      return;
+    }
+    if (fileMenu.isOpen || cmdMenu.isOpen) return; // 补全弹层在位：Tab 归弹层导航域（既有）
+    // Issue #170：无补全弹层时 Tab 插入制表符（编辑语义；默认焦点迁移让位）
+    event.preventDefault();
+    insertAtCursor("\t");
+    return;
+  }
+  if (event.key === "Escape" && ghostController.visible) {
+    event.preventDefault();
+    cancelGhostSuggestion("esc");
+    return;
+  }
   // Issue #76：#file-menu 键盘导航（cmd-menu 同构：↑/↓ 环绕、Enter 选中、Esc 关闭；
   // 均不触发发送。菜单互斥面：/ 与 @ 前缀不可能同时在位，两块先后判定零冲突）。
   if (fileMenu.isOpen) {
@@ -1998,24 +1915,97 @@ inputEl.addEventListener("keydown", (event) => {
       return;
     }
   }
-  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
-    event.preventDefault();
-    sendInput();
+  // 批 M5（#170）：发送/插话键位可配——发送组合（idle）或插话组合（running；auto =
+  // 跟随发送键位）命中即发送，其余 Enter 形态走默认换行；IME isComposing 守卫全路径
+  // 保持（既有口径零触碰）。
+  if (event.key === "Enter" && !event.isComposing) {
+    const steerKb = steerKeybinding === "auto" ? sendKeybinding : steerKeybinding;
+    if (comboMatchesEnter(event, sendKeybinding) || (isRunning() && comboMatchesEnter(event, steerKb))) {
+      event.preventDefault();
+      sendInput();
+    }
   }
 });
 
+/** Issue #170：Enter 组合判定（键位三选；修饰键全量精确匹配——缺省 enter = 既有
+ *  「无修饰 Enter 发送 / Shift+Enter 换行」语义）。 */
+function comboMatchesEnter(
+  event: KeyboardEvent,
+  keybinding: "enter" | "shiftEnter" | "ctrlEnter"
+): boolean {
+  if (event.key !== "Enter") return false;
+  const ctrlLike = event.ctrlKey || event.metaKey;
+  switch (keybinding) {
+    case "enter":
+      return !event.shiftKey && !ctrlLike;
+    case "shiftEnter":
+      return event.shiftKey && !ctrlLike;
+    case "ctrlEnter":
+      return ctrlLike && !event.shiftKey;
+  }
+}
+
+/** Issue #170：键位本地态 setter（就地生效；持久化/占位符收敛经菜单域模块——单一改键入口）。 */
+function setSendKeybinding(value: SendKeybinding): void {
+  sendKeybinding = value;
+}
+
+function setSteerKeybinding(value: SteerKeybinding): void {
+  steerKeybinding = value;
+}
+
 inputEl.addEventListener("input", () => {
-  // Issue #48：自动增高（内容高驱动）+ 空输入禁用态刷新（对齐 Enter 语义）
-  autoGrowInput();
-  // Issue #58 C-⑩：! 前缀触发/退出 shell 变身（类切换 + 高亮同步 + placeholder）
-  refreshShellMode();
-  refreshSendEnabled();
-  // `/` 命令补全菜单（FR-CMD-03 ②）：随输入实时过滤
-  updateCommandMenu(inputEl.value);
-  // Issue #76：@ 行内补全弹层（#file-menu；原「@ 触发 → insert_file_ref → 宿主
-  // QuickPick 跳出」整链退役）。触发既有判别不变（@ 前字符行首/空白 + 1000ms 防抖 +
-  // C-⑩ shell 模式抑制）；载体 = 渐进过滤（mentionWord 实时本地重算，首帧全量一次拉取）。
-  updateFileMenu();
+  // 批 M5（#172）：开始输入即取消 ghost（生成中/已就绪两态；竞态丢弃面之一）
+  if (ghostController.visible || ghostController.generating) cancelGhostSuggestion("input");
+  // Issue #48：自动增高（内容高驱动）+ 空输入禁用态刷新（对齐 Enter 语义）+ #58 C-⑩
+  // 变身态 + 补全菜单两过滤重算——批 M5 提取 refreshInputDerived 单源（undo/程序化同路）
+  refreshInputDerived();
+  updatePlaceholderOverlay(); // 批 M5（#169）：空⇄非空 overlay 显隐
+});
+
+// ---------- 批 M5（#172/#170）：ghost 调度器 + 输入框右键菜单注入（域体在 render/ 模块） ----------
+const ghostScheduler = createGhostScheduler(ghostController, {
+  inputEl,
+  post,
+  isRunning,
+  generatingLabel: (): string => d("input.ghostGenerating"),
+  onAccepted: (text: string): void => {
+    inputEl.value = text;
+    inputUndo.recordProgrammatic(); // Issue #166：接受建议为显式程序化编辑
+    refreshInputDerived();
+    updatePlaceholderOverlay();
+    inputEl.focus();
+  },
+  onVisibilityChanged: (): void => {
+    updatePlaceholderOverlay(); // overlay 让位/复显反转单源
+  },
+});
+
+/** ghost 取消单源（Esc/开始输入/会话切换/新轮共用；状态机在 render/ghostSuggestion.ts）。 */
+function cancelGhostSuggestion(reason: "esc" | "input" | "session" | "run"): void {
+  ghostScheduler.cancel(reason);
+}
+
+createComposerContextMenu({
+  inputEl,
+  post,
+  sendModeEl,
+  sendKeybinding: (): SendKeybinding => sendKeybinding,
+  steerKeybinding: (): SteerKeybinding => steerKeybinding,
+  setSendKeybinding,
+  setSteerKeybinding,
+  onKeybindingChanged: (): void => {
+    updatePlaceholderOverlay(); // 占位符 {send} 插值即时收敛
+  },
+  afterProgrammaticEdit: (): void => {
+    inputUndo.recordProgrammatic();
+    refreshInputDerived();
+    updatePlaceholderOverlay();
+  },
+  insertAtCursor: (text: string): void => {
+    insertAtCursor(text);
+  },
+  showToast,
 });
 
 // ---------- Issue #76：`@` 文件补全菜单（#file-menu；FR-FILE-02 载体升级） ----------
@@ -2289,7 +2279,8 @@ function selectFileMenuItem(node: FileMenuNode): void {
   inputEl.selectionStart = inputEl.selectionEnd = at + 1 + insertText.length + closing.length;
   // Issue #93（U-02）：行内引用单载体——不加 chip（chipPrefix 同串双载修复；裁决注记见
   // docs/tasks/TASK-054-batchA-behavior.md §1，方向 a）
-  refreshShellMode(); // 程序化改值同源刷新变身态（insertAtCursor 同口径）
+  inputUndo.recordProgrammatic(); // Issue #166：程序化选中插入显式记录
+  refreshInputDerived(); // 程序化改值同源刷新（变身态 + 高度 + 补全重算）
   updateFileMenu();
   inputEl.focus();
 }
@@ -2362,7 +2353,7 @@ inputEl.addEventListener("scroll", () => {
 });
 
 /** 在光标处插入文本（file_ref / sendToPi 预填）。 */
-function renderAttChips(): void {
+export function renderAttChips(): void {
   attChipRow.innerHTML = "";
   if (attachChips.length === 0) {
     attChipRow.hidden = true;
@@ -2370,17 +2361,36 @@ function renderAttChips(): void {
     attChipRow.hidden = false;
     attachChips.forEach((chip, i) => {
       const el = document.createElement("span");
-      el.className = "att-chip";
+      el.className = chip.image ? "att-chip att-chip-image" : "att-chip";
       const label = document.createElement("span");
       label.className = "att-chip-label"; // A-⑦：恢复自草稿的长粘贴原文以 ellipsis 收口
-      label.title = chip.text;
+      label.title = chip.image ? `${chip.image.name}（图片附件：${chip.image.path}）` : chip.text;
       label.textContent = chip.text;
+      el.appendChild(label);
+      if (chip.image) {
+        // Issue #171：chip 缩略预览（48×48 约束——styles.css 批 M5 节；dataUrl 缺席 →
+        // 占位图标零杜撰）
+        if (chip.image.dataUrl) {
+          const thumb = document.createElement("img");
+          thumb.className = "att-chip-thumb";
+          thumb.src = chip.image.dataUrl;
+          thumb.alt = ""; // 装饰（名称语义由 label/title 承载）
+          thumb.setAttribute("aria-hidden", "true");
+          el.prepend(thumb);
+        } else {
+          const icon = document.createElement("span");
+          icon.className = "att-chip-image-mark";
+          icon.textContent = "图";
+          icon.setAttribute("aria-hidden", "true");
+          el.prepend(icon);
+        }
+      }
       const x = document.createElement("span");
       x.className = "att-chip-x";
       x.textContent = "×";
       x.title = "移除附件引用";
       x.addEventListener("click", () => { attachChips.splice(i, 1); renderAttChips(); });
-      el.appendChild(label); el.appendChild(x);
+      el.appendChild(x); 
       attChipRow.appendChild(el);
     });
   }
@@ -2405,7 +2415,9 @@ function insertAtCursor(text: string, replaceAt = false): void {
     inputEl.value = value.slice(0, start) + text + value.slice(end);
     inputEl.selectionStart = inputEl.selectionEnd = start + text.length;
   }
-  refreshShellMode(); // C-⑩：程序化改值同源刷新变身态（input 事件不派发的编程路径）
+  inputUndo.recordProgrammatic(); // Issue #166：程序化编辑显式记录（chip 插入/预填同路）
+  refreshInputDerived(); // C-⑩：程序化改值同源刷新（input 事件不派发的编程路径；批 M5 提取单源）
+  updatePlaceholderOverlay();
   inputEl.focus();
 }
 
@@ -2465,6 +2477,8 @@ function updateCommandMenu(text: string): void {
 function selectCommand(item: SlashCommandInfo): void {
   inputEl.value = `/${item.name}`;
   inputEl.selectionStart = inputEl.selectionEnd = inputEl.value.length;
+  inputUndo.recordProgrammatic(); // Issue #166：程序化选命令显式记录
+  refreshInputDerived();
   cmdMenu.close();
   renderCommandMenu();
   inputEl.focus();
@@ -2607,21 +2621,30 @@ function handleHostMessage(raw: unknown): void {
       // Issue #157（批 M4）：宿主动效开关热更（workbench.reduceMotion=on → 全动效熄 +
       // 切换瞬间在播动效直跳终态；旧宿主不发 → OS 偏好层单独生效）
       applyHostMotionConfig(msg.reduceMotion);
+      // 批 M5（#168）：光标形态/闪烁速度热更（旧宿主不发 = 缺省档零漂移）
+      caretController.applyConfig(normalizeCaretStyle(msg.caretStyle), normalizeCaretBlinkSpeed(msg.caretBlinkSpeed));
+      // 批 M5（#170）：发送/插话键位热更（旧宿主不发 = enter/auto 缺省档——既有语义零漂移）
+      if (msg.sendKeybinding === "enter" || msg.sendKeybinding === "shiftEnter" || msg.sendKeybinding === "ctrlEnter") {
+        sendKeybinding = msg.sendKeybinding;
+      }
+      if (msg.steerKeybinding === "auto" || msg.steerKeybinding === "enter" || msg.steerKeybinding === "shiftEnter" || msg.steerKeybinding === "ctrlEnter") {
+        steerKeybinding = msg.steerKeybinding;
+      }
+      // 批 M5（#172）：ghost 开关热更（缺省 false = opt-in；关即取消在位建议——调度器内聚）
+      ghostScheduler.setEnabled(msg.promptSuggestions === true);
+      updatePlaceholderOverlay(); // #170：{send} 插值随键位热更即时收敛
       break;
     }
     case "session_reset": {
       clearMessages();
       sessionNameEl.textContent = msg.name || "未命名会话";
       invalidateSlashCommands(); // 会话切换后命令全集重取（prompt 模板/skills 随会话）
+      cancelGhostSuggestion("session"); // 批 M5（#172）：会话切换作废 ghost（在位建议/在途请求/去抖定时器）
       endNewSessionFeedback(); // Issue #46/#127：新建成功复位（占位条恒驻输入区槽位，clearMessages 不再涉清场——复位唯一收敛点在此，撤 hidden）
       endSwitchSessionFeedback(); // Issue #165（批 M4）：切换在途加载面复位（权威重建到达）
       // Issue #58 A-⑥：会话切换清空未投递插话（与旧会话语境绑定，防跨会话误投）；
       // history_loaded 不清（启动回放/刷新重建同会话，state 恢复面不被启动序列冲掉）
-      if (queuedMessages.length > 0) {
-        queuedMessages.length = 0;
-        renderQueueRow();
-        persistComposerState();
-      }
+      clearQueuedMessages();
       // Issue #58 C-⑩：会话切换清空待发送 shell 输出（与旧会话消息流绑定，防跨会话误附加；
       // 输出卡随 clearMessages 一并清场——shell 执行为本地视图态不入 pi 会话存储）
       if (shellOutputs.length > 0) {
@@ -2675,6 +2698,9 @@ function handleHostMessage(raw: unknown): void {
       break;
     }
     case "run_state": {
+      // 批 M5（#172）：新轮启动即取消在位/在途 ghost（新消息作废旧请求）；回复结束的去抖
+      // 调度在 setRunState（wasRunning→idle 转变点，下方统一处理）
+      if (msg.state === "starting") cancelGhostSuggestion("run");
       setRunState(msg.state);
       follow.onRunState(isRunning()); // idle 等非运行态不自动滚动（FR-CHAT-09 ④）
       if (msg.detail && (msg.state === "error" || msg.state === "aborted")) {
@@ -2775,8 +2801,10 @@ function handleHostMessage(raw: unknown): void {
     }
     case "input_prefill": {
       inputEl.value = msg.text;
-      refreshShellMode(); // C-⑩：宿主预填同源刷新（! 开头文本即入变身态）
-      inputEl.focus();
+      inputUndo.recordProgrammatic(); // Issue #166：宿主预填显式记录
+      refreshInputDerived();
+      updatePlaceholderOverlay();
+      inputEl.focus(); // C-⑩：宿主预填同源刷新（! 开头文本即入变身态）
       break;
     }
     case "commands": {
@@ -2788,7 +2816,24 @@ function handleHostMessage(raw: unknown): void {
     case "models_list": {
       // Issue #97/#130：域面归 ./main/modelMenu.ts（applyModelsList 单源——晚到/刷新/#130 监视器补推共源；
       // 重渲染重建搜索框——焦点在菜单内则复位搜索框，键盘链不因数据刷新断链）
+      knownModels = Array.isArray(msg.models) ? msg.models : []; // 批 M5（#171）：vision 判定镜像
+      modelsEmptyKnown = knownModels.length === 0; // 批 M5（#169）：未就绪占位证据面（空列表 = 未认证/未就绪引导）
+      updatePlaceholderOverlay();
       applyModelsList(msg.models);
+      break;
+    }
+    case "image_ref": {
+      // 批 M5（#171）：图片暂存回发——requestId 对账后建图片附件 chip（缩略图消费本地
+      // dataUrl；陈旧/超时请求零动作）；vision 引导 = 非支持模型 toast（宽容量见
+      // currentModelAcceptsImage）
+      if (composerPasteRouter.applyImageRef(msg.requestId, msg.path, msg.name) && !currentModelAcceptsImage()) {
+        showToast(d("input.imageNotSupported"));
+      }
+      break;
+    }
+    case "prompt_suggestion": {
+      // 批 M5（#172）：建议回发接入（requestId 竞态丢弃 + 失败静默）
+      ghostScheduler.applySuggestion(msg.requestId, msg.text);
       break;
     }
     case "model_pin_result": {
@@ -2845,37 +2890,17 @@ window.addEventListener("message", (event: MessageEvent) => {
 // ---------- Issue #58 A-⑥/A-⑦：getState 恢复（setState 持久化对端；形状校验容错） ----------
 
 {
-  const saved = vscode.getState() as { queue?: unknown; drafts?: unknown; inputRestHeight?: unknown } | null;
+  const saved = vscode.getState() as { inputRestHeight?: unknown } | null;
   // Issue #117：拖拽偏好恢复（正数形状校验；clamp 在消费面执行——旧值/字号变更后自动重校）
   if (saved && typeof saved.inputRestHeight === "number" && saved.inputRestHeight > 0) {
     inputRestHeight = saved.inputRestHeight;
   }
-  if (saved && Array.isArray(saved.queue)) {
-    for (const raw of saved.queue) {
-      const e = raw as { id?: unknown; text?: unknown; sent?: unknown };
-      if (e && typeof e === "object" && typeof e.text === "string") {
-        queuedMessages.push({
-          id: typeof e.id === "string" ? e.id : `q${++queueSeq}`,
-          text: e.text,
-          sent: e.sent === true,
-        });
-      }
-    }
-  }
-  if (saved && Array.isArray(saved.drafts)) {
-    for (const raw of saved.drafts) {
-      const d = raw as { id?: unknown; text?: unknown; chips?: unknown };
-      if (d && typeof d === "object" && typeof d.text === "string") {
-        const chips = Array.isArray(d.chips) ? d.chips.filter((c): c is string => typeof c === "string") : [];
-        drafts.push({ id: typeof d.id === "string" ? d.id : `d${++draftSeq}`, text: d.text, chips });
-      }
-    }
-  }
-  renderQueueRow();
-  renderDraftRow();
+  // 队列/草稿恢复（含 #166 撤销历史随草稿）——【批 M5 域搬迁】归 composerQueueDraft.ts
+  restoreQueueDraftsFromSaved(vscode.getState());
 }
 
 // 通知宿主就绪（宿主回放配置/状态/历史）
+refreshShellMode(); // 批 M5（#169）：占位符状态族 + overlay 初始收敛（d() 单源派生）
 autoGrowInput(); // Issue #117：初始高度归一（模板 rows=2 两行初值 → 一行基线/拖拽偏好，首帧即正确高）
 refreshSendEnabled(); // Issue #48：初始空输入即禁用（HTML disabled 属性同初值，双保险；#77 双态初始 idle=发送）
 applyPopoverAlphaFloor(); // Issue #126：弹层背景 alpha 地板（boot 一次性——玻璃/透明主题低 alpha 实色覆写）

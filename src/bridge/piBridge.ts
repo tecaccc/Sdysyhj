@@ -231,6 +231,13 @@ interface PendingUserEcho {
 export class PiBridge extends TypedEmitter<BridgeEventMap> {
   private anyListeners = new Set<(event: BridgeEvent) => void>();
 
+  /** Issue #172（批 M5）：宿主 one-shot pi 调用所需的运行时信息（command/baseArgs——
+   * chatPanel 生成 ghost 后续提示 spawn 消费；不暴露 ResolvedRuntime 内部结构细节，
+   * 只读快照口径）。 */
+  get piRuntimeCommand(): { command: string; baseArgs: readonly string[] } {
+    return { command: this.options.runtime.command, baseArgs: this.options.runtime.baseArgs };
+  }
+
   /** 订阅全部桥接事件（面板转发到 webview 用）。 */
   onAny(listener: (event: BridgeEvent) => void): () => void {
     this.anyListeners.add(listener);

@@ -153,6 +153,13 @@
   --sd-motion-settle: 0.9s;
   --sd-motion-skeleton-cycle: 1.6s;
   --sd-motion-progress-cycle: 1.2s;
+  /* ---------- 批 M5（Issue 167/168）：输入框面动效 token（高度缓动时长 + 自绘光标
+     闪烁三档）——消费面 = main.ts maybeEaseInputHeight / styles.css 批 M5 光标节；
+     闪烁档值与 render/caret.ts CARET_BLINK_CYCLE_MS 同值（单测双面互锚防漂移）。 */
+  --sd-motion-input-grow-duration: 180ms;
+  --sd-motion-caret-blink-slow: 1500ms;
+  --sd-motion-caret-blink-medium: 900ms;
+  --sd-motion-caret-blink-fast: 500ms;
 
   /* ---------- Issue 161（批 M4）：控件密度从字号派生（基号一动密度等比） ----------
      控件高/行高 = 字号 × 系数：标准档 2.15（13px 基号 = 28px 零漂移，#83 交付面等比锚）；
@@ -244,7 +251,7 @@ body {
 /* ---------- 内容列（FR-CHAT-10 ①） ---------- */
 /* 消息区与输入区（含底部模型选择器与上下文用量行）共享同一内容列：
    最大宽度 960px，水平居中（左右外边距 auto），面板更宽时两侧留白相等。
-   Issue #107 头部入列：#header-col 同源第四消费面（三列同基准对齐——头部内容列化，
+   Issue 107 头部入列：#header-col 同源第四消费面（三列同基准对齐——头部内容列化，
    底边线保持全宽——列级对齐与面板级分隔线分层）。 */
 
 .content-col {
@@ -257,12 +264,12 @@ body {
 /* ---------- 头部（FR-CHAT-08 状态区） ---------- */
 
 #header {
-  /* Issue #107 头部内容列化：宽度对齐交给内层 .content-col（#header-col，960px 同源）——
+  /* Issue 107 头部内容列化：宽度对齐交给内层 .content-col（#header-col，960px 同源）——
      头部元素与消息列/输入列三列同基准；本规则保留面板级视觉（padding + 全宽底边线 + 背景）。 */
   padding: var(--sd-gap);
   border-bottom: 1px solid var(--sd-border);
   background: var(--sd-bg);
-  /* Issue #115 头部 sticky 化（Issue 103 统一滚动容器的「sticky 二期」补课——任务单当年留
+  /* Issue 115 头部 sticky 化（Issue 103 统一滚动容器的「sticky 二期」补课——任务单当年留
      「头部入流随滚（sticky 二期）」未做，长会话头部随滚离场、设置钮须滚顶才可达——人类实机
      反馈「必须滚动到最上方才可以点击配置按钮」）。top:0 锚视口顶缘，滚动流从头部底边线下方
      穿行；实底背景 + 全宽底边线（上方既有声明）天然满足 sticky 遮流条件。z-index 30 高于
@@ -280,7 +287,7 @@ body {
   justify-content: space-between;
   gap: var(--sd-gap);
   /* Issue #83：行盒 28px 校准——#73 图标钮 28×28 落地后行盒未重校（24px 字符钮时代遗留值）；
-     容纳按钮高，消除行盒/按钮高度差（#107 列化后单行独用，行韵律口径保持）。
+     容纳按钮高，消除行盒/按钮高度差（107 列化后单行独用，行韵律口径保持）。
      【批 M4/161 重锚】密度从字号派生：28px 字面 → --sd-ctl-h（13px 基号零漂移，基号一动等比）。 */
   min-height: var(--sd-ctl-h);
 }
@@ -319,7 +326,7 @@ body {
    28×28 命中区 + grid 居中 + --sd-radius-sm；hover --sd-hover-fill、按压/焦点/fill 过渡走
    #68/#71 既有单色交互族梯度（下方 hover 块与合并过渡块零新增语义）；字符钮的
    font-size/padding 字面随按钮去文字性退役（组件规则域 --sd-font-xl 消费面同步收缩）。
-   Issue #119 命中面收窄：后代形态 → 子组合器（>）。#sessions-menu 弹层殿后挂 .header-actions
+   Issue 119 命中面收窄：后代形态 → 子组合器（>）。#sessions-menu 弹层殿后挂 .header-actions
    内，其后代选择器形态曾以 0,1,1 特异性波及 .session-item 行钮（0,1,0）——grid/28×28/
    padding:0 压塌行钮 flex/width:100%/6px 10px 自声明（当前/高亮态 background 亦被 transparent
    覆盖）；> 限定三图标钮直系子代，行钮几何归 .session-item 域。
@@ -338,13 +345,13 @@ body {
   border-radius: var(--sd-radius-sm);
 }
 
-/* Issue #119：hover 面同口径子组合器收窄——后代形态（0,2,1）曾覆盖 .session-item:hover
+/* Issue 119：hover 面同口径子组合器收窄——后代形态（0,2,1）曾覆盖 .session-item:hover
    选中态（0,2,0 selection-bg）；弹层行钮 hover 归 .session-item:hover 域。 */
 .header-actions > button:hover {
   background: var(--sd-hover-fill);
 }
 
-/* Issue #107 状态行整行退役：.status-line 规则随 #status-line DOM/监听全删（idle 态「空闲」
+/* Issue 107 状态行整行退役：.status-line 规则随 #status-line DOM/监听全删（idle 态「空闲」
    占行噪音退役——运行态由发送钮双态（#77）承载；实时 tok/s 并入用量指示 hover title，
    承接实现 = webview/main.ts usageTitleText 聚合段）。 */
 
@@ -793,7 +800,7 @@ body {
   margin-top: var(--sd-space-xs);
 }
 
-/* Issue #125：运行错误 hint 承接行——弹出卡退役面（修复指引并入消息内错误行 muted 次行，
+/* Issue 125：运行错误 hint 承接行——弹出卡退役面（修复指引并入消息内错误行 muted 次行，
    FR-CHAT-07 修复指引不随卡退役弱化；DOM 由 main.ts applyRunErrorHint 终稿后处理注入）。 */
 .message-error-hint {
   color: var(--sd-fg-muted);
@@ -885,7 +892,7 @@ body {
   border-top: 1px solid var(--sd-border);
   padding: var(--sd-gap);
   background: var(--sd-bg);
-  /* Issue #115 输入区 sticky 化（Issue 103 补课对称面——头部 top 锚的镜像）：bottom:0 锚视口
+  /* Issue 115 输入区 sticky 化（Issue 103 补课对称面——头部 top 锚的镜像）：bottom:0 锚视口
      底缘，长会话输入框恒可见可达（不再「滚到最下方才可以输入」——人类实机反馈原文）；实底
      背景 + 全宽顶边线（上方既有声明）天然满足遮流条件。z-index 30 与 #header 同档（行内弹层
      #model-menu/#usage-card/#send-mode-menu z20 在本层叠上下文内随本区整体浮起，与头部互不
@@ -927,14 +934,14 @@ body {
   outline: 1px solid var(--sd-focus-border);
 }
 
-/* Issue #48：textarea 自动增高（JS 测内容高）→ Issue #117 高度模型改版：默认一行 +
+/* Issue #48：textarea 自动增高（JS 测内容高）→ Issue 117 高度模型改版：默认一行 +
    手动拖拽调高（静止高度地板）+ 上限单源迁 JS（max(176, 视口 60%)——CSS max-height 与拖拽高
    截顶冲突退役）——JS autoGrowInput 单源收口，本规则仅保留脚本未跑前的一行基线兕底；
    resize: none 保持（拖拽把手由独立 .input-resizer 承担，非原生把手）。 */
 
 #input {
   flex: 1;
-  /* Issue #117 一行基线推导式（min-height 非档值扫描域）：#48 的 44px 两行基线退役——
+  /* Issue 117 一行基线推导式（min-height 非档值扫描域）：#48 的 44px 两行基线退役——
      默认一行（--sd-leading-ui 1.4 行高 + 8px 垂直内距字面，与 JS oneLineHeightPx 同口径互为
      兕底：真浏览器 JS 恒显式高、本声明仅脚本未跑前的基线面）；max-height 176px 退役
      （CSS 上限与拖拽高冲突——拖到 300px 会被 176 截死），上限单源迁 JS inputMaxHeightPx
@@ -958,11 +965,11 @@ body {
   outline: none;
 }
 
-/* Issue #117 输入框拖拽调高 + Issue #118 把手隐形化（人类观感修订：三横条常显丑→退役）：
+/* Issue 117 输入框拖拽调高 + Issue 118 把手隐形化（人类观感修订：三横条常显丑→退役）：
    壳顶 8px 全宽命中条（cursor ns-resize = 边界 hover 可发现性唯一视觉通道 + touch-action
    none 防触摸滚动劫持），上拽增高 / 下拽收低（jsdom 无 PointerEvent 亦兼容 MouseEvent 载体——
    window 级 move/up 接线，不依赖 setPointerCapture）；双击复位一行基线（title 教学承载）。
-   拖拽期 body 类 .input-resizing 全局禁选区（防拖动划选文本）。#118 把手（三横条 2px+上下
+   拖拽期 body 类 .input-resizing 全局禁选区（防拖动划选文本）。118 把手（三横条 2px+上下
    3px box-shadow + hover 变色 + flex 居中三件套）DOM/CSS 双退役——拖拽逻辑零改动。 */
 .input-resizer {
   position: absolute;
@@ -1189,9 +1196,9 @@ body.sd-motion-off * {
   min-width: 0;
 }
 
-/* Issue #128：模型钮 provider 品牌图标段（#model-selector-name 之前——webview 层手术注入，
+/* Issue 128：模型钮 provider 品牌图标段（#model-selector-name 之前——webview 层手术注入，
  * chatPanel 模板写域外）。品牌 glyph = @lobehub mono（24 视框 fill currentColor，随主题）；
- * 未命中 → Issue #141 兜底三态（首字母 span / 纯符号中性芯片 glyph）。inline-flex 垂直居中 +
+ * 未命中 → Issue 141 兜底三态（首字母 span / 纯符号中性芯片 glyph）。inline-flex 垂直居中 +
  * flex-shrink:0（钮 max-width 60% 收缩面让位给名称段 ellipsis）+ aria-hidden 装饰面。 */
 .model-selector-icon {
   display: inline-flex;
@@ -1199,9 +1206,9 @@ body.sd-motion-off * {
   flex-shrink: 0;
 }
 
-/* Issue #141：未命中 provider 首字母兜底（可读字符面——Unicode 字母/数字首位大写；纯符号/
+/* Issue 141：未命中 provider 首字母兜底（可读字符面——Unicode 字母/数字首位大写；纯符号/
  * 空串态仍走中性芯片 glyph，见 .provider-icon-letter 同族三态）。随主题前景色（color 继承）。
- * Issue #142 尺寸口径：font-size = 基号档 --sd-font-lg（默认基号 13px 与品牌 glyph 13 视口
+ * Issue 142 尺寸口径：font-size = 基号档 --sd-font-lg（默认基号 13px 与品牌 glyph 13 视口
  * 同档——研发定夺留痕：与 providerIconView PROVIDER_ICON_SIZE=13 单源字面对齐；CSS 侧走
  * token 因排版哨兵禁裸 px，用户调基号时字母随档联动）。 */
 .provider-icon-letter {
@@ -1213,15 +1220,15 @@ body.sd-motion-off * {
   opacity: 0.7;
 }
 
-/* Issue #48 溢出守卫 → Issue #109 收口 → Issue #116 缩制：usage 行常驻文本面随圆环照搬整体退役
+/* Issue #48 溢出守卫 → Issue 109 收口 → Issue 116 缩制：usage 行常驻文本面随圆环照搬整体退役
    （#81 微文本对删除——数值收进 hover title/信息卡）——可收缩 ellipsis 守卫无对象退役
    （nowrap/overflow/ellipsis/min-width:0 四声明随之退役）。行内容恒圆环（flex-shrink:0
-   零收缩面——300px 窄面板净收益保持）；Issue #116 环 28×28 → 16×16 缩制（TUI 终端网格语境
+   零收缩面——300px 窄面板净收益保持）；Issue 116 环 28×28 → 16×16 缩制（TUI 终端网格语境
    直搬口径在 13px 字阶行内过大过重——人类观感反馈），命中区由 padding var(--sd-space-xs)
    拉回 24px（可视 16 + 上下各 4——#73 图标钮命中规格同档，环小而可点）。 */
 
 .usage-line {
-  /* Issue #58 A-③ 计量表 → #109 单圆环内容（环居中排布）→ #116 缩制环 + 命中区 padding */
+  /* Issue #58 A-③ 计量表 → 109 单圆环内容（环居中排布）→ 116 缩制环 + 命中区 padding */
   display: flex;
   align-items: center;
   flex-shrink: 0;
@@ -1239,7 +1246,7 @@ body.sd-motion-off * {
    .model-caret 同规格（model-selector 同族）；display:inline-flex 居中排布 label/caret；
    button UA 字体不继承页面字体 → 显式 font-family 对齐（select 时代文字观感保持）；
    FR-CHAT-06 change 路径零改动（sendModeEl value/change 语义原样，main.ts 选中后同源派发）。
-   hover/:active/:focus-visible 与过渡走 #68/#71/#100 既有单色交互族清单（.steer-chip 选择器
+   hover/:active/:focus-visible 与过渡走 #68/#71/100 既有单色交互族清单（.steer-chip 选择器
    原样在位）；零 display 覆盖：hidden 属性的 UA display:none 保持生效（#82 全局守卫）。 */
 
 .steer-chip {
@@ -1395,7 +1402,7 @@ body.sd-motion-off * {
   min-width: 0;
 }
 
-/* Issue #128：模型菜单行首 provider 品牌图标（.model-item-main 首子——webview 层手术注入）。
+/* Issue 128：模型菜单行首 provider 品牌图标（.model-item-main 首子——webview 层手术注入）。
  * .model-item 行与 main 均为 align-items: baseline 语境——纯图标 span 的 baseline = 底缘，
  * align-self:center 兕底对齐文本视觉中线（model-item-chip-vision 行内图标同族机制）；
  * flex-shrink:0 防长名行收缩挤压。 */
@@ -1523,8 +1530,8 @@ body.sd-motion-off * {
   cursor: default;
 }
 
-/* A-③ 计量表 → Issue #109 圆形进度指示器照搬（参考源同源双口径：conic 28×28 圆 / SVG 双
-   circle pathLength=100——本仓取 SVG 双环形态）→ Issue #116 缩制（16×16 渲染：viewBox 16
+/* A-③ 计量表 → Issue 109 圆形进度指示器照搬（参考源同源双口径：conic 28×28 圆 / SVG 双
+   circle pathLength=100——本仓取 SVG 双环形态）→ Issue 116 缩制（16×16 渲染：viewBox 16
    盒 1:1 缩放，描边 stroke-width 2 有效像素即 2px——28px 时代有效描边 3.5px 的粗重感收敛；
    codicon 同尺寸坐标系，行高回落行内其他元素同档）。线性填充条 + 常驻微文本对退役（severity
    三档变色语义沿用：描边色切换 <75 accent / ≥75 warning / ≥90 error）；计量表可交互面保持
@@ -1556,7 +1563,7 @@ body.sd-motion-off * {
 }
 
 /* 【批 M4/157 重锚】计量表填充过渡迁入正向包裹（输入区 reduce 块退役）。
-   Issue #71 ④过渡 token 化：fast 档（悬停/反馈语义；#109 属性随形态迁移：宽度 → 弧长）。 */
+   Issue #71 ④过渡 token 化：fast 档（悬停/反馈语义；109 属性随形态迁移：宽度 → 弧长）。 */
 @media (prefers-reduced-motion: no-preference) {
   .usage-ring-fill {
     transition: stroke-dashoffset var(--sd-transition-fast);
@@ -1687,7 +1694,7 @@ body.sd-motion-off * {
   border-radius: var(--sd-radius-sm);
 }
 
-/* Issue #121（U-13）：已投递条目操作钮禁用态——hover 反馈停供 + cursor 回默认
+/* Issue 121（U-13）：已投递条目操作钮禁用态——hover 反馈停供 + cursor 回默认
    （#btn-aside:disabled 同族口径；行级 .queue-item-sent opacity .55 已压暗，钮面不叠加）。 */
 .queue-btn:disabled {
   cursor: default;
@@ -3464,3 +3471,250 @@ pre code.hljs {
 /* 批 M3b 新面动效降级随 157 正向包裹收编（VS Code workbench.reduceMotion 在 webview 内
    映射为 prefers-reduced-motion 媒体特性；宿主开关第二层 = body.sd-motion-off 类，
    见上方批 M4 宿主开关节——两层双通道覆盖）。 */
+
+
+/* ---------- 批 M5：输入框面七连（Issue 166~172——撤销历史/高度缓动/光标形态/
+   富占位符/键位配置/粘贴路由/ghost 提示的样式面） ---------- */
+
+/* Issue 169：富占位符 overlay（textarea 上叠占位 div——aria-hidden 装饰，
+   pointer-events 透传与输入零冲突；排版约束与 #input 同源（font/padding/行高），
+   强调段 .placeholder-strong 加粗（markdown 有限子集——粗体）。单行/两行形态随
+   实际宽度自适应（ResizeObserver 重渲染）；空态最小高度联动由 JS 消费
+   placeholderOverlay.floorHeightPx()（jsdom 零布局 → 0 兑底）。 */
+.placeholder-overlay {
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  margin: 0;
+  border: 0;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  color: var(--sd-fg-muted);
+  font-family: var(--sd-font);
+  font-size: var(--sd-font-size);
+  line-height: var(--sd-leading-ui);
+  padding: var(--sd-space-xs) var(--sd-space-xs);
+}
+
+.placeholder-overlay .placeholder-strong {
+  font-weight: var(--sd-font-semibold);
+  color: var(--sd-fg);
+}
+
+/* overlay 在位时熄原生 ::placeholder（防双显；原生属性保留为无 JS 兑底——
+   属性面文本 = stripEmphasis 纯文本）。ghost 在位时同理让位（.ghost-on）。 */
+.input-shell.ph-overlay-on #input::placeholder,
+.input-shell.ghost-on #input::placeholder {
+  color: transparent;
+}
+
+/* Issue 168：光标形态可配——caret-shape 原生优先（纯 CSS 消费零 JS；jsdom/
+   旧浏览器不支持 → .sd-caret-fallback 自绘路径）。data 属性 = main.ts config 消费面。 */
+#input[data-caret-style="line"] {
+  caret-shape: bar;
+}
+
+#input[data-caret-style="underline"] {
+  caret-shape: underscore;
+}
+
+#input[data-caret-style="block"] {
+  caret-shape: block;
+}
+
+/* Issue 168：自绘兜底（.sd-caret-fallback = 检测不支持时壳类）——原生光标熄灭
+   （caret-color:transparent——选区可见性不受影响），自绘 .sd-caret 三形态 +
+   镜像测量元素（.sd-caret-mirror 零视觉）。形态几何：line 1.5px 竖线 / underline
+   2px 基线宽条 / block 0.55em 方块（opacity 防全遮挡）。 */
+.input-shell.sd-caret-fallback #input {
+  caret-color: transparent;
+}
+
+.sd-caret-mirror {
+  position: absolute;
+  visibility: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  margin: 0;
+  border: 0;
+  pointer-events: none;
+  z-index: -1;
+  top: 0;
+  left: 0;
+}
+
+.sd-caret {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  background: var(--sd-input-fg);
+  border-radius: var(--sd-radius);
+}
+
+.sd-caret[data-shape="line"],
+#input[data-caret-style="line"] ~ .sd-caret {
+  width: 1.5px; /* 光标几何（非 space/radius 域——形态字面锚） */
+  height: 1.2em;
+}
+
+.sd-caret[data-shape="underline"],
+#input[data-caret-style="underline"] ~ .sd-caret {
+  width: 0.55em;
+  height: 2px; /* 下划线光标条厚（形态字面锚） */
+  transform: translateY(0.9em);
+}
+
+.sd-caret[data-shape="block"],
+#input[data-caret-style="block"] ~ .sd-caret {
+  width: 0.55em;
+  height: 1.2em;
+  opacity: 0.75;
+}
+
+/* Issue 168：shell 变身态自绘光标配色对齐 token 着色层基色（--sd-input-fg——
+   覆盖层基文字同源色；#input 变身态 caret-color 同色锚）。 */
+.input-shell.shell-active .sd-caret {
+  background: var(--sd-input-fg);
+}
+
+/* Issue 168：闪烁速度分档（none 静态零动画；动效关闭 = body.sd-motion-off 全熄 +
+   prefers-reduced-motion 正向包裹——CSS 面单源，与 157 门控同口径）。 */
+@media (prefers-reduced-motion: no-preference) {
+  .input-shell.sd-caret-fallback #input[data-caret-blink="slow"] ~ .sd-caret {
+    animation: sd-caret-blink var(--sd-motion-caret-blink-slow) steps(1) infinite;
+  }
+
+  .input-shell.sd-caret-fallback #input[data-caret-blink="medium"] ~ .sd-caret {
+    animation: sd-caret-blink var(--sd-motion-caret-blink-medium) steps(1) infinite;
+  }
+
+  .input-shell.sd-caret-fallback #input[data-caret-blink="fast"] ~ .sd-caret {
+    animation: sd-caret-blink var(--sd-motion-caret-blink-fast) steps(1) infinite;
+  }
+}
+
+@keyframes sd-caret-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* Issue 170：输入框右键上下文菜单（弹层家族规格复用——--sd-popover-bg 实色 +
+   --sd-shadow 投影 + 圆角；fixed 定位于 contextmenu 坐标（JS 钳制视口边缘）；
+   开合编排 = motionEnter/motionExit（render/contextMenu.ts）；[hidden] 守卫 #82）。 */
+.sd-context-menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 220px;
+  max-width: 320px;
+  background: var(--sd-popover-bg);
+  border: 1px solid var(--sd-border);
+  border-radius: var(--sd-radius);
+  box-shadow: var(--sd-shadow);
+  padding: var(--sd-space-xs);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sd-space-xs);
+  outline: none;
+}
+
+.sd-context-group-label {
+  font-size: var(--sd-font-sm);
+  color: var(--sd-fg-muted);
+  padding: var(--sd-space-xs) var(--sd-space-sm) var(--sd-space-xs);
+}
+
+.sd-context-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sd-space-sm);
+  border: none;
+  background: transparent;
+  color: var(--sd-fg);
+  border-radius: var(--sd-radius-sm);
+  padding: var(--sd-space-xs) var(--sd-space-sm);
+  font-size: var(--sd-font-sm);
+  cursor: pointer;
+  text-align: left;
+}
+
+.sd-context-item:hover,
+.sd-context-item:focus-visible {
+  background: var(--sd-surface-subtle);
+}
+
+.sd-context-item[aria-checked="true"] {
+  color: var(--sd-accent);
+}
+
+/* Issue 172：空态 ghost 后续提示（弱化样式 overlay + Tab 接受徽章 + 生成中态）。
+   aria 语义 = input aria-describedby 指向 #ghost-suggestion（建议文本可达）；本体
+   aria-hidden（视觉装饰）。高度与 textarea 行高对齐（leading-ui 同源）。 */
+.ghost-suggestion {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  margin: 0;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  color: var(--sd-fg-muted);
+  opacity: 0.75;
+  font-family: var(--sd-font);
+  font-size: var(--sd-font-size);
+  line-height: var(--sd-leading-ui);
+  padding: var(--sd-space-xs) var(--sd-space-xs);
+}
+
+.ghost-suggestion-text {
+  color: var(--sd-fg-muted);
+}
+
+.ghost-suggestion-badge {
+  display: inline-block;
+  margin-left: var(--sd-space-xs);
+  padding: 0 var(--sd-space-xs);
+  border: 1px solid var(--sd-border);
+  border-radius: var(--sd-radius-sm);
+  font-size: var(--sd-font-xs);
+  color: var(--sd-fg-muted);
+  background: var(--sd-surface-subtle);
+}
+
+.ghost-generating {
+  color: var(--sd-fg-muted);
+  font-style: italic;
+}
+
+/* Issue 171：图片附件 chip（缩略图 48×48 约束 + 名称标签；dataUrl 缺席 →
+   .att-chip-image-mark 占位标记零杜撰）。 */
+.att-chip-image {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sd-space-xs);
+}
+
+.att-chip-thumb {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: var(--sd-radius-sm);
+  border: 1px solid var(--sd-border);
+  flex-shrink: 0;
+}
+
+.att-chip-image-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--sd-ctl-h-sm);
+  height: var(--sd-ctl-h-sm);
+  border: 1px solid var(--sd-border);
+  border-radius: var(--sd-radius-sm);
+  font-size: var(--sd-font-xs);
+  color: var(--sd-fg-muted);
+  flex-shrink: 0;
+}

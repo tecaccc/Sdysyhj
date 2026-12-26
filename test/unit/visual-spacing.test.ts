@@ -175,12 +175,12 @@ describe("Issue #70 ② space/radius 全量采用（清零哨兵 + 算术自洽�
   });
 
   it("算术自洽：space 四档消费 80/37/1/1 + 三档圆角 35/1/3 = 119 + 39 全量引用（【批 M3b 重锚（TASK-077）】xs 79→80 + radius-sm 34→35：未知工具富渲染输出域块距 + 图省略占位圆角；【批 M1 重锚（TASK-074）】xs 76→79 sm 35→37 radius-sm 33→34：.model-group-label gap xs +1（131 组头行）+ .model-item-pin padding xs +1（132 行内钮）+ .model-item-warn gap sm +1 与 padding xs/sm +2（132 警示行）+ .model-item-name-hl radius-sm +1（133 高亮段）；【#109/#110 重锚】xs +1 sm -1：.toolcard-group-chips gap xs 新增（分布 chips 容器）、.toolcard-group-count padding sm 随计数徽标退役、.usage-bar 族零 token 消费随形态退役；【#116 重锚】xs 73→75 / sm 34→35：.usage-line padding xs +1（环缩制命中区）+ #btn-compact 迁卡 gap/padding 消费净 xs +1 sm +1；#78 chip 组 gap/padding xs +2 + 信息卡标题 gap sm +1；#78 chip/#79 信息卡 radius-sm +2；TASK-056 #96/#89：状态段与组头图标集 gap xs +2；TASK-057：#83 .header-actions gap xs +1 + #85 .steer-chip gap xs +1 + .send-mode-menu radius-sm +1；【#86 重锚】侧栏退役 xs -5（77→72）50% 圆 +1 见上用例）", () => {
-    expect(consumption("--sd-space-xs")).toBe(83); // 【批 M4/159/165 重锚】80→83：完成收束分隔线 margin-top xs +1 + 骨架行 margin xs +1 + 不确定进度条 margin xs +1 // 【批 M3b 重锚（TASK-077）】79→80：.toolcard-output-md 富渲染输出域块距 xs +1；【#125 重锚】75→76：.message-error-hint margin-top xs +1（hint 承接行）；【批 M1 重锚】76→79：131 组头 gap +1 + 132 pin padding +1 + 132 警示行 padding +1
-    expect(consumption("--sd-space-sm")).toBe(38); // 【批 M4/165 重锚】37→38：骨架行 margin sm +1 // 【批 M1 重锚】35→37：132 警示行 gap + padding 双消费
+    expect(consumption("--sd-space-xs")).toBe(95); // 【批 M5 重锚（TASK-079）】83→95：#169 占位 overlay/ghost 内距 + #170 右键菜单内距/间距/分组标签 + #171 图片 chip 内距 + 徽章内距（输入面批增量） // 【批 M4/159/165 重锚】80→83：完成收束分隔线 margin-top xs +1 + 骨架行 margin xs +1 + 不确定进度条 margin xs +1 // 【批 M3b 重锚（TASK-077）】79→80：.toolcard-output-md 富渲染输出域块距 xs +1；【#125 重锚】75→76：.message-error-hint margin-top xs +1（hint 承接行）；【批 M1 重锚】76→79：131 组头 gap +1 + 132 pin padding +1 + 132 警示行 padding +1
+    expect(consumption("--sd-space-sm")).toBe(41); // 【批 M5 重锚（TASK-079）】38→41：#170 右键菜单条目/分组标签 sm 消费 +3 // 【批 M4/165 重锚】37→38：骨架行 margin sm +1 // 【批 M1 重锚】35→37：132 警示行 gap + padding 双消费
     expect(consumption("--sd-space-md")).toBe(1);
     expect(consumption("--sd-space-lg")).toBe(1);
-    expect(consumption("--sd-radius-sm")).toBe(36); // 【批 M4/165 重锚】35→36：骨架行圆角 sm +1 // 【批 M3b 重锚（TASK-077）】34→35：.md-img-omitted 图片省略占位圆角 sm +1；【批 M1 重锚】33→34：133 命中高亮段 .model-item-name-hl
-    expect(consumption("--sd-radius")).toBe(1);
+    expect(consumption("--sd-radius-sm")).toBe(40); // 【批 M5 重锚（TASK-079）】36→40：#170 菜单条目 + #171 缩略图/占位标记 radius-sm +4 // 【批 M4/165 重锚】35→36：骨架行圆角 sm +1 // 【批 M3b 重锚（TASK-077）】34→35：.md-img-omitted 图片省略占位圆角 sm +1；【批 M1 重锚】33→34：133 命中高亮段 .model-item-name-hl
+    expect(consumption("--sd-radius")).toBe(3); // 【批 M5 重锚（TASK-079）】1→3：#170 右键菜单容器 + #168 自绘光标 radius +2
     expect(consumption("--sd-radius-lg")).toBe(3);
     // 总量对读：109 处 spacing 档值引用 + 37 处圆角档值引用（xl 0 处完备面另计）；
     // Issue #73：.header-actions button 去文字性（padding 字面退役一处），xs 消费 72→71、

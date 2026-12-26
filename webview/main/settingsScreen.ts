@@ -31,7 +31,7 @@ interface SettingsFieldDef {
   group: string;
   label: string;
   desc: string;
-  type: "enum" | "string" | "number" | "stringArray";
+  type: "enum" | "string" | "number" | "stringArray" | "boolean";
   /** Issue #60 控件形态（缺省 = #59 原生形态；enum 类型面缺省即分段——枚举类一律分段呈现）。 */
   control?: "segmented" | "stepper" | "path" | "combobox";
   options?: Array<{ value: string; label: string; short?: string }>;
@@ -123,6 +123,48 @@ const SETTINGS_FIELDS: SettingsFieldDef[] = [
     minimum: 10,
     maximum: 16,
     placeholder: "自动（跟随 VS Code）",
+  },
+  {
+    // Issue #168（批 M5）：光标形态（line/underline/block；caret-shape 原生优先 + 自绘兑底）
+    key: "caretStyle",
+    group: "外观",
+    label: "光标形态",
+    desc: "输入框光标形态：line 竖线 / underline 下划线 / block 方块。浏览器支持 caret-shape 时纯 CSS 生效，否则自绘光标兑底。",
+    type: "enum",
+    control: "segmented",
+    options: [
+      { value: "line", label: "line · 竖线", short: "line" },
+      { value: "underline", label: "underline · 下划线", short: "underline" },
+      { value: "block", label: "block · 方块", short: "block" },
+    ],
+  },
+  {
+    // Issue #168（批 M5）：光标闪烁速度（none = 静态；自绘路径动画时长分档）
+    key: "caretBlinkSpeed",
+    group: "外观",
+    label: "光标闪烁速度",
+    desc: "光标闪烁节奏：none 静态 / slow 慢 / medium 中 / fast 快（动效关闭时恒为静态光标）。",
+    type: "enum",
+    control: "segmented",
+    options: [
+      { value: "none", label: "none · 静态", short: "静态" },
+      { value: "slow", label: "slow · 慢", short: "慢" },
+      { value: "medium", label: "medium · 中", short: "中" },
+      { value: "fast", label: "fast · 快", short: "快" },
+    ],
+  },
+  {
+    // Issue #172（批 M5）：空态 ghost 后续提示开关（默认关——主动消耗 token 的功能 opt-in）
+    key: "chat.promptSuggestions",
+    group: "对话",
+    label: "空态后续提示",
+    desc: "回复结束后输入框为空时，请求模型生成一条后续建议（弱化 ghost 文本，Tab 接受、Esc 取消）。关闭 = 不发起请求。",
+    type: "boolean",
+    control: "segmented",
+    options: [
+      { value: "true", label: "开 · 启用 ghost 建议", short: "开" },
+      { value: "false", label: "关 · 不发起请求", short: "关" },
+    ],
   },
   {
     key: "pinnedModels",
@@ -274,7 +316,8 @@ function applySettingsControlValue(control: HTMLElement, value: SettingsValue | 
     const input = control.querySelector("input");
     if (input instanceof HTMLInputElement) applySettingsControlValue(input, value);
   } else {
-    applySegmentedValue(control, typeof value === "string" ? value : "");
+    // Issue #168/#172（批 M5）：boolean 段选值（true/false → 段 value 字符串；undefined 全不选）
+    applySegmentedValue(control, value === undefined ? "" : String(value));
   }
 }
 
@@ -537,6 +580,8 @@ function postSettingUpdate(field: SettingsFieldDef, raw: string): void {
     value = parsed;
   } else if (field.type === "stringArray") {
     value = raw.split("\n").map((line) => line.trim()).filter((line) => line.length > 0);
+  } else if (field.type === "boolean") {
+    value = raw === "true"; // Issue #172（批 M5）：开关段选 → boolean 载荷
   } else {
     value = raw.trim();
   }
