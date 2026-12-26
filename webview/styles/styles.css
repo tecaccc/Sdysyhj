@@ -3163,3 +3163,91 @@ pre code.hljs {
     transition: none;
   }
 }
+
+/* ---------- 批 M3b（渲染升级内容面；Issue 号无 # 裸写——避三位 hex 误伤，toolcards-batchC 先例） ---------- */
+
+/* Issue 150（批 M3b）：稳定段提交块行数占位（data-lines 同构——--sd-lines 驱动 min-height 下限；
+   低估形态零副作用（下限不生效），高估形态预留生效——流式后续内容高度预估，滚动不跳；
+   行高口径 = 正文档 --sd-line-height-body × 1em（块内字号基元）。 */
+.md > [data-lines] {
+  min-height: calc(var(--sd-lines, 1) * var(--sd-line-height-body) * 1em);
+}
+
+/* Issue 150（批 M3b）：尾段行数占位（容器级 ::after 预留——伪元素不入 .md > *:first/last-child
+   间距链；尾段 commit 后由 JS 清场（completeForAdoption/renderFullFallback），零双重计入）。 */
+.md[data-tail-lines]::after {
+  content: "";
+  display: block;
+  height: calc(var(--sd-tail-lines, 0) * var(--sd-line-height-body) * 1em);
+}
+
+/* Issue 150（批 M3b）：新提交块 reveal 入场（100ms 单一缓动——80–120ms 档中值；opacity + 4px
+   translateY，无弹跳；动画一次即收尾，类留存零重播——commit 一次性进 DOM 不再重建）。 */
+.md-reveal {
+  animation: sd-md-reveal 100ms var(--sd-ease-out);
+}
+
+@keyframes sd-md-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Issue 152（批 M3b）：表格 CJK 列宽（markdown.ts <colgroup> 逐列 --sd-col-min 单变量——消毒钩子
+   精确最小放行；min-height 占位不设上限，封顶由渲染器 16ch 计入变量）。 */
+.md table col {
+  min-width: var(--sd-col-min);
+}
+
+/* Issue 153（批 M3b）：工作区路径链接（非白名单 href → data-file-path 可点 span；点色与正文链接
+   同源基调、下划线示意可点，零外链拉取）。 */
+.md-file-link {
+  color: var(--sd-accent);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Issue 153（批 M3b）：图片省略占位（markdown 语法图片零 <img> 输出——零破图零外链拉取；
+   降调标签形态）。 */
+.md-img-omitted {
+  display: inline-block;
+  font-size: var(--sd-font-sm);
+  padding: 0 6px;
+  border: 1px solid var(--sd-border);
+  border-radius: var(--sd-radius-sm);
+  opacity: 0.75;
+  user-select: none;
+}
+
+/* Issue 154（批 M3b）：未知工具输出域 markdown 富渲染（表格/代码高亮——正文渲染管线同源排版；
+   已知工具原始输出语义零变化，bash 原始终端 pre 不动）。 */
+.toolcard-output-md {
+  font-size: var(--sd-font-md);
+  line-height: var(--sd-line-height-body);
+}
+
+.toolcard-output-md pre.code-block,
+.toolcard-output-md table {
+  margin: var(--sd-space-xs) 0;
+}
+
+/* Issue 155（批 M3b）：工具卡卡顿诚实标记（30s 无输出 stalled 子态——running 专属，状态机零
+   扩容；降调警示色 + 静态警示图标（JS 侧换 WARNING_ICON_D，旋转盘撤场——「跑了但没
+   响应」诚实信号）。 */
+.toolcard-status.toolcard-status-stalled {
+  color: var(--sd-warning);
+}
+
+/* 批 M3b 新面动效降级（#48/reduce 口径；VS Code workbench.reduceMotion 在 webview 内
+   映射为 prefers-reduced-motion 媒体特性——单通道覆盖两口径）。 */
+@media (prefers-reduced-motion: reduce) {
+  .md-reveal {
+    animation: none;
+  }
+}

@@ -434,6 +434,14 @@ export class ChatPanel implements vscode.WebviewViewProvider {
         await this.applyModelPin(msg);
         break;
       }
+      case "open_workspace_file": {
+        // Issue #153（批 M3b）：工作区路径链接点击——markdown 非白名单链接 → data-file-path
+        // 可点 span → 本消息回宿主 → 解析工作区根打开文件（TASK-077 §6-1 宿主路由移交总调度
+        // 承接：相对/绝对路径归一 → workspace.findFiles/文件系统探测 → showTextDocument；
+        // 不存在/不可打开 → statusMessage 提示，零 guard error 卡（回执面 = VS Code 原生通知）。
+        await this.openWorkspaceFileFromLink(msg.path);
+        break;
+      }
       case "set_model": {
         // Issue #135：乐观更新失败回滚通道——失败经 set_model_failed 回发（webview 回滚乐观态
         // + toast，文案沿用既有「切换模型失败」族），不再叠 guard error 卡（回执通道自带失败面，
@@ -568,6 +576,28 @@ export class ChatPanel implements vscode.WebviewViewProvider {
 
   /** Issue #130：request_models 处理器主体——空结果退避重试梯子（首查 → +500ms → +1500ms；
    * 任一次非空即组帧回发，梯子耗尽仍空则如实回空，不杜撞）。 */
+  /**
+   * Issue #153（批 M3b）：工作区路径链接点击 → 打开文件（宿主路由，TASK-077 §6-1 移交承接）。
+   * 形态归一：绝对路径直接用；相对路径 → 工作区根拼接（存在性探测亲验，不存在 → status 提示）。
+   */
+  private async openWorkspaceFileFromLink(rawPath: string): Promise<void> {
+    try {
+      const trimmed = rawPath.trim();
+      if (!trimmed) return;
+      const isAbsolute = trimmed.startsWith("/") || /^[a-zA-Z]:[\\\/]/.test(trimmed);
+      const wsRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+      const candidate = isAbsolute || !wsRoot ? trimmed : `${wsRoot}${trimmed.startsWith("/") ? "" : "/"}${trimmed}`;
+      const uri = vscode.Uri.file(candidate);
+      const doc = await vscode.workspace.openTextDocument(uri);
+      await vscode.window.showTextDocument(doc);
+      this.logger.info(`链接打开文件（Issue #153）：${candidate}`);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this.logger.warn(`链接打开文件失败（Issue #153）：${rawPath} → ${message}`);
+      void vscode.window.setStatusBarMessage(`文件不存在或无法打开：${rawPath}`, 4000);
+    }
+  }
+
   private async requestModelsWithRetry(): Promise<void> {
     let models = await this.fetchModelsSafe();
     for (const delay of MODELS_RETRY_DELAYS_MS) {

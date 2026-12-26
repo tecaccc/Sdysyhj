@@ -341,6 +341,15 @@ export type WebviewToHost =
       counters: RenderDiagnosticsCounters;
       /** 上报缘由（stall = 卡顿事件触发 / interval = 周期打包） */
       reason: "interval" | "stall";
+    }
+  | {
+      /** Issue #153（批 M3b）：工作区路径链接点击（markdown 非白名单链接 → data-file-path
+       *  可点 span；点击经本消息回宿主打开文件——宿主路由 showTextDocument，写域外
+       *  移交留痕任务单 TASK-077 §0；现有 default:break 静默忽略零兼容性风险）。新增 union
+       *  成员经派发纪律任务单 §0 声明（render_diagnostics 先例）。 */
+      kind: "open_workspace_file";
+      /** 点击的目标路径（markdown href 原文——相对/绝对路径形态，宿主解析工作区根） */
+      path: string;
     };
 
 export function isHostToWebview(msg: unknown): msg is HostToWebview {

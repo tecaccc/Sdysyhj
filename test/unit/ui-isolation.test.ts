@@ -110,7 +110,7 @@ describe("② esbuild.mjs 双入口断言（宿主 + main.js；React 构建链�
 };`);
   });
 
-  it("经典面板 webview 入口（webview/main.ts → media/main.js，browser/iife）原样", () => {
+  it("经典面板 webview 入口（webview/main.ts → media/main.js，browser/iife）原样【批 M3b 重锚：katex css 入包 + 字体 empty loader（Issue #151——output:mathml 渲染面零 webfont 消费；任务单 TASK-077 §1）】", () => {
     expect(esbuild).toContain(`const webviewOptions = {
   entryPoints: ["webview/main.ts"],
   bundle: true,
@@ -118,6 +118,14 @@ describe("② esbuild.mjs 双入口断言（宿主 + main.js；React 构建链�
   format: "iife",
   target: "es2020",
   outfile: "media/main.js",
+  // Issue #151（批 M3b）：KaTeX 样式随包入库（katex.min.css —— 离线纪律保持，零 CDN）；
+  // 渲染面 output:"mathml" 不消费 webfont——字体资产以 empty loader 剧除（url() 引用置空，
+  // 零字体文件入库、vsix 零膨胀；MathML 原生渲染走系统数学字体）。
+  loader: {
+    ".woff": "empty",
+    ".woff2": "empty",
+    ".ttf": "empty",
+  },
   sourcemap: true,
   logLevel: "info",
 };`);

@@ -31,6 +31,14 @@ const webviewOptions = {
   format: "iife",
   target: "es2020",
   outfile: "media/main.js",
+  // Issue #151（批 M3b）：KaTeX 样式随包入库（katex.min.css —— 离线纪律保持，零 CDN）；
+  // 渲染面 output:"mathml" 不消费 webfont——字体资产以 empty loader 剧除（url() 引用置空，
+  // 零字体文件入库、vsix 零膨胀；MathML 原生渲染走系统数学字体）。
+  loader: {
+    ".woff": "empty",
+    ".woff2": "empty",
+    ".ttf": "empty",
+  },
   sourcemap: true,
   logLevel: "info",
 };

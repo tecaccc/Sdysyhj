@@ -38,6 +38,8 @@ describe("bundle 预算门禁（还原后双入口口径）", () => {
 
   it("③ 经典面板 metafile inputs 零 react/react-dom/@assistant-ui 命中（唯一 webview 入口的零框架守护）", async () => {
     const { build } = await import("esbuild");
+    // 【批 M3b 重锚（Issue #151）】同参镜像 esbuild.mjs webviewOptions：katex.min.css 入包后字体
+    // url() 以 empty loader 剔除（output:"mathml" 渲染面零 webfont 消费——任务单 TASK-077 §1）。
     const result = await build({
       entryPoints: [path.join(root, "webview/main.ts")],
       bundle: true,
@@ -47,6 +49,11 @@ describe("bundle 预算门禁（还原后双入口口径）", () => {
       write: false,
       outdir: "out",
       metafile: true,
+      loader: {
+        ".woff": "empty",
+        ".woff2": "empty",
+        ".ttf": "empty",
+      },
       logLevel: "silent",
     });
     const inputs = Object.keys(result.metafile.inputs);

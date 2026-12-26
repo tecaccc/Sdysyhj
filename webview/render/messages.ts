@@ -21,7 +21,7 @@
 import type { UiBlock, UiMessage } from "../../src/panel/messages";
 import { openFenceMarkerOf } from "./blockSplitter";
 import { formatHHmm } from "./format";
-import { escapeText, renderMarkdown } from "./markdown";
+import { armPendingHighlightFromDom, escapeText, renderMarkdown } from "./markdown";
 import { StreamTextRenderer, type StreamTextHost } from "./streamText";
 
 const STATUS_LABELS: Record<string, string> = {
@@ -140,6 +140,13 @@ export const TOOL_DIFF_COLLAPSE_LINES = 40;
  *  计时显示不进流式渲染热路径（独立于 R37 rAF/节流分档体系）。 */
 export const TOOL_ELAPSED_TICK_MS = 500;
 
+/** Issue #155：工具卡卡顿诚实标记阈值（30s 无输出 delta → stalled 视觉态「无响应」；
+ *  导出可测常量（TOOL_ELAPSED_TICK_MS 先例），门禁判据一律测试侧字面量独立锚定（P-18）。 */
+export const TOOL_STALLED_AFTER_MS = 30_000;
+
+/** Issue #155：stalled 态文案（i18n 占位——与 STATUS_LABELS 同源中文文案面）。 */
+const TOOL_STALLED_LABEL = "无响应";
+
 /** 工具卡计时态（Issue #53 阶段二耗时显示）：流式视图在终稿整体重建（message_final 替换 DOM）
  *  时经 captureTiming/adoptTiming 跨视图交接——终稿块不带时间戳（宿主协议零改动），唯一
  *  时源 = 流式视图的 Date.now 计时；历史重放无流式前驱 → 零耗时显示（不可知不杜撰）。 */
@@ -227,6 +234,23 @@ abstract class BlockView {
     this.root = el("div", className);
   }
   abstract finalize(block: UiBlock): void;
+  /** Issue #149：权威完成态比对（一致 → true = 就地收养零重渲染；比对异常面由调用方
+   *  try/catch 承接——任一比对路径抛错按不一致处理，宁可重放不丢内容）。 */
+  abstract matchesFinalBlock(block: UiBlock): boolean;
+  /** Issue #149：收养收尾动作（零重渲染路径的完成态触达——pending 恢复/展示态切换/占位
+   *  清场；与 finalize 全量重排互斥，仅收尾不重排内容）。 */
+  abstract completeForAdoption(): void;
+}
+
+/** Issue #150：块行数占位估计（data-lines 承载；表格行×2 行内边距近似、列表项数、其余
+ *  textContent 换行数——低估形态零副作用（min-height 为下限不生效），高估形态预留生效）。 */
+function estimateBlockLines(node: HTMLElement): number {
+  if (node instanceof HTMLTableElement) return Math.max(node.rows.length * 2, 1);
+  if (node instanceof HTMLUListElement || node instanceof HTMLOListElement) {
+    return Math.max(node.children.length, 1);
+  }
+  const text = node.textContent ?? "";
+  return Math.max(1, (text.match(/\n/g)?.length ?? 0) + 1);
 }
 
 /** Issue #53 阶段二：args 安全解析（webview 侧 JSON.parse，失败返 null → 通用兜底卡）。
@@ -304,6 +328,17 @@ class TextBlockView extends BlockView implements StreamTextHost {
     const added = template.content.childNodes.length;
     const anchor = this.mdEl.childNodes[this.stableCount] ?? null;
     this.mdEl.insertBefore(template.content, anchor);
+    // Issue #150：新提交块行数占位（data-lines 同构 + --sd-lines 驱动 min-height）+ reveal
+    // 入场类（opacity+translateY 微动效，styles.css 单一缓动；reduced-motion 零过渡降级）。
+    for (let i = this.stableCount; i < this.stableCount + added; i++) {
+      const node = this.mdEl.childNodes[i]!;
+      if (node instanceof HTMLElement) {
+        const lines = estimateBlockLines(node);
+        node.dataset.lines = String(lines);
+        node.style.setProperty("--sd-lines", String(lines));
+        node.classList.add("md-reveal");
+      }
+    }
     this.stableCount += added;
   }
 
@@ -352,6 +387,11 @@ class TextBlockView extends BlockView implements StreamTextHost {
     detailsOpen.forEach((open, i) => {
       if (i < detailsList.length) detailsList[i].open = open;
     });
+    // Issue #150：尾段行数占位（data-tail-lines + --sd-tail-lines——流式中后续内容高度预估；
+    // 尾段 commit 后随 completeForAdoption/renderFullFallback 清场，零双重计入）。
+    const tailLines = tail.length === 0 ? 0 : tail.split("\n").length;
+    mdEl.dataset.tailLines = String(tailLines);
+    mdEl.style.setProperty("--sd-tail-lines", String(tailLines));
   }
 
   /** Issue #148 二档 legacy 全量重渲染（现有全量重排路径保留为降级二档），
@@ -361,6 +401,7 @@ class TextBlockView extends BlockView implements StreamTextHost {
       this.mdEl.innerHTML = renderMarkdown(text);
       this.stableCount = this.mdEl.childNodes.length;
     });
+    this.clearTailReservation();
   }
 
   /** Issue #148 三档纯文本兜底：textContent 形态 + <wbr> 逐段拼接（零 HTML 解析——
@@ -373,9 +414,31 @@ class TextBlockView extends BlockView implements StreamTextHost {
       this.mdEl.appendChild(document.createTextNode(text.slice(i, i + CHUNK)));
     }
     this.stableCount = this.mdEl.childNodes.length;
+    this.clearTailReservation();
   }
 
-  /** 焦点保持（#148 正文：降档全量重渲染不重建打断焦点/交互态元素）。 */
+  /** Issue #149：权威完成态比对（trim 归一；挂起尾段渲染先落地——收养判据 = DOM 现时
+   *  呈现全文）。流式累计与终态一致 → true（就地收养零重渲染）。 */
+  matchesFinalBlock(block: UiBlock): boolean {
+    if (block.type !== "text") return false;
+    this.stream.forceFlush();
+    return this.stream.currentText.trim() === block.text.trim();
+  }
+
+  /** Issue #149 收养收尾：降格 pending 代码块恢复上色签名（独立 200ms 定时器一次性上色
+   *  ——收养路径零重排，上色复用 #147 基础设施）+ 尾段占位清场（零双重计入）。 */
+  completeForAdoption(): void {
+    for (const block of this.mdEl.querySelectorAll("pre.code-block[data-code-block-pending]")) {
+      if (block instanceof HTMLPreElement) armPendingHighlightFromDom(block);
+    }
+    this.clearTailReservation();
+  }
+
+  /** Issue #150：尾段行数占位清场（commit 后占位由块级 data-lines 承接，容器级残留零计入）。 */
+  private clearTailReservation(): void {
+    delete this.mdEl.dataset.tailLines;
+    this.mdEl.style.removeProperty("--sd-tail-lines");
+  }
   private preserveFocusDuring(render: () => void): void {
     const FOCUSABLE = "a[href], button, summary, details, [tabindex]";
     const active = document.activeElement;
@@ -468,6 +531,23 @@ class ThinkingBlockView extends BlockView implements StreamTextHost {
     this.stream.finalizeText(text);
     // Issue #47 终稿态：label 切「思考过程」（撤流式黄），snippet 填首行摘要（~40 字符截断）；
     // createFinalBlock 历史重建同走此路径（构造恒流式态 → finalize 切换），历史头部零「思考中…」残留。
+    this.applyFinalPresentation(text);
+  }
+
+  /** Issue #149：流式累计与终态一致（trim 归一；挂起渲染先落地）→ true（就地收养）。 */
+  matchesFinalBlock(block: UiBlock): boolean {
+    if (block.type !== "thinking") return false;
+    this.stream.forceFlush();
+    return this.stream.currentText.trim() === block.text.trim();
+  }
+
+  /** Issue #149 收养收尾：展示态切换（label/snippet）同 finalize 终稿面——内容零重排。 */
+  completeForAdoption(): void {
+    this.applyFinalPresentation(this.stream.currentText);
+  }
+
+  /** Issue #47 终稿展示态：label 切「思考过程」+ snippet 首行摘要（finalize/收养两路径共源）。 */
+  private applyFinalPresentation(text: string): void {
     this.labelEl.textContent = "思考过程";
     this.labelEl.classList.remove("status-running");
     this.snippetEl.textContent = thinkingSnippet(text);
@@ -490,6 +570,10 @@ class ToolCardView extends BlockView {
   /** Issue #53 阶段二：body 定型标记（终态一次性类型化重建后置位；running 流式期恒 false——
    *  热路径红线：类型化重排不进流式 delta 路径）。 */
   private bodyFinalized = false;
+  /** Issue #155：最近活动时刻（args/output delta 或状态翻转刷新；stalled 检测基准）。 */
+  private lastActivityAt = Date.now();
+  /** Issue #155：stalled 子态标记（running 专属——status 面零变化，状态机兼容）。 */
+  private stalled = false;
 
   /** Issue #89/#110 组头信息密度读取面（MessageView.buildToolGroup 只读消费）：工具名（
    *  #110 分布 chips 计数 + 成员图标集合分派）、单行摘要（#110 起末成员预览——连续流
@@ -557,15 +641,27 @@ class ToolCardView extends BlockView {
 
   appendArgsDelta(delta: string): void {
     this.argsBuffer += delta;
+    // Issue #155：任一新活动（args 流式增量）恢复计时基准；stalled 态自动清除回 running。
+    this.lastActivityAt = Date.now();
+    if (this.stalled) {
+      this.stalled = false;
+      this.refresh();
+    }
     if (this.bodyFinalized) return; // 终态后迟到 delta 不污染已定型的类型化 body
     const argsEl = this.root.querySelector(".toolcard-args");
     if (argsEl) argsEl.textContent = this.argsBuffer;
   }
 
   setStatus(status: string, output?: string, outputTruncated?: boolean): void {
+    const hasNewActivity = output !== undefined || status !== this.status;
     this.status = status;
     if (output !== undefined) this.outputText = output;
     if (outputTruncated !== undefined) this.outputTruncated = outputTruncated;
+    // Issue #155：新输出/状态翻转恢复计时基准；stalled 态自动清除（恢复自清）。
+    if (hasNewActivity) {
+      this.lastActivityAt = Date.now();
+      this.stalled = false;
+    }
     this.refresh();
     // #D-04 迟到 toolcall_status（终稿后状态事件）：单事件级重排（事件驱动低频，非流式热路径）。
     if (this.bodyFinalized) this.rebuildBody();
@@ -596,7 +692,19 @@ class ToolCardView extends BlockView {
       this.bodyFinalized = true;
       return;
     }
-    // 通用兜底：保留原流式骨架（#47 形态零回归；refresh 已直写 args/output/copy 态），仅定型。
+    // Issue #154（适用面收敛，研发定夺留痕）：未知工具（args 可解析但分派表未覆盖）输出域接
+    // markdown 全管线（表格/代码高亮——复用正文渲染器零分叉；代码块沿 #147 pending+签名 →
+    // 独立 200ms 定时器上色，流中 defer）；已知工具（bash/read/edit/write/grep/find/ls）保持
+    // 类型化原始输出语义（bash 原始终端、文件内容/命中列表排版保真）；args 不可解析（流式
+    // 中间态/非法 JSON）保持 #47 通用骨架直写形态零回归。尾部折叠 + 复制全量语义零变化
+    // （复制钮仍在位，仅输出域富化）。
+    if (parseToolArgs(this.argsBuffer) !== null) {
+      const richOutput = el("div", "toolcard-output-md");
+      if (this.outputText.length > 0) richOutput.innerHTML = renderMarkdown(this.outputText);
+      const rawOutput = body.querySelector(".toolcard-output");
+      if (rawOutput !== null) rawOutput.replaceWith(richOutput);
+      else body.insertBefore(richOutput, body.querySelector(".toolcard-copy"));
+    }
     this.bodyFinalized = true;
   }
 
@@ -632,6 +740,17 @@ class ToolCardView extends BlockView {
       return;
     }
     this.refreshElapsed();
+    this.refreshStalled(); // Issue #155：stalled 检测共乘既有 500ms interval（零新增计时器）
+  }
+
+  /** Issue #155：卡内 30s 无输出/活动 delta → stalled 视觉态（running 的子态——status 面
+   *  零变化，状态机兼容）；任一新活动到达自清（appendArgsDelta/setStatus 恢复基准）。 */
+  private refreshStalled(): void {
+    if (isTerminalToolStatus(this.status)) return; // 终态无 stalled 面（既有状态机正交）
+    const stalledNow = Date.now() - this.lastActivityAt >= TOOL_STALLED_AFTER_MS;
+    if (stalledNow === this.stalled) return;
+    this.stalled = stalledNow;
+    this.refresh();
   }
 
   private stopTick(): void {
@@ -652,12 +771,16 @@ class ToolCardView extends BlockView {
     if (statusEl) {
       // Issue #96（U-05）：状态图标 SVG 化——图标段（statusIcon，随 status-* 色系 currentColor
       //  变色；running 携 .sd-spin 旋转）+ 文案段（STATUS_LABELS）行内排布（CSS gap 代偿原
-      //  字面空格；textContent 纯文案零 emoji 残留）。
+      // 字面空格；textContent 纯文案零 emoji 残留）。
+      // Issue #155：stalled 子态（running 专属）覆盖文案「无响应」+ 警示图标 + 降调色类
+      //  （.toolcard-status-stalled——旋转盘换静态警示，诚实信号「跑了但没响应」）。
       statusEl.textContent = "";
-      const icon = statusIcon(this.status);
+      const icon = this.stalled ? svgIcon(WARNING_ICON_D) : statusIcon(this.status);
       if (icon) statusEl.appendChild(icon);
-      statusEl.appendChild(document.createTextNode(STATUS_LABELS[this.status] ?? this.status));
-      statusEl.className = `toolcard-status status-${this.status}`;
+      statusEl.appendChild(
+        document.createTextNode(this.stalled ? TOOL_STALLED_LABEL : STATUS_LABELS[this.status] ?? this.status)
+      );
+      statusEl.className = `toolcard-status status-${this.status}${this.stalled ? " toolcard-status-stalled" : ""}`;
     }
     if (argsEl) argsEl.textContent = this.argsBuffer;
     if (outputEl) outputEl.textContent = this.outputText;
@@ -673,7 +796,31 @@ class ToolCardView extends BlockView {
     this.status = block.status;
     this.outputText = block.output;
     this.outputTruncated = block.outputTruncated;
+    this.lastActivityAt = Date.now();
+    this.stalled = false; // 终稿恒清 stalled 面（既有状态机回归零干扰）
     this.refresh();
+    this.rebuildBody();
+  }
+
+  /** Issue #149：工具卡全字段权威比对（id/tool/args/summary/status/output/outputTruncated
+   *  逐项一致 → true——终态事件已到位的卡才可与终稿对账收养）。 */
+  matchesFinalBlock(block: UiBlock): boolean {
+    if (block.type !== "toolcall") return false;
+    return (
+      block.id === this.toolCallId &&
+      block.tool === this.toolName &&
+      block.args === this.argsBuffer &&
+      block.summary === this.summary &&
+      block.status === this.status &&
+      block.output === this.outputText &&
+      block.outputTruncated === this.outputTruncated
+    );
+  }
+
+  /** Issue #149 收养收尾：body 定型触达（类型化/富渲染与重放路径同构——matchesFinalBlock
+   *  前置 = 终态在位，rebuildBody 终态一次性执行；流式骨架直写形态就此定型为终稿形态，
+   *  head（状态段/耗时定格）已由 toolcall_status 事件先行定型零重触）。 */
+  completeForAdoption(): void {
     this.rebuildBody();
   }
 }
@@ -1004,13 +1151,19 @@ export class MessageView {
 
   /** message_final：整体替换该消息 DOM（权威终稿）。Issue #53 阶段二：终稿一次性执行——
    *  ①旧流式视图计时态/展开态采集（耗时交接 + 分组豁免）；②类型化 body（分派表）；
-   *  ③活动分组（连续 toolcall 块段 ≥ TOOL_GROUP_MIN_RUN 折叠为一行组卡，#110 聚合 v2 语义）。均不进流式热路径。 */
+   *  ③活动分组（连续 toolcall 块段 ≥ TOOL_GROUP_MIN_RUN 折叠为一行组卡，#110 聚合 v2 语义）。均不进流式热路径。
+   *  Issue #149（批 M3b）完成态权威比对零重放：流式视图与权威终稿全量一致（trim 归一文本 +
+   *  工具卡全字段）→ 就地收养既有视图（零重渲染——收尾零闪烁，仅收尾动作：流式游标已清 +
+   *  pending 上色恢复 + 尾段占位清场）；不一致/比对异常 → 既有整体重放路径（宁可重放不丢内容）。 */
   finalize(message: UiMessage): void {
+    const wasFinal = this.finalized;
     this.finalized = true;
     // Issue #53 阶段三:终态清除流式指示(stream-cursor + pulse dots)
     if (this.cursorEl) { this.cursorEl.remove(); this.cursorEl = null; }
     if (this.pulseDotsEl) { this.pulseDotsEl.remove(); this.pulseDotsEl = null; }
     this.timeEl.textContent = formatHHmm(message.timestamp);
+    // Issue #149：流式 → 终稿一次性转换优先收养（一致零重放；已 finalize 的二次终稿恒重放）。
+    if (!wasFinal && this.tryAdoptStreamedViews(message)) return;
     // Issue #53 阶段二：旧视图态采集——耗时计时跨终稿重建交接（宿主协议零改动，唯一时源 =
     // 流式视图 Date.now 计时）；用户手动展开过的卡记入分组豁免集（展开卡不折叠）。采集即停表，
     // 旧视图统一回收不再悬挂 interval。
@@ -1035,15 +1188,56 @@ export class MessageView {
         view.adoptTiming(timingByTool.get(block.id) ?? { startAt: null, frozenMs: null });
       }
     });
-    // Issue #110 聚合 v2 → Issue #129 聚合 v3：判据自「连续 toolcall 块段」升级为「连续
-    // {可聚 toolcall, thinking} 块的极大序列」——thinking 不再断段（#110 边界「不聚
-    // thinking 块两侧」被人类显式推翻：think → tool → think → tool 为 agent 循环典型
-    // 形态，思考流打碎工具组卡视觉噪音大；thinking 是思考流非回复，不属人类明示的正文
-    // 打断面）。段中断条件：①模型正文（text 块——人类明示的唯一语义打断面）；②错误/
-    // 中止卡（#89 既有语义：错误具信息优先级不折入）；③用户手动展开过的卡（#89 展开粘
-    // 滞豁免）。段内 toolcall 成员数 ≥ TOOL_GROUP_MIN_RUN 折叠为一张组卡（段内 thinking
-    // 一并折入含首尾——「引导性思考与执行流同语境」）；toolcall 成员 < 2 整段原样平铺
-    // （thinking + tool1 零聚合——阈值语义保持，thinking 不计数）；单工具调用永不折。
+    // 终稿布局（重放路径）：分组折叠 + 平铺 + 中止/错误尾标（收养路径同构共源）。
+    const replayNodes = this.buildFinalNodes(views, message, expandedToolCallIds);
+    for (const node of replayNodes) this.bodyEl.appendChild(node);
+    this.appendMessageTailMarkers(message);
+    this.root.classList.toggle("message-aborted", message.aborted === true);
+    this.root.classList.toggle("message-error-message", Boolean(message.errorMessage));
+  }
+
+  /** Issue #149：流式视图收养（零重渲染路径）——全量比对命中后既有视图就地承接终稿
+   *  （收尾动作见各 completeForAdoption）；布局通道与重放路径同构（聚合分组 + 尾标），
+   *  布局序列与现时 DOM 同序同引时零 DOM 变更（收尾零闪烁的完整语义——分组折叠触发时
+   *  仅重组包裹层，成员内容零重渲染）。 */
+  private tryAdoptStreamedViews(message: UiMessage): boolean {
+    let views: Array<BlockView | null>;
+    try {
+      if (this.blocks.size !== message.blocks.length) return false;
+      views = message.blocks.map((block, index) => {
+        const view = this.blocks.get(index);
+        return view !== undefined && view.matchesFinalBlock(block) ? view : null;
+      });
+      if (views.some((v) => v === null)) return false;
+    } catch {
+      return false; // 比对失败安全降级（Issue #149 方案 3：任何异常按不一致处理）
+    }
+    for (const view of views) view!.completeForAdoption();
+    const expandedToolCallIds = new Set<string>();
+    for (const view of views) {
+      if (view instanceof ToolCardView && view["userExpanded"]) expandedToolCallIds.add(view["toolCallId"]);
+    }
+    const nodes = this.buildFinalNodes(views, message, expandedToolCallIds);
+    const current = [...this.bodyEl.children];
+    if (nodes.length !== current.length || nodes.some((n, i) => n !== current[i])) {
+      this.bodyEl.replaceChildren(...nodes);
+    }
+    this.appendMessageTailMarkers(message);
+    this.root.classList.toggle("message-aborted", message.aborted === true);
+    this.root.classList.toggle("message-error-message", Boolean(message.errorMessage));
+    return true;
+  }
+
+  /** 终稿布局通道（重放/收养共源）：Issue #110 聚合 v2 → Issue #129 聚合 v3——判据自「连续
+   *  toolcall 块段」升级为「连续 {可聚 toolcall, thinking} 块的极大序列」——thinking 不再断段
+   *  （#110 边界「不聚 thinking 块两侧」被人类显式推翻：think → tool → think → tool 为 agent
+   *  循环典型形态，思考流打碎工具组卡视觉噪音大；thinking 是思考流非回复，不属人类明示的正文
+   *  打断面）。段中断条件：①模型正文（text 块——人类明示的唯一语义打断面）；②错误/中止卡
+   *  （#89 既有语义：错误具信息优先级不折入）；③用户手动展开过的卡（#89 展开粘滞豁免）。段内
+   *  toolcall 成员数 ≥ TOOL_GROUP_MIN_RUN 折叠为一张组卡（段内 thinking 一并折入含首尾——「引导
+   *  性思考与执行流同语境」）；toolcall 成员 < 2 整段原样平铺（thinking + tool1 零聚合——阈值
+   *  语义保持，thinking 不计数）；单工具调用永不折。 */
+  private buildFinalNodes(views: Array<BlockView | null>, message: UiMessage, expandedToolCallIds: Set<string>): HTMLElement[] {
     const appendNodes: HTMLElement[] = [];
     let run: ToolGroupMember[] = [];
     const flushRun = (): void => {
@@ -1069,7 +1263,11 @@ export class MessageView {
       if (view) appendNodes.push(view.root);
     });
     flushRun();
-    for (const node of appendNodes) this.bodyEl.appendChild(node);
+    return appendNodes;
+  }
+
+  /** 消息尾标（重放/收养共源）：中止标记 + 错误行（仅存在时追加——零存在面零 DOM 变更）。 */
+  private appendMessageTailMarkers(message: UiMessage): void {
     if (message.aborted) {
       // Issue #96（U-05）：停止图标 SVG 化（STOP_ICON_D，随 .status-aborted 同系降调色）。
       const marker = el("div", "aborted-marker");
@@ -1084,8 +1282,6 @@ export class MessageView {
       errorRow.appendChild(document.createTextNode(message.errorMessage));
       this.bodyEl.appendChild(errorRow);
     }
-    this.root.classList.toggle("message-aborted", message.aborted === true);
-    this.root.classList.toggle("message-error-message", Boolean(message.errorMessage));
   }
 
   /** Issue #110 聚合 v2 组头（#89 形态升级——单名计数面退役）→ Issue #129 v3 混排段：

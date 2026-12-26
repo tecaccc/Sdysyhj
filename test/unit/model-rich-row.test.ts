@@ -290,7 +290,7 @@ describe("Issue #78 ⑤ 协议/翻译层源码锚", () => {
     const hostMembers = src.match(/export type HostToWebview[\s\S]*?export type WebviewToHost/)?.[0].match(/^\s+\| \{/gm)?.length ?? 0;
     const webviewMembers = src.match(/export type WebviewToHost[\s\S]*?export function isHostToWebview/)?.[0].match(/^\s+\| \{/gm)?.length ?? 0;
     expect(hostMembers).toBe(30); // config…file_list 28 +【批 M1（TASK-074 §0）】model_pin_result 1 +【批 M2（TASK-075 §0）】set_model_failed 1（#135 乐观更新失败回滚回执）
-    expect(webviewMembers).toBe(27); // ready…run_shell 25 +【批 M1】set_model_pin 1（#132 行内 pin 往返）+【批 M3a】render_diagnostics 1（#144 渲染诊断上报——任务单 TASK-076 §0 协议扩容声明）
+    expect(webviewMembers).toBe(28); // ready…run_shell 25 +【批 M1】set_model_pin 1（#132 行内 pin 往返）+【批 M3a】render_diagnostics 1（#144 渲染诊断上报——任务单 TASK-076 §0）+【批 M3b】open_workspace_file 1（#153 工作区路径链接点击——任务单 TASK-077 §0 协议扩容声明）
     expect(src).toContain("| { kind: \"usage_info\"; totalTokens: number | null; contextWindow: number | null; usage?: UsageBreakdown }");
   });
 });

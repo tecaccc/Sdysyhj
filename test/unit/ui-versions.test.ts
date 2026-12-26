@@ -45,6 +45,10 @@ const PINNED_DEV_DEPENDENCIES: Record<string, string> = {
   "@lobehub/icons-static-svg": "1.107.0",
   "@types/node": "22.20.5",
   "@types/vscode": "1.85.0",
+  // 【批 M3b（Issue #151）】KaTeX 数学渲染（devDep 精确版本授权面——人类 2026-12-25 指令 +
+  // Issue 正文明示 devDep 打包口径 + #128 @lobehub/icons 先例同构；消费面 = webview/render/
+  // markdown.ts import（esbuild 打包入 media/main.js——运行时零 node_modules 依赖））。
+  katex: "0.19.2",
   esbuild: "0.28.2",
   jsdom: "31.0.1",
   typescript: "7.0.2",

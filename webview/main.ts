@@ -33,6 +33,10 @@ import { applySessionsSnapshot, renderSessions } from "./main/sessionsMenu";
 import { applyModelMenuRunState, applyModelsList, applyModelPinResult, applyPinnedModelsConfig, handleModelMenuDismiss } from "./main/modelMenu";
 import { providerIconNodeFromRef } from "./main/providerIconView";
 import "./styles/styles.css";
+// Issue #151（批 M3b）：KaTeX 样式随 esbuild 入库（media/main.css 同名输出——离线纪律：
+// 零 CDN/零运行时拉取；output:"mathml" 渲染面不消费 webfont，字体 url() 以 esbuild
+// empty loader 剔除，见 esbuild.mjs webviewOptions loader 注记）。
+import "katex/dist/katex.min.css";
 
 declare function acquireVsCodeApi(): {
   postMessage(message: WebviewToHost): void;
@@ -2430,6 +2434,21 @@ function invalidateSlashCommands(): void {
 }
 
 document.addEventListener("click", (event) => handleUsageCardDismiss(event.target));
+
+// Issue #153（批 M3b）：工作区路径链接点击——markdown 非白名单链接渲染为 data-file-path
+// 可点 span（markdown.ts link renderer），消息流增量重渲染不重绑监听——document 级事件委托
+// 恒驻；点击经 open_workspace_file 协议消息回宿主打开文件（宿主路由写域外移交，任务单
+// TASK-077 §0；路径解析失败由宿主侧兑底，webview 不杜撰可用性判断）。
+document.addEventListener("click", (event) => {
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  const fileLink = target.closest("[data-file-path]");
+  if (!(fileLink instanceof HTMLElement)) return;
+  const path = fileLink.getAttribute("data-file-path");
+  if (path === null || path.length === 0) return;
+  event.preventDefault();
+  post({ kind: "open_workspace_file", path });
+});
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") handleModelMenuDismiss(null, "Escape");
   // Issue #79：Esc 收起信息卡（焦点归位计量表——键盘可达链闭合；菜单在开时菜单优先收，不互斥）
