@@ -434,6 +434,15 @@ export class ChatPanel implements vscode.WebviewViewProvider {
         await this.applyModelPin(msg);
         break;
       }
+      case "render_diagnostics": {
+        // Issue #144（批 M3a）：渲染性能诊断宿主消费（r28 VF-1 承接闭环——任务单 §6-1 声明性
+        // 移交补齐）：debug 级 logger 留痕（stall 触发面升 warn 级便于诊断）——webview 侧纯
+        // 上报通道，零回执零状态面。
+        this.logger[msg.reason === "stall" ? "warn" : "debug"](
+          `渲染诊断（Issue #144，${msg.reason}）：排干 rAF=${msg.counters.rafDrains}/兜底=${msg.counters.fallbackDrains} 慢帧=${msg.counters.slowFrames} 卡顿=${msg.counters.stalls} 合并=${msg.counters.mergedDeltas} 队列峰值=${msg.counters.maxQueueDepth}`
+        );
+        break;
+      }
       case "open_workspace_file": {
         // Issue #153（批 M3b）：工作区路径链接点击——markdown 非白名单链接 → data-file-path
         // 可点 span → 本消息回宿主 → 解析工作区根打开文件（TASK-077 §6-1 宿主路由移交总调度
