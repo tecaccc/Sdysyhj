@@ -12,6 +12,9 @@
 // 分段（#89 同名段 → #110 聚合 v2 跨名混排段）/ elapsed 定格交接仅在 finalize 与终稿后状态事件（#D-04 迟到 toolcall_status）
 // 执行——一次性、事件驱动低频，流式热路径零进入；R37 rAF/节流分档与 thinking rAF 合批域
 // 零触碰（验收 5 性能红线）。
+// Issue #177（批 M）：计时显示秒表式连续流动——工具卡 elapsed + thinking 标签两在计面
+// 共乘单源 flowTicker（100ms 拍，0.1s 显示位每拍必变；#53 500ms / #164 1s 阶跳退役；
+// stalled 检测挂点随迁；定格 snap / 跨终稿交接 / 无时源零显示语义零变化）。
 // 批次 C 工具卡视觉三连（Issue #96/#88/#89，TASK-056）：#96 状态图标 SVG 化（emoji 六字符
 // 残留全清）、#88 工具身份图标注册表 TOOL_ICONS（按 toolName 分派 + 扳手兜底）、#89 聚合升级
 // （同名连续段 + 阈值 2 + 组头信息密度四要素）→ #110 聚合 v2（跨工具名混排均聚 + 分布
@@ -24,13 +27,13 @@ import { openFenceMarkerOf } from "./blockSplitter";
 import { formatHHmm } from "./format";
 import {
   countWords,
+  ELAPSED_FLOW_TICK_MS,
   REVEAL_STAGGER_CAP_MS,
   REVEAL_STAGGER_STEP_MS,
   REVEAL_ZONE_WORDS,
   THINKING_CHARS_SMOOTH_MAX_MS,
   THINKING_CHARS_SMOOTH_RATE_PER_MS,
   THINKING_COUNT_REFRESH_MS,
-  THINKING_TICK_MS,
 } from "./motion";
 import { armPendingHighlightFromDom, escapeText, renderMarkdown } from "./markdown";
 import { createSmoothCounter, type SmoothCounter } from "./smoothCounter";
@@ -149,13 +152,62 @@ export const TOOL_READ_PREVIEW_LINES = 8;
  *  仅渲染首阈值行 + 展开钮（点击展开全量）；≤ 阈值全量直出。 */
 export const TOOL_DIFF_COLLAPSE_LINES = 40;
 
-/** Issue #53 阶段二：elapsed 刷新粒度（500ms setInterval，方案定值）。粗粒度刻意——
- *  计时显示不进流式渲染热路径（独立于 R37 rAF/节流分档体系）。 */
-export const TOOL_ELAPSED_TICK_MS = 500;
-
 /** Issue #155：工具卡卡顿诚实标记阈值（30s 无输出 delta → stalled 视觉态「无响应」；
- *  导出可测常量（TOOL_ELAPSED_TICK_MS 先例），门禁判据一律测试侧字面量独立锚定（P-18）。 */
+ *  导出可测常量（#53 TOOL_ELAPSED_TICK_MS 先例形态——该常量已随 #177 流动化退役），
+ *  门禁判据一律测试侧字面量独立锚定（P-18）。 */
 export const TOOL_STALLED_AFTER_MS = 30_000;
+
+// ---------- Issue #177（批 M）：计时显示秒表式连续流动——共乘单源 ticker ----------
+
+/** Issue #177：流动 tick 订阅者（在计工具卡 / thinking 实例——onFlowTick 每拍回调）。
+ *  全部订阅者共享一个 setInterval 驱动（#155 共乘先例的实例间升级）：N 卡并发 =
+ *  1 ticker + N 订阅，卡片增删零新定时器（禁实例级独立 setInterval×N 并发爆炸面，
+ *  Issue 方案 2「驱动必须共乘单源」）。 */
+interface FlowTickSubscriber {
+  /** 每流动拍回调（工具卡：elapsed 重算 + stalled 检测；thinking：标签流动重写）。 */
+  onFlowTick(): void;
+}
+
+/** 在计订阅集（视图实例级生命周期：入册 = running 起表，退订 = 定格/无时源停摆）。 */
+const flowSubscribers = new Set<FlowTickSubscriber>();
+
+/** ticker 句柄 + 起表时全局 setInterval 引用（计时域锚——见 flowTickerEnsure 域校验）。 */
+let flowTickerHandle: ReturnType<typeof setInterval> | null = null;
+let flowTickerArmedWith: typeof setInterval | null = null;
+
+/** 起表（惰性：首订阅起；域校验跨计时域重挂）。 */
+function flowTickerEnsure(): void {
+  // 域锚：句柄属「起表时点的全局 setInterval」——测试环境 fake timers / interval shim
+  // 逐例切换计时域，旧域句柄随旧时钟死亡（永不再触发）；域引用变更即作废重挂（跨例
+  // 模块级订阅集残留在零重启态下自恢复——不同域零误判）。同域句柄在表则零动作（幂等）。
+  if (flowTickerHandle !== null && flowTickerArmedWith === setInterval) return;
+  flowTickerHandle = setInterval(() => {
+    // 快照遍历：拍内退订/定格（终态停摆/脱离文档自停）不扰动本拍迭代
+    for (const subscriber of [...flowSubscribers]) subscriber.onFlowTick();
+  }, ELAPSED_FLOW_TICK_MS);
+  flowTickerArmedWith = setInterval;
+}
+
+/** 末订阅停表（idle 零悬挂 interval——既有「终态定格停摆」语义的 ticker 化）；
+ *  跨域旧句柄跳过 clear（死亡时钟句柄不可清，盲清可误伤同号活定时器）。 */
+function flowTickerStopIfIdle(): void {
+  if (flowSubscribers.size > 0 || flowTickerHandle === null) return;
+  if (flowTickerArmedWith === setInterval) clearInterval(flowTickerHandle);
+  flowTickerHandle = null;
+  flowTickerArmedWith = null;
+}
+
+/** 订阅（幂等）：入册 + 惰性起表。 */
+function flowSubscribe(subscriber: FlowTickSubscriber): void {
+  flowSubscribers.add(subscriber);
+  flowTickerEnsure();
+}
+
+/** 退订：末订阅停表。 */
+function flowUnsubscribe(subscriber: FlowTickSubscriber): void {
+  flowSubscribers.delete(subscriber);
+  flowTickerStopIfIdle();
+}
 
 /** Issue #155：stalled 态文案（Issue #162 重锚：消费点直查 d() 键表单源——键 tool.status.stalled；
  *  不作模块级常量快照（locale 热切换随查随生效）。 */
@@ -185,7 +237,8 @@ function isTerminalToolStatus(status: string): boolean {
   return status !== "running";
 }
 
-/** Issue #53 阶段二耗时格式：秒一位小数（500ms 计时粒度下的稳定显示位）。 */
+/** Issue #53 阶段二耗时格式：秒一位小数（#177：0.1s 精度显示位 + 100ms 流动刷新 = 每拍必变位，
+ *  秒表连续判据；精度格式零变化，仅刷频升级）。 */
 function formatElapsed(ms: number): string {
   return `${(ms / 1000).toFixed(1)}s`;
 }
@@ -492,7 +545,7 @@ class TextBlockView extends BlockView implements StreamTextHost {
   }
 }
 
-class ThinkingBlockView extends BlockView implements StreamTextHost {
+class ThinkingBlockView extends BlockView implements StreamTextHost, FlowTickSubscriber {
   /** 增量渲染基座同构消费面（#146 正文：正文与 thinking 共用同一渲染器实例族——纯文本
    *  钩子：稳定前缀文本节点一次进 DOM + 尾段单文本节点重写）。 */
   private readonly stream: StreamTextRenderer;
@@ -511,8 +564,6 @@ class ThinkingBlockView extends BlockView implements StreamTextHost {
   });
   /** Issue #164：字符计数节流刷新句柄（trailing 节流：计数面不进 R37 渲染热路径）。 */
   private countRefreshHandle: ReturnType<typeof setTimeout> | null = null;
-  /** Issue #164：进行态 1s 定时刷新句柄。 */
-  private tickHandle: ReturnType<typeof setInterval> | null = null;
 
   constructor() {
     super("blk blk-thinking");
@@ -554,19 +605,29 @@ class ThinkingBlockView extends BlockView implements StreamTextHost {
   }
 
   /** Issue #164：流式创建即起表（thinkingDelta 工厂路径单源；createFinalBlock 历史重建
-   *  不起表——无流式前驱不杜撞时源，ToolTimingState 前驱先例同构）。 */
+   *  不起表——无流式前驱不杜撞时源，ToolTimingState 前驱先例同构）。
+   *  【批 M/#177 重锚】驱动改共乘单源流动 ticker（1s 整数跳 THINKING_TICK_MS 退役——
+   *  订阅共享 100ms flowTicker，标签 0.1s 位流动）；幂等/停摆语义零变化。 */
   startLiveTimer(): void {
     if (this.timing.startAt !== null) return; // 幂等（重复 delta 不重置起点）
     this.timing.startAt = Date.now();
-    this.tickHandle = setInterval(() => this.refreshLiveElapsed(), THINKING_TICK_MS);
+    flowSubscribe(this);
   }
 
-  /** Issue #163/#164：进行态词形「已思考 N 秒」——1s 定时单点文本更新（不入渲染热路径）。 */
+  /** Issue #177：流动拍回调（共乘 ticker 驱动——每 100ms 重写标签 0.1s 显示位）。 */
+  onFlowTick(): void {
+    this.refreshLiveElapsed();
+  }
+
+  /** Issue #163/#164（【批 M/#177 重锚】流动化）：进行态词形「已思考 N.N 秒」——共乘
+   *  ticker 每拍单点文本更新（不入渲染热路径；0.1s 位参数化流动，整数秒阶跳退役）。
+   *  首秒内保持「思考中…」初始词形（#163 语义零变化）；定格后幂等零写（frozenMs 权威）。 */
   private refreshLiveElapsed(): void {
     if (this.timing.startAt === null || this.timing.frozenMs !== null) return;
-    const seconds = Math.floor((Date.now() - this.timing.startAt) / 1000);
+    const seconds = (Date.now() - this.timing.startAt) / 1000;
     if (seconds < 1) return; // 首秒内保持「思考中…」初始词形
-    this.labelEl.textContent = d("thinking.elapsedLive", { n: seconds });
+    // 0.1s 位字符串参数（i18n {n} 插值；toFixed(1) 恒一位小数位——数值直传会丢 .0 尾零）
+    this.labelEl.textContent = d("thinking.elapsedLive", { n: seconds.toFixed(1) });
   }
 
   /** Issue #164：字符计数节流刷新（增量口径：appendDelta 累加不重扫全量；
@@ -585,12 +646,10 @@ class ThinkingBlockView extends BlockView implements StreamTextHost {
     }, THINKING_COUNT_REFRESH_MS);
   }
 
-  /** 计时面收口（定格/采集两路径共源）：停表 + 冻结值一次性结算。 */
+  /** 计时面收口（定格/采集两路径共源）：停表 + 冻结值一次性结算。【批 M/#177 重锚】
+   *  停表 = 退订共乘流动 ticker（末订阅即停 ticker）+ 节流句柄清场。 */
   private stopTiming(): void {
-    if (this.tickHandle !== null) {
-      clearInterval(this.tickHandle);
-      this.tickHandle = null;
-    }
+    flowUnsubscribe(this);
     if (this.countRefreshHandle !== null) {
       clearTimeout(this.countRefreshHandle);
       this.countRefreshHandle = null;
@@ -683,7 +742,7 @@ class ThinkingBlockView extends BlockView implements StreamTextHost {
   }
 }
 
-class ToolCardView extends BlockView {
+class ToolCardView extends BlockView implements FlowTickSubscriber {
   private argsBuffer = "";
   private outputText = "";
   private outputTruncated = false;
@@ -693,7 +752,6 @@ class ToolCardView extends BlockView {
   private readonly elapsedEl: HTMLElement;
   /** Issue #53 阶段二：计时态（跨终稿重建交接；语义见 ToolTimingState 定义注）。 */
   private timing: ToolTimingState = { startAt: Date.now(), frozenMs: null };
-  private tickHandle: ReturnType<typeof setInterval> | null = null;
   /** Issue #53 阶段二：用户手动展开标记（details toggle 驱动；粘滞——再折叠不回清，分组恒豁免）。 */
   private userExpanded = false;
   /** Issue #53 阶段二：body 定型标记（终态一次性类型化重建后置位；running 流式期恒 false——
@@ -837,8 +895,10 @@ class ToolCardView extends BlockView {
     this.bodyFinalized = true;
   }
 
-  /** Issue #53 阶段二：耗时显示——running 起 500ms interval 计时，终态定格停摆；
-   *  无时源（历史重放）零显示。 */
+  /** Issue #53 阶段二：耗时显示——running 起计时，终态定格停摆；无时源（历史重放）零显示。
+   *  【批 M/#177 重锚】驱动改共乘单源流动 ticker（500ms 阶跳 TOOL_ELAPSED_TICK_MS 退役
+   *  ——订阅共享 100ms flowTicker，每拍 0.1s 位必变位秒表流动）；入册/退订状态机与
+   *  既有 interval 挂摘面同构（running 入册幂等 / 三停摆分支退订）。 */
   private refreshElapsed(): void {
     if (this.timing.startAt === null) {
       this.stopTick();
@@ -857,19 +917,22 @@ class ToolCardView extends BlockView {
       return;
     }
     this.elapsedEl.textContent = formatElapsed(Math.max(0, Date.now() - this.timing.startAt));
-    if (this.tickHandle === null) {
-      this.tickHandle = setInterval(() => this.tick(), TOOL_ELAPSED_TICK_MS);
-    }
+    flowSubscribe(this); // Issue #177：running 态入册共乘 ticker（幂等；首订阅起表）
   }
 
+  /** Issue #177：流动拍回调（共乘 ticker 驱动——elapsed 重算 + #155 stalled 检测挂点随迁）。 */
   private tick(): void {
-    // 脱离文档（会话清场丢弃视图）：自停表防悬挂 interval 长鸣（唯一运行期泄漏面）。
+    // 脱离文档（会话清场丢弃视图）：自退订防悬挂长鸣（既有「唯一运行期泄漏面」语义保持）。
     if (!this.root.isConnected) {
       this.stopTick();
       return;
     }
     this.refreshElapsed();
-    this.refreshStalled(); // Issue #155：stalled 检测共乘既有 500ms interval（零新增计时器）
+    this.refreshStalled(); // Issue #155（【批 M/#177】挂点随迁）：stalled 检测共乘流动 ticker 拍（零独立计时器）
+  }
+
+  onFlowTick(): void {
+    this.tick();
   }
 
   /** Issue #155：卡内 30s 无输出/活动 delta → stalled 视觉态（running 的子态——status 面
@@ -882,11 +945,9 @@ class ToolCardView extends BlockView {
     this.refresh();
   }
 
+  /** 停摆：退订共乘 ticker（末订阅即停——【批 M/#177】原 per-instance interval 挂摘面随迁）。 */
   private stopTick(): void {
-    if (this.tickHandle !== null) {
-      clearInterval(this.tickHandle);
-      this.tickHandle = null;
-    }
+    flowUnsubscribe(this);
   }
 
   private refresh(): void {

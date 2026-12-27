@@ -14,8 +14,9 @@
 //     断段语义不变；thinking 断段面随 #129 聚合 v3 反转为折入组卡（专项重锚在
 //     toolcards-aggregation-v3.test.ts）；组内成员卡仍入 blocks 表（#D-04 迟到状态按
 //     toolCallId 路由不因分组丢失）；
-//   ④ 耗时显示——running 起 Date.now 计时 + 500ms interval 刷新（粒度 = 测试侧字面量 500）；
-//     终态定格 + interval 清理；跨终稿重建定格交接（finalize 采集→adopt）；历史重放无流式前驱
+//   ④ 耗时显示——running 起 Date.now 计时 + 流动刷新（【批 M/#177 重锚】100ms 共乘单源
+//     ticker——测试侧字面量 100；#53 500ms per-instance interval 退役）；终态定格 + ticker
+//     停摆清理；跨终稿重建定格交接（finalize 采集→adopt）；历史重放无流式前驱
 //     → 零耗时显示（宿主协议零改动，不杜撰）；
 //   ⑤ 性能红线（验收 5）——流式期恒走通用骨架文本直写（零类型化 DOM、零分组），类型化/分组
 //     仅在 finalize 与终稿后状态事件执行；R37 rAF/节流分档零触碰（既有
@@ -540,7 +541,7 @@ describe("Issue #89 ③ 活动分组 →【#110 重锚】聚合 v2：连续 tool
 
 // ---------- ④ 耗时显示 ----------
 
-describe("Issue #53 阶段二 ④ 耗时显示（running 起 Date.now 计时 + 500ms interval；终态定格）", () => {
+describe("Issue #53 阶段二 ④ 耗时显示（running 起 Date.now 计时 + 100ms 共乘流动 ticker；终态定格）", () => {
   let nowMs = 1_000_000;
   let dateSpy: ReturnType<typeof vi.spyOn> | undefined;
 
@@ -553,21 +554,26 @@ describe("Issue #53 阶段二 ④ 耗时显示（running 起 Date.now 计时 + 5
     dateSpy?.mockRestore();
   });
 
-  it("running 起计时：500ms interval 注册粒度 + 帧外计时推进（0.6s → 1.0s）", () => {
+  it("running 起计时：100ms 共乘 ticker 注册粒度 + 帧外计时推进（0.6s → 1.0s）", () => {
     const view = new MessageView("m1", "assistant", () => {});
     document.body.appendChild(view.root);
     view.toolcallStart(0, "c1", "bash", JSON.stringify({ command: "ls" }), "");
     const elapsedEl = view.root.querySelector(".toolcard-elapsed") as HTMLElement;
     expect(elapsedEl.textContent).toBe("0.0s");
-    // 计时粒度 = 500ms（测试侧锚定字面量；TOOL_ELAPSED_TICK_MS 契约漂移即红）
+    // 流动粒度 = 100ms（测试侧锚定字面量；#177 刷频契约漂移即红——500ms 阶跳回退即被
+    // 本断言拦截）；共乘单源：单卡 = 恒 1 个 interval 注册（实例级×N 形态即红）
     expect(intervalQueue.length).toBe(1);
-    expect(intervalQueue[0].delay).toBe(500);
+    expect(intervalQueue[0].delay).toBe(100);
     nowMs += 600;
     runTicks();
     expect(elapsedEl.textContent).toBe("0.6s");
     nowMs += 400;
     runTicks();
     expect(elapsedEl.textContent).toBe("1.0s");
+    // 【#177 订阅生命周期卫生】终态化收尾（后续例的 ticker 停摆断言零跨例残留——
+    // 模块级订阅集跨例持久，在计视图不终态化会持续入册）
+    view.toolcallStatus("c1", "success", "done");
+    expect(elapsedEl.textContent).toBe("1.0s"); // 终态定格（零新增断言语义——同值兑底）
   });
 
   it("终态定格：interval 清理 + 迟到 tick 幂等 + 跨终稿重建定格交接（1.5s 存活）", () => {

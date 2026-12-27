@@ -24,9 +24,22 @@ export const MOTION_ENTER_CLASS_FALLBACK_MS = 200;
 /** Issue #159：跳转命中 flash 消隐时长（0.9s——与完成收束同档 token 化时长）。 */
 export const HIT_FLASH_MS = 900;
 
-/** Issue #164：thinking 进行态计时刷新粒度（1s——正文「1s 定时刷新」；TOOL_ELAPSED_TICK_MS
- * 500ms 先例同构：粗粒度刻意，不入流式渲染热路径）。 */
-export const THINKING_TICK_MS = 1000;
+/** Issue #177（批 M）：running 态计时显示秒表式连续流动刷新粒度（100ms）。
+ *  频率定值研发留痕：显示精度 0.1s（工具卡 formatElapsed 一位小数 / thinking 标签
+ *  0.1s 位参数化）下 100ms 刷新 = 每次刷新显示位必变（Issue 正文「0.1s 精度下 10Hz
+ *  更新 = 每次刷新数字必变 = 秒表丝滑感」判据）；#53 TOOL_ELAPSED_TICK_MS=500 与
+ *  #164 THINKING_TICK_MS=1000 阶跳定值随本 Issue 退役（升频率不升精度——显示位数
+ *  零变化，仅刷频；#53 正文「本 Issue 升频率,精度格式零变化」）。
+ *  驱动共乘单源：全部在计工具卡 + thinking 实例共享一个 ticker（messages.ts
+ *  flowTicker——#155 共乘先例的实例间升级，禁每实例独立 setInterval×N）；更新体 =
+ *  单 textContent 写（#53「不进流式渲染热路径」约束保持——多卡并发流量预算 =
+ *  N 节点 × 10Hz textContent，远低于 60fps 帧预算）。
+ *  降级面定夺（Issue 方案 6）研发留痕：隐藏 tab 流动继续、不挂 #143 式可见性门控
+ *  ——时间流动属信息显示域（#157 装饰动效门控不适用，口径同 #176 数值插值）；interval
+ *  驱动在后台 tab 由浏览器原生节流（≥1Hz）即天然降档（不可见期零白耗），且每拍
+ *  显示值 = Date.now() 差值重算（非累计增量）——显形后首拍即权威值零漂移自愈，
+ *  无需 #146/#143 的显形强刷挂点。 */
+export const ELAPSED_FLOW_TICK_MS = 100;
 
 /** Issue #164：thinking 头部字符计数节流刷新粒度（增量计数不重扫全量；节流面）。 */
 export const THINKING_COUNT_REFRESH_MS = 500;

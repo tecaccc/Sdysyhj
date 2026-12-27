@@ -12,7 +12,8 @@
 //     bash 原始终端语义不破坏；已知工具原始输出语义保持；复制钮语义保持。
 //   #155 工具卡卡顿诚实标记：30s 无输出 stalled 态（label 无响应 + 降调类）；新输出到达
 //     自清回 running；终态零 stalled 面；计时器卫生（finalize 后零悬挂 interval）。
-// P-18 判据锚定：30s/200ms 均测试侧独立字面量（TEST_EXPECTED_*）；被测常量仅驱动行为。
+// P-18 判据锚定：30s/200ms 均测试侧独立字面量（TEST_EXPECTED_*）；被测常量仅驱动行为
+//   （【批 M/#177 重锚】计时驱动步长 500 → 100——#177 流动化，stalled 判据 30_000 零变化）。
 // P-10 变异自证（/tmp 副本演练，留痕任务单 TASK-077 §3）。
 
 // @vitest-environment jsdom
@@ -24,7 +25,9 @@ import type { UiBlock, UiMessage } from "../../src/panel/messages";
 // ---------- P-18 测试侧独立锚定值（不 import 被测常量作判据） ----------
 const TEST_EXPECTED_STALLED_MS = 30_000;
 const TEST_EXPECTED_HIGHLIGHT_FLUSH_MS = 200;
-const TEST_EXPECTED_ELAPSED_TICK_MS = 500;
+/** 【批 M/#177 重锚】计时驱动步长 = 流动刷新粒度 100（原 500ms 阶跳随 #177 退役；
+ *  驱动面字面——stalled 判据 30_000 语义零变化）。 */
+const TEST_EXPECTED_ELAPSED_TICK_MS = 100;
 
 function mountAssistant(): MessageView {
   const view = new MessageView("msg-1", "assistant", () => {});
@@ -341,7 +344,7 @@ describe("Issue #155：工具卡卡顿诚实标记（30s stalled / 恢复自清 
   it("① 30s 无输出 → stalled 态（文案「无响应」+ 降调类 + 静态警示图标）", () => {
     const view = mountAssistant();
     view.toolcallStart(0, "c1", "bash", JSON.stringify({ command: "long" }), "");
-    vi.advanceTimersByTime(TEST_EXPECTED_ELAPSED_TICK_MS * 4); // 2s——正常运行态
+    vi.advanceTimersByTime(TEST_EXPECTED_ELAPSED_TICK_MS * 20); // 2s——正常运行态（100ms 拍×20）
     const statusEl = view.root.querySelector(".toolcard-status") as HTMLElement;
     expect(statusEl.textContent).toContain("进行中");
     expect(statusEl.classList.contains("toolcard-status-stalled")).toBe(false);

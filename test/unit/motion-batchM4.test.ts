@@ -11,8 +11,9 @@
 //     字面量，驱动 = 实现导出常量仅构造输入）+ 增量水位线（旧段零重复动画）；
 //   ⑥ #161 密度派生——控件高/行高 calc(字号×系数) + 13px 基号零漂移锚 + 豁免清单哨兵；
 //   ⑦ #162 i18n——d() 单源查询 + zh-CN 缺省/en 切换 + CLDR 复数（en one/other 各一）+ 包长度对齐；
-//   ⑧ #163/#164 thinking 时态词形族——进行态「思考中…」→ 活计时「已思考 N 秒」（1s 刷新）→
-//     完成定格「思考了 N 秒」（终稿重建交接不丢）+ 字符计数节流（增量口径）+ 无时源回退；
+//   ⑧ #163/#164 thinking 时态词形族——进行态「思考中…」→ 活计时「已思考 N.N 秒」（【批
+//     M/#177 重锚】0.1s 位流动——共乘 100ms ticker 驱动）→ 完成定格「思考了 N 秒」（终稿重建
+//     交接不丢）+ 字符计数节流（增量口径）+ 无时源回退；
 //   ⑨ #165 加载态——模型菜单骨架行（role=status 文本注记 + shimmer 门控）+ 切换在途不确定进度
 //     细条（源锚）。
 // 断言方法学：CSS/源码文本为静态被测输入（#D-10 口径）；JS 行为面 = jsdom + fake timers
@@ -41,7 +42,7 @@ import {
   REVEAL_ZONE_WORDS,
   revealStaggerDelay,
 } from "../../webview/render/motion";
-import { THINKING_COUNT_REFRESH_MS, THINKING_TICK_MS } from "../../webview/render/motion";
+import { THINKING_COUNT_REFRESH_MS } from "../../webview/render/motion";
 import { MessageView } from "../../webview/render/messages";
 import type { UiMessage } from "../../src/panel/messages";
 
@@ -467,17 +468,20 @@ describe("Issue #163/#164 thinking 时态词形族 + 运行活文案", () => {
     vi.advanceTimersByTime(120);
   };
 
-  it("进行态：起表即「思考中…」→ 1s 定时刷新「已思考 N 秒」（单点文本更新，fake timers）", () => {
+  // 【批 M/#177 重锚】驱动字面量：thinking 计时面随 #177 改共乘流动 ticker（100ms 拍，
+  // 0.1s 位参数化）——1s THINKING_TICK_MS 整数跳退役；推进量 = 测试侧字面量（P-18 驱动面），
+  // 期望文案字面锚定流动语义（「已思考 1.1 秒」= 1120ms 起表 + 120ms flushFrame 后首拍）。
+  it("进行态：起表即「思考中…」→ 1s 起 0.1s 位流动「已思考 N.N 秒」（单点文本更新，fake timers）", () => {
     stubMatchMedia(false); // 门控关——纯文案面零动效依赖
     const view = new MessageView("t1", "assistant", () => {});
     view.thinkingDelta(0, "thinking content");
     flushFrame();
     const label = view.root.querySelector(".thinking-label") as HTMLElement;
     expect(label.textContent).toBe("思考中…");
-    vi.advanceTimersByTime(THINKING_TICK_MS);
-    expect(label.textContent).toBe("已思考 1 秒");
-    vi.advanceTimersByTime(THINKING_TICK_MS * 2);
-    expect(label.textContent).toBe("已思考 3 秒");
+    vi.advanceTimersByTime(1000);
+    expect(label.textContent).toBe("已思考 1.1 秒"); // t=1120（120 flushFrame + 1000）
+    vi.advanceTimersByTime(2000);
+    expect(label.textContent).toBe("已思考 3.1 秒"); // t=3120——0.1s 位随推进流动
   });
 
   it("完成定格：finalize 冻结「思考了 N 秒」常驻 + 呼吸摘除（完成即停）", () => {
@@ -485,7 +489,7 @@ describe("Issue #163/#164 thinking 时态词形族 + 运行活文案", () => {
     const view = new MessageView("t2", "assistant", () => {});
     view.thinkingDelta(0, "thought");
     flushFrame();
-    vi.advanceTimersByTime(THINKING_TICK_MS * 5); // 已思考 5 秒
+    vi.advanceTimersByTime(5000); // 已思考 5.1 秒（流动态）
     view.finalize({
       id: "t2",
       role: "assistant",
@@ -493,11 +497,11 @@ describe("Issue #163/#164 thinking 时态词形族 + 运行活文案", () => {
       timestamp: 1_770_000_000_000,
     });
     const label = view.root.querySelector(".thinking-label") as HTMLElement;
-    expect(label.textContent).toMatch(/^思考了 5 秒$/); // 定格（Math.round(5.x) ≈ 5）
+    expect(label.textContent).toMatch(/^思考了 5 秒$/); // 定格（Math.round(5.12) = 5——#163 口径零变化）
     expect(label.classList.contains("status-running")).toBe(false);
     expect((view.root.querySelector("summary") as HTMLElement).classList.contains("thinking-live")).toBe(false);
     // 冻结后计时器停：再推进零变化
-    vi.advanceTimersByTime(THINKING_TICK_MS * 10);
+    vi.advanceTimersByTime(10_000);
     expect(label.textContent).toMatch(/^思考了 5 秒$/);
   });
 
@@ -506,7 +510,7 @@ describe("Issue #163/#164 thinking 时态词形族 + 运行活文案", () => {
     const view = new MessageView("t3", "assistant", () => {});
     view.thinkingDelta(0, "streamed thought prefix");
     flushFrame();
-    vi.advanceTimersByTime(THINKING_TICK_MS * 2);
+    vi.advanceTimersByTime(2000);
     // 不一致终稿 → 重放路径：新视图 adoptTiming 交接冻结值
     view.finalize({
       id: "t3",
