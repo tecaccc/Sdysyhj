@@ -275,12 +275,14 @@ describe("Issue #71 ④ 悬停质感：交互态梯度消费（hover→pressed�
     );
     // #100 零死选择器防回归：8 新面逐选择器在源（模板/注入面真实在位——grep 亲证入测试）
     // 【#113 重锚归因】设置屏三钮字面随设置屏域纯搬运至 ./main/settingsScreen.ts（路径替换式机械重锚，断言语义零放宽）；其余四面仍在 main.ts。
+    // 【批 N 重锚归因（TASK-084）】usageEl 构造字面随用量计量域纯搬运至 ./main/usageMeter.ts（同构机械重锚）。
     const webviewMain = read("webview/main.ts");
+    const usageMeterSrc = read("webview/main/usageMeter.ts");
     const settingsScreenSrc = read("webview/main/settingsScreen.ts");
     const renderMessages = read("webview/render/messages.ts");
     const chatPanel = read("src/panel/chatPanel.ts");
     expect(webviewMain).toContain('sendBtn = document.getElementById("btn-send")');
-    expect(webviewMain).toContain('usageEl.id = "usage-line"');
+    expect(usageMeterSrc).toContain('usageEl.id = "usage-line"');
     expect(settingsScreenSrc).toContain("className = \"settings-head-btn\"");
     expect(settingsScreenSrc).toContain("className = \"settings-browse-btn\"");
     expect(settingsScreenSrc).toContain("className = \"settings-stepper-btn\"");

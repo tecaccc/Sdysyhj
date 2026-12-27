@@ -400,7 +400,8 @@ describe("A-④ 生成速度（usage_info 差值 tok/s → 用量指示 hover ti
   });
 
   it("格式契约：<10 一位小数（源码锚）；≥10 取整（运行时可锚 1830）", () => {
-    const src = read("webview/main.ts");
+    // 【批 N 重锚归因（TASK-084）】formatSpeed 随用量计量域纯搬运至 ./main/usageMeter.ts（路径替换式机械重锚，断言语义零放宽，#113 先例同构）。
+    const src = read("webview/main/usageMeter.ts");
     expect(src).toMatch(/v < 10 \? v\.toFixed\(1\) : String\(Math\.round\(v\)\)/);
     let now = 4_000_000;
     vi.spyOn(Date, "now").mockImplementation(() => now);

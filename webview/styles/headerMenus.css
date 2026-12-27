@@ -1,0 +1,567 @@
+/* ---------- 会话头部下拉（Issue #86：#session-sidebar 侧栏整体退役，导航收敛头部） ----------
+   形态学迭代：窄宿主（300px 级）220px 侧栏占比过高，人类实际使用否决——侧栏/折叠图标条/
+   420px 断点种子全退役，#app-shell 单列回归（#chat-main 独占）。会话导航 = 头部会话钮 +
+   #sessions-menu 弹层（弹层家族规格：--sd-popover-bg 实色 / --sd-shadow 投影 / 头部向下
+   锚 top: calc(100%+4px)——底部弹层 bottom 锚的镜像变体 / #82 [hidden] 守卫）；条目 =
+   名称 + 相对时间 + 状态点（运行中脉动/完成未读实心）+ 当前态 ✓；运行中置顶分组 + 新建
+   入口殿后。会话钮徽标点 = 侧栏常驻状态点的可见性补偿（运行中脉动/未读实心，计数入
+   aria-label——main.ts 联动）。全部着色走 --sd-* token。 */
+
+#app-shell {
+  display: flex;
+  /* Issue #86：单列回归——侧栏列退役，#chat-main 独占壳层（原节点结构零改动）。 */
+  flex-direction: column;
+  height: 100vh;
+  /* Issue 103（统一滚动容器）：唯一滚动容器上移——#messages 内层滚动退役后壳层承接滚动
+     （100vh 保持），输入区随流入滚动流末位（非壳内固定段）、头部随滚离场；
+     scrollbar-gutter:stable 常驻滚动条空间（滚动条出现/消失零宽度跳变，文本列与
+     输入列有效宽恒等且居中基准一致——人类双题报障一解交付）。 */
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+/* 面板根从列容器改为壳内块：body 直接子节点的旧列布局（#header/#messages/#errors/#footer）
+   收进 #chat-main（原节点结构零改动，仅包裹）。 */
+
+#chat-main {
+  /* 双轴收缩守卫（Issue 105 BUG 修复）→ Issue 115（sticky 双锚补课）基系升级：
+     改造前 flex:1（basis 0）+ min-height:0 把本盒锁死恒 100vh、长内容仅以可见溢出
+     延伸，而 sticky 元素的锚定范围受其 containing block（本盒）限制：盒恒 100vh 时底部
+     输入区的 sticky 范围在滚动深处即耗尽、回退流内位置（头部同理）——Issue 115 实测为
+     此形态，sticky 双锚须以「盒随内容高」为前提。
+     Issue 115 双改：
+     · flex: 1 0 auto（basis auto + shrink 0）——短内容 grow 满壳（100vh 底 #messages
+       flex:1 吸收后输入区结构贴底）；长内容盒 = 内容高（sticky 范围贯穿全流）；
+     · min-height: 100vh——原 Issue 105 守卫（0 = 内层滚动时代防裁切收缩面，已随
+       Issue 103 滚动上移退役）语义升级为短会话视口填充面（含设置路由页短内容同样受益）；
+     · min-width: 0 = 行布局时代横向守卫保持（防回归，语义未变）。 */
+  flex: 1 0 auto;
+  min-width: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Issue #86：会话钮（#73 图标钮规格成员——.header-actions button 28×28 共用规则承载外观；
+   此处仅定位上下文：徽标点绝对定位于钮右上角）。 */
+#btn-sessions {
+  position: relative;
+}
+
+/* 会话钮徽标点（Issue #86 状态点可见性补偿）：6px 圆点，右上角 3px 偏移；运行中脉动
+   （--sd-warning）/ 完成未读实心（--sd-accent），运行优先单点呈现（计数入 aria-label）。 */
+.session-badge {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--sd-accent);
+  pointer-events: none;
+}
+
+.session-badge-running {
+  background: var(--sd-warning);
+}
+
+/* 【批 M4/156 重锚】工作指示脉冲时长收敛 token +【157 重锚】正向包裹（reduce 块退役）。 */
+@media (prefers-reduced-motion: no-preference) {
+  .session-badge-running {
+    animation: session-dot-pulse var(--sd-motion-pulse-cycle) ease-in-out infinite;
+  }
+}
+
+/* 会话列表面板（弹层家族第五成员——#84 单一真源消费面；头部向下锚定变体）。 */
+.sessions-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  min-width: 240px;
+  max-width: 100%;
+  max-height: 320px;
+  overflow-y: auto;
+  background: var(--sd-popover-bg);
+  border: 1px solid var(--sd-border-strong);
+  border-radius: var(--sd-radius-sm);
+  box-shadow: var(--sd-shadow);
+  z-index: 20;
+}
+
+.session-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  /* Issue 108 布局收口（min 宽守卫族，105 双轴守卫同款纪律）：行级 min-width:0 +
+     overflow:hidden——长标题/长元信息撞不开行盒（jsdom 布局盲区，静态锚兜底）。 */
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  background: transparent;
+  border: none;
+  color: var(--sd-fg);
+  cursor: pointer;
+  /* Issue #70 ③密度重调（侧栏时代口径随迁移保持）：条目 6px 10px */
+  padding: 6px 10px;
+  font-size: var(--sd-font-md);
+  /* Issue #87 ④：列表条目紧凑档行高（1.45——列表面分档）。 */
+  line-height: var(--sd-leading-compact);
+}
+
+/* Issue 108 条目间分隔线（border-subtle）：两行卡式结构的视觉分层（分组标签/新建入口
+   自带分隔位不叠加——新建入口 .session-new-row 既有 border-top 同值域收敛）。 */
+.session-item + .session-item {
+  border-top: 1px solid var(--sd-border-subtle);
+}
+
+.session-item:hover,
+.session-item-highlight {
+  background: var(--sd-selection-bg);
+  color: var(--sd-selection-fg);
+}
+
+.session-item-active {
+  background: var(--sd-selection-bg);
+  color: var(--sd-selection-fg);
+}
+
+.session-item-main {
+  flex: 1;
+  min-width: 0;
+  /* Issue 108：列级收口（title 行/meta 行溢出面归零——meta 超长截断不撞开行盒）。 */
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+/* Issue 108 两行卡式主行（参考对齐）：状态点 + 会话名 ellipsis + 当前 ✓ 同行——
+   行内 flex 收口守卫族与外层同款（min-width:0）。 */
+.session-item-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.session-item-title {
+  /* Issue #87 ⑤：列表条目名 UI 字重 500（与正文 400 形成层级）。 */
+  font-weight: var(--sd-font-medium);
+  /* Issue 108：主行名列收口（flex:1 + min-width:0 + 三件套——长会话名截断不撞行）。 */
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-item-meta {
+  font-size: var(--sd-font-xs);
+  color: var(--sd-fg-muted);
+  white-space: nowrap;
+  /* Issue 108：次行收口（相对时间 + 消息数——超长截断不撞开行盒）。 */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  /* Issue #87 ③：小字号标签面字距收紧（时间戳面）。 */
+  letter-spacing: var(--sd-letter-spacing);
+}
+
+/* 新建入口（Issue #86：面板内新建——殿后分隔位，#btn-new 同源 click 路径）。 */
+.session-new-row {
+  border-top: 1px solid var(--sd-border-subtle);
+  /* Issue #87 ④：菜单行动作行 UI 档行高（1.4）。 */
+  line-height: var(--sd-leading-ui);
+}
+
+.session-new-label {
+  /* Issue #87 ⑤：菜单行名 UI 字重 500。 */
+  font-weight: var(--sd-font-medium);
+}
+
+/* 状态点：默认空心环；运行中脉动；完成未读实心。
+   Issue 108 对齐归族（与工具卡状态色系统一——同行首行文字带）：两行卡式下点随主行——
+   align-self:flex-start + margin-top 光学居中（title 行盒 ≈ 17px（md 12px × 1.45 紧凑档），
+   (17−8)/2 ≈ 4.7 → 取 5px；行级 align-items:center 遂行覆盖）。 */
+.session-dot {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  align-self: flex-start;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: transparent;
+  border: 1px solid var(--sd-fg-faint);
+}
+
+.session-dot-running {
+  border: none;
+  background: var(--sd-warning);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .session-dot-running {
+    animation: session-dot-pulse var(--sd-motion-pulse-cycle) ease-in-out infinite;
+  }
+}
+
+@keyframes session-dot-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+.session-dot-unread {
+  border: none;
+  background: var(--sd-accent);
+}
+
+.session-group-label {
+  font-size: var(--sd-font-xs);
+  color: var(--sd-fg-muted);
+  padding: var(--sd-space-xs) var(--sd-space-sm) var(--sd-space-xs);
+  user-select: none;
+  /* Issue #87 ③：小字号标签面字距收紧（节标签面）。 */
+  letter-spacing: var(--sd-letter-spacing);
+}
+
+.session-empty {
+  padding: var(--sd-space-sm);
+  font-size: var(--sd-font-sm);
+  color: var(--sd-fg-muted);
+}
+
+/* ---------- 批 M4：弹层家族出入场动效（Issue 156 方案 2 + 158 编排类契约面；【批 K 重锚】Issue 174 入场改 animation 自管终态） ----------
+   开 = 淡入 + 自触发钮侧 origin 小位移（起始态类 sd-motion-in + sd-pop-in 关键帧——
+   动画 from 即起始态、终态 = 元素自然态（fill-mode none 自管：类滞留 ≠ 透明态，174 根因）；
+   类清除由 JS 编排单源 webview/render/motion.ts motionEnter（animationend 为主 + 兑底定时器）。
+   关 = 反向过渡 sd-motion-out（过渡属性驻类内 = 挂类即 after-change 态，与入场互为镜像——
+   摘类方向无过渡可失）；过渡完成后才置 hidden（motionExit transitionend 校验 + 80ms 兑底
+   ——防半截截断）。位移方向分档：底锚弹层（model-menu/usage-card/send-mode-menu）自触发钮
+   （下）侧展开（+y）+ origin bottom；顶部锚 .sessions-menu 镜像（-y）+ origin top。
+   【批 K/174 修向留痕】原入场为「挂类 → rAF 强制布局 → 摘类」transition 形态：过渡属性声明
+   在被摘除的类内（摘类后 after-change 态无 transition——按 CSS Transitions 起始规则入场过渡
+   不发生）；且摘类依赖 rAF 渲染机会——流式长任务饱和下 rAF 被饿死，类滞留期间元素停留在
+   类内声明 opacity:0 = 透明态（174 根因）。animation 形态下动画自行推进至终态
+   （opacity/transform 可合成器推进，主线程饱和不冻结），类滞留无害、摘类提前亦无害（自然态
+   即终态）。幅值/时长全走 token（--sd-motion-pop-enter-y / enter-duration-fast）。 */
+@media (prefers-reduced-motion: no-preference) {
+  .sd-motion-in {
+    animation: sd-pop-in var(--sd-motion-enter-duration-fast) var(--sd-ease-out);
+  }
+
+  @keyframes sd-pop-in {
+    from {
+      opacity: 0;
+      transform: translateY(var(--sd-motion-enter-from, var(--sd-motion-pop-enter-y)));
+    }
+  }
+
+  .sd-motion-out {
+    opacity: 0;
+    transform: translateY(var(--sd-motion-exit-to, var(--sd-motion-pop-exit-y)));
+    transition:
+      opacity var(--sd-motion-exit-duration) var(--sd-ease-out),
+      transform var(--sd-motion-exit-duration) var(--sd-ease-out);
+  }
+
+  .model-menu,
+  .usage-card,
+  .send-mode-menu {
+    --sd-motion-enter-from: var(--sd-motion-pop-enter-y);
+    --sd-motion-exit-to: var(--sd-motion-pop-enter-y);
+    transform-origin: bottom center;
+  }
+
+  .sessions-menu {
+    --sd-motion-enter-from: calc(-1 * var(--sd-motion-pop-enter-y));
+    --sd-motion-exit-to: calc(-1 * var(--sd-motion-pop-exit-y));
+    transform-origin: top center;
+  }
+
+  /* Issue 159（批 M4）：thinking 呼吸——思考中标签/图标 opacity 1↔.45 无限脉冲
+     （「它活着」最廉价信号；.thinking-live 由 messages.ts 流式态挂/完成摘——完成即停）。 */
+  .thinking-live .thinking-icon,
+  .thinking-live .thinking-label {
+    animation: sd-thinking-breathe var(--sd-motion-breathe-cycle) ease-in-out infinite;
+  }
+
+  /* Issue 159（批 M4）：完成收束——assistant 回复完成末段分隔线 scaleX 展开 + 淡入定格
+     （0.9s；is-settling 仅实时完成路径挂——历史重放零动画风暴，#71 验收①口径同构）。 */
+  .message-assistant.is-settling .message-body::after {
+    content: "";
+    display: block;
+    height: 1px;
+    margin-top: var(--sd-space-xs);
+    background: var(--sd-border-subtle);
+    transform-origin: left center;
+    animation: sd-settle-line var(--sd-motion-settle) var(--sd-ease-out);
+  }
+
+  /* Issue 159（批 M4）：跳转命中 flash——命中背景 0.9s 淡出（flashHit 编排单源挂/摘）。 */
+  .sd-hit-flash {
+    animation: sd-hit-flash var(--sd-motion-settle) var(--sd-ease-out);
+  }
+
+  /* Issue 165（批 M4）：列表型加载面骨架脉冲（shimmer——关动效时静态呈现结构）。
+     行高 = 密度派生档（--sd-ctl-h，161 联动）；脉冲速度 token 化（--sd-motion-skeleton-cycle）。 */
+  .sd-skeleton-row::after {
+    animation: sd-skeleton-shimmer var(--sd-motion-skeleton-cycle) var(--sd-ease-out) infinite;
+  }
+
+  /* Issue 165（批 M4）：不确定进度细条（不可知进度场景——会话历史重建在途面）。 */
+  .sd-progress-indeterminate::after {
+    animation: sd-progress-slide var(--sd-motion-progress-cycle) var(--sd-ease-out) infinite;
+  }
+}
+
+/* 骨架行基底（静态结构面——动效仅视觉层，本规则独立于媒体包裹：关动效仍可见结构）。 */
+.sd-skeleton-row {
+  position: relative;
+  height: var(--sd-ctl-h);
+  margin: var(--sd-space-xs) var(--sd-space-sm);
+  border-radius: var(--sd-radius-sm);
+  background: var(--sd-hover-fill);
+  overflow: hidden;
+}
+
+.sd-skeleton-row::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--sd-fg) 10%, transparent),
+    transparent
+  );
+}
+
+@keyframes sd-skeleton-shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* 不确定进度细条基底（同上静态面独立于媒体包裹）。 */
+.sd-progress-indeterminate {
+  position: relative;
+  height: 2px;
+  margin: var(--sd-space-xs) 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--sd-border-subtle);
+}
+
+.sd-progress-indeterminate::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 40%;
+  border-radius: 999px;
+  transform: translateX(-100%);
+  background: var(--sd-accent);
+}
+
+@keyframes sd-progress-slide {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(250%);
+  }
+}
+
+@keyframes sd-thinking-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@keyframes sd-settle-line {
+  from {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+
+  to {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes sd-hit-flash {
+  from {
+    background-color: color-mix(in srgb, var(--sd-accent) 22%, transparent);
+  }
+
+  to {
+    background-color: transparent;
+  }
+}
+
+/* ---------- Issue #58 批次 B：宿主小增两项（一键压缩入口 + 模型选择器增强；--sd-* token 引用零裸色） ---------- */
+
+/* B-⑧ 一键压缩 → Issue 116 迁卡改版（人类裁决「重新设计符合 UI 且移入用量信息页」）：钮从底部行
+   usage-line 旁挂迁入 #usage-card 卡尾动作行（renderUsageCard 每次重建后重挂本单例节点）；
+   形态对齐 .settings-head-btn 次级钮族（--sd-btn-secondary 实底 + hover secondary-hover +
+   radius-sm），整宽动作行 + 图标 12px + 文字标签（旁挂时代行内空间紧故图标单源，卡内整宽
+   动作行恢复文字面——aria/title 语义链保持）；busy 态 .compacting 承载提示色；running 禁用
+   降权（pi compact 先 abort 当前轮）。动作行 .usage-card-actions：border-subtle 分隔线与明细域
+   分层（卡内密度 6px 字面域同口径——.usage-card/.session-item 先例）。注：本段位于零裸色值
+   扫描段内，issue 号裸号书写。 */
+.usage-card-actions {
+  display: flex;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--sd-border-subtle);
+}
+
+#btn-compact {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sd-space-xs);
+  flex: 1;
+  background: var(--sd-btn-secondary);
+  color: var(--sd-btn-secondary-fg);
+  border: none;
+  border-radius: var(--sd-radius-sm);
+  font-weight: var(--sd-font-medium);
+  cursor: pointer;
+  padding: var(--sd-space-xs) var(--sd-space-sm);
+}
+
+#btn-compact:hover:not(:disabled) {
+  background: var(--sd-btn-secondary-hover);
+}
+
+#btn-compact.compacting {
+  color: var(--sd-accent);
+}
+
+#btn-compact:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* B-⑨ 菜单顶部搜索框（即时过滤面）。 */
+.model-search {
+  display: block;
+  box-sizing: border-box;
+  width: calc(100% - 16px);
+  margin: 6px var(--sd-space-sm) var(--sd-space-xs);
+  background: var(--sd-bg);
+  border: 1px solid var(--sd-border);
+  border-radius: var(--sd-radius-sm);
+  color: var(--sd-fg);
+  font-size: var(--sd-font-md);
+  padding: var(--sd-space-xs) 6px;
+}
+
+.model-search:focus {
+  outline: none;
+  border-color: var(--sd-accent);
+}
+
+/* B-⑨ 置顶/全部分组标签（.session-group-label 同口径）。 */
+.model-group-label {
+  font-size: var(--sd-font-xs);
+  /* Issue #87 ③：小字号标签面字距收紧（节标签面）。 */
+  letter-spacing: var(--sd-letter-spacing);
+  color: var(--sd-fg-faint);
+  padding: var(--sd-space-xs) var(--sd-space-sm) var(--sd-space-xs);
+  user-select: none;
+  /* Issue 131：provider 组头 = 品牌图标 + 显示名（图标与文本同行）；置顶组头纯文本零受影响 */
+  display: flex;
+  align-items: center;
+  gap: var(--sd-space-xs);
+}
+
+/* Issue 131：组头品牌图标容器（128 providerIconNode 载体；行内 currentColor 随主题）。 */
+.model-group-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+/* Issue 133：搜索命中片段高亮段（textContent 分段拼接零 innerHTML——背景轻染 + 圆角）。 */
+.model-item-name-hl {
+  background: color-mix(in srgb, var(--sd-accent) 26%, transparent);
+  border-radius: var(--sd-radius-sm);
+}
+
+/* Issue 132：行内 pin 钮（行尾——勾选标记对侧；span[role=button] 载体不嵌套交互元素）。
+   未置顶半隐、置顶 accent 实亮（.is-pinned）；运行态随行锁定（aria-disabled——80 口径）。 */
+.model-item-pin {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 0 var(--sd-space-xs);
+  cursor: pointer;
+  opacity: 0.5;
+  color: var(--sd-fg-faint);
+}
+
+.model-item-pin:hover {
+  opacity: 0.85;
+}
+
+.model-item-pin.is-pinned {
+  opacity: 1;
+  color: var(--sd-accent);
+}
+
+.model-item-pin[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.3;
+}
+
+/* Issue 132：不可用置顶警示行（内联 SVG 警示三角 + 「ref · 当前不可用」；非交互行 faint 态）。 */
+.model-item-warn {
+  display: flex;
+  align-items: center;
+  gap: var(--sd-space-sm);
+  width: 100%;
+  padding: var(--sd-space-xs) var(--sd-space-sm);
+  color: var(--sd-fg-faint);
+  font-size: var(--sd-font-xs);
+  user-select: none;
+}
+
+.model-item-warn-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--sd-warning);
+  flex-shrink: 0;
+}
+
+.model-item-warn-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* B-⑨/Issue 175（裸号书写——同上 hex 误伤口径）运行中菜单整体 wait 态（仅样式：cursor wait——
+   点击路由不动，切换仍走既有 set_model）。【Issue 175 信令重设计】容器整体压暗（opacity .62）退役：
+   运行中打开菜单整体 62% 半透明被读作「渲染坏了」——锁定信令改由顶部显式提示行
+   （.model-menu-locknote）+ 行级压暗（.model-item-locked）组合承载，容器保持全不透明；功能守卫零变化。 */
+.model-menu.running {
+  cursor: wait;
+}
+

@@ -45,6 +45,9 @@ const TEST_FRAME_STEP_MS = 80;
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const mainSrc = fs.readFileSync(path.join(root, "webview", "main.ts"), "utf8");
+// 【批 N 重锚归因（TASK-084）】#176 弧域函数族随用量计量域纯搬运至 ./main/usageMeter.ts
+// （结构锚路径替换式机械重锚，断言语义零放宽；setRunState 挂点锚改锁钩调用点+钩体双面）。
+const usageMeterSrc = fs.readFileSync(path.join(root, "webview", "main", "usageMeter.ts"), "utf8");
 /** 剥注释（// 与块注两形）——#107 轮 D 教训：grep 判据不得被注释文本救活（假阴性）。 */
 const stripComments = (src: string): string =>
   src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/[^\n]*/g, "$1");
@@ -380,12 +383,15 @@ describe("Issue #176 ③ usage 弧插值（running 增值面 rAF 帧追赶 + 定
   });
 
   it("结构锚：弧视觉三属性随显示值单源（renderUsageArc）+ 定格挂点在 setRunState（snap 摘除即红面）", () => {
-    // P-10 变异 B 面：setRunState 定格挂点存在性（refreshUsage 单源重渲染——非运行态即 snap 路径）
-    expect(mainSrc).toContain("refreshUsage(lastUsageTokens, lastUsageContextWindow)");
+    // P-10 变异 B 面：setRunState 定格挂点存在性（refreshUsage 单源重渲染——非运行态即 snap 路径）。
+    // 【批 N 重锚】双面锚：main.ts 锁钩调用点（snapUsageMeterOnRunEnd——批 N 域搬迁后 setRunState
+    // 的 snap 挂点），usageMeter.ts 锁钩体（refreshUsage 调用——单源重渲染零变更）。
+    expect(mainSrc).toContain("snapUsageMeterOnRunEnd();");
+    expect(usageMeterSrc).toContain("refreshUsage(lastUsageTokens, lastUsageContextWindow)");
     // 消费面驱动共乘留痕锚：零新增 setInterval/setTimeout（rAF 帧设施自续 + 节流自续——#155 先例）。
     // 判据剥注释口径（#107 轮 D：注释文本不救活判据）。
     const usageZone = stripComments(
-      mainSrc.slice(mainSrc.indexOf("const usageArcCounter"), mainSrc.indexOf("function handleUsageInfo"))
+      usageMeterSrc.slice(usageMeterSrc.indexOf("const usageArcCounter"), usageMeterSrc.indexOf("function handleUsageInfo"))
     );
     expect(usageZone).not.toMatch(/setInterval|setTimeout/); // 弧追赶域零定时器（rAF 帧设施）
     expect(usageZone).toContain("requestAnimationFrame");

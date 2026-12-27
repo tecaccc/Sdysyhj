@@ -4,12 +4,41 @@
 // （jsx/NODE_ENV define/minify 链随之退役），回归宿主 + 经典面板双入口（v0.1.6 时代形态）。
 
 import { build, context } from "esbuild";
-import { mkdirSync } from "fs";
+import { mkdirSync, readFileSync, writeFileSync } from "fs";
 
 const watch = process.argv.includes("--watch");
 
+// 【批 N / R-68 拆分处置（TASK-084）】styles.css 域模块族构建期拼接（最小改动形态留痕）：
+// · 源 = webview/styles/ 域模块 11 件（按本注释节边界切分——token 基础/消息面板/输入框面/…），
+//   拼接序 = STYLE_MODULES 数组单源（与 test/unit/webview-split-guard.test.ts R-68 锚定序一致）；
+// · 产物 = webview/styles/styles.css 生成物：拼接产物与拆分前原文件逐字节等价（守恒断言 =
+//   split-guard 测试「生成物 == 模块拼接」+ 构建输出 media/main.css 等价性 diff 自证）。
+// · 形态抉择：本管线 CSS 经 esbuild JS 副作用导入入包（非单文件直拷贝），@import 链虽可行
+//   但 ~40 份既有单测直接读 webview/styles/styles.css 断言内容——构建期 concat 为零消费面
+//   重锚的最小改动方案（HTML 多 link 需动 CSP/nonce 面更大，弃）。
+// · 纪律：styles.css 为生成物禁手改（改模块后重跑 npm run build）；watch 模式注记——esbuild
+//   只跟踪 import 图内文件（styles.css），模块文件不在图内，watch 中改模块需重跑 build
+//   （split-guard「生成物新鲜度」断言对陈旧生成物判红兜底）。
+const STYLE_MODULES = [
+  "webview/styles/tokens.css",
+  "webview/styles/messages.css",
+  "webview/styles/composer.css",
+  "webview/styles/composerInteractions.css",
+  "webview/styles/syntaxTheme.css",
+  "webview/styles/toolcardsTyped.css",
+  "webview/styles/headerMenus.css",
+  "webview/styles/shellPassthrough.css",
+  "webview/styles/settingsScreen.css",
+  "webview/styles/visualPolish.css",
+  "webview/styles/inputFace.css",
+];
+function concatStyleModules() {
+  writeFileSync("webview/styles/styles.css", STYLE_MODULES.map((p) => readFileSync(p, "utf8")).join(""));
+}
+
 mkdirSync("dist", { recursive: true });
 mkdirSync("media", { recursive: true });
+concatStyleModules();
 
 const extensionOptions = {
   entryPoints: ["src/extension.ts"],

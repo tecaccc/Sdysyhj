@@ -1,0 +1,638 @@
+/* ---------- 内容列（FR-CHAT-10 ①） ---------- */
+/* 消息区与输入区（含底部模型选择器与上下文用量行）共享同一内容列：
+   最大宽度 960px，水平居中（左右外边距 auto），面板更宽时两侧留白相等。
+   Issue 107 头部入列：#header-col 同源第四消费面（三列同基准对齐——头部内容列化，
+   底边线保持全宽——列级对齐与面板级分隔线分层）。 */
+
+.content-col {
+  max-width: 960px;
+  margin-left: auto;
+  margin-right: auto;
+  width: 100%;
+}
+
+/* ---------- 头部（FR-CHAT-08 状态区） ---------- */
+
+#header {
+  /* Issue 107 头部内容列化：宽度对齐交给内层 .content-col（#header-col，960px 同源）——
+     头部元素与消息列/输入列三列同基准；本规则保留面板级视觉（padding + 全宽底边线 + 背景）。 */
+  padding: var(--sd-gap);
+  border-bottom: 1px solid var(--sd-border);
+  background: var(--sd-bg);
+  /* Issue 115 头部 sticky 化（Issue 103 统一滚动容器的「sticky 二期」补课——任务单当年留
+     「头部入流随滚（sticky 二期）」未做，长会话头部随滚离场、设置钮须滚顶才可达——人类实机
+     反馈「必须滚动到最上方才可以点击配置按钮」）。top:0 锚视口顶缘，滚动流从头部底边线下方
+     穿行；实底背景 + 全宽底边线（上方既有声明）天然满足 sticky 遮流条件。z-index 30 高于
+     流内内容与弹层（#sessions-menu z20 在头部层叠上下文内随头部整体浮起）。短会话零滚动
+     范围 = sticky 恒等价于原位（零观感差）；Issue 103 两原始诉求（两列恒宽、滚动条贯穿全高）
+     原样保持——#app-shell 仍是唯一滚动容器。 */
+  position: sticky;
+  top: 0;
+  z-index: 30;
+}
+
+.header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sd-gap);
+  /* Issue #83：行盒 28px 校准——#73 图标钮 28×28 落地后行盒未重校（24px 字符钮时代遗留值）；
+     容纳按钮高，消除行盒/按钮高度差（107 列化后单行独用，行韵律口径保持）。
+     【批 M4/161 重锚】密度从字号派生：28px 字面 → --sd-ctl-h（13px 基号零漂移，基号一动等比）。 */
+  min-height: var(--sd-ctl-h);
+}
+
+/* Issue #83：双钮水平排布显式化——.header-actions button 的 display:grid 为块级外观，
+   容器无规则时按钮在块化的 span 内纵向堆叠（人类报障「保持水平」）；显式 inline-flex 行向
+   容器 + 居中对齐，双钮 28×28 恒水平并列且与行盒中线共线（gap 走 xs 档——钮间分离度
+   与#73 前字符钮 padding 间距观感同档）。 */
+.header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sd-space-xs);
+  /* Issue #86：弹层定位祖先（#sessions-menu 头部向下锚定的 containing block——
+     #input-bottom 对 #model-menu/#send-mode-menu 同构口径）。 */
+  position: relative;
+}
+
+.session-name {
+  font-weight: var(--sd-font-semibold);
+  /* Issue #83：行高 28px 校准——13px/600 行内文字与 28px 行盒/按钮中线视觉共线
+     （ellipsis 截断不受影响——单行 line-box 高度即行盒）。
+     【批 M4/161 重锚】密度从字号派生：28px 字面 → --sd-ctl-h（同 .header-row 档）。 */
+  line-height: var(--sd-ctl-h);
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-name:hover {
+  text-decoration: underline;
+}
+
+/* Issue #73 头部入口收敛：字符钮（＋/⚙/🕘 字面）退役 → 图标钮规格（内联 SVG 13×13 渲染、
+   currentColor 单色；#btn-history 随退役删除——侧栏为唯一会话导航界面，QuickPick 走命令通道）。
+   28×28 命中区 + grid 居中 + --sd-radius-sm；hover --sd-hover-fill、按压/焦点/fill 过渡走
+   #68/#71 既有单色交互族梯度（下方 hover 块与合并过渡块零新增语义）；字符钮的
+   font-size/padding 字面随按钮去文字性退役（组件规则域 --sd-font-xl 消费面同步收缩）。
+   Issue 119 命中面收窄：后代形态 → 子组合器（>）。#sessions-menu 弹层殿后挂 .header-actions
+   内，其后代选择器形态曾以 0,1,1 特异性波及 .session-item 行钮（0,1,0）——grid/28×28/
+   padding:0 压塌行钮 flex/width:100%/6px 10px 自声明（当前/高亮态 background 亦被 transparent
+   覆盖）；> 限定三图标钮直系子代，行钮几何归 .session-item 域。
+   【批 M4/161 重锚】图标钮几何从字号派生：28×28 字面 → --sd-ctl-h 双轴（基号一动等比）。 */
+.header-actions > button {
+  background: transparent;
+  border: none;
+  color: var(--sd-fg);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  width: var(--sd-ctl-h);
+  height: var(--sd-ctl-h);
+  flex-shrink: 0;
+  padding: 0;
+  border-radius: var(--sd-radius-sm);
+}
+
+/* Issue 119：hover 面同口径子组合器收窄——后代形态（0,2,1）曾覆盖 .session-item:hover
+   选中态（0,2,0 selection-bg）；弹层行钮 hover 归 .session-item:hover 域。 */
+.header-actions > button:hover {
+  background: var(--sd-hover-fill);
+}
+
+/* Issue 107 状态行整行退役：.status-line 规则随 #status-line DOM/监听全删（idle 态「空闲」
+   占行噪音退役——运行态由发送钮双态（#77）承载；实时 tok/s 并入用量指示 hover title，
+   承接实现 = webview/main.ts usageTitleText 聚合段）。 */
+
+/* ---------- 消息流 ---------- */
+
+#messages {
+  /* Issue 103（统一滚动容器）：内层滚动退役——flex:1 与 overflow-y:auto 随滚动容器上移
+     至 #app-shell（唯一滚动容器口径）退役，内容自然高度、#messages-col 恒 content-col；
+     两列有效宽恒等与滚动条贯穿全高由壳层滚动一解承接。padding 保持（滚动流内边距
+     语义不变；flex:1 退役后输入区/队列/草稿行增高不再压缩正文区——溢出场景随流扩展）。
+     Issue 115（sticky 双锚补课）：flex:1 条件性恢复（不带 overflow——内层滚动双退口径
+     不回潮）：短/空会话自由空间由本区吸收（输入区结构上贴视口底，杜绝「输入框悬在
+     页面上部、下方大片死白」的 Issue 103 派生观感）；长会话 min-content 守卫使本区恒内容高，
+     flex:1 无感（溢出随流扩展语义零漂移）。 */
+  padding: var(--sd-gap);
+  flex: 1;
+}
+
+.message {
+  /* Issue #70 ③密度重调：消息垂直韵律 12px → 10px 0（与 #69 行高 1.7 联调点——行高增大后
+     收紧块间距，复合观感见任务单 §3）；.shell-result-card 同韵律角色同值（消息流块统一口径） */
+  margin: 10px 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* FR-CHAT-10 ④：用户消息右对齐、气泡包裹；助手消息左对齐、无气泡 */
+
+.message-user {
+  align-items: flex-end;
+}
+
+.message-assistant {
+  align-items: flex-start;
+}
+
+/* FR-CHAT-10 ⑤：时间戳（HH:mm）替代 User/Assistant 角色前缀 */
+
+.message-time {
+  font-size: var(--sd-font-sm);
+  /* Issue #87 ③：小字号标签面字距收紧（时间戳面）。 */
+  letter-spacing: var(--sd-letter-spacing);
+  opacity: 0.6;
+  margin-bottom: 2px;
+}
+
+/* Issue #71 ④动效体系：消息入场动画（sd-msg-enter）——实时到达消息（user_message/stream_start
+   构造路径）经 is-entering 类挂载入场（messages.ts 构造处一行 + fromUiMessage 静态构造移除）；
+   历史批量加载零动画（#71 验收①，避免整屏动画风暴）。内容到达节奏档 + --sd-ease-out 缓动；
+   动画一次即收尾（fill 默认 none，终态即元素自然态）；delta 重排仅重建 bodyEl 内块视图不触碰
+   根节点，不触发重播（R-37 热路径零新增，messages-render-budget 门禁在位）。
+   【批 M4/157 重锚】OS 偏好正向查询统一：动效声明全量迁入 no-preference 包裹（reduce 块
+   退役——OS 关动效即全熄）；【批 M4/156 重锚】时长/幅度收敛 token：320ms 档 + 6px 幅度
+   （160 幅度梯度重锚，原 0.32s/4px 字面退役）。 */
+@media (prefers-reduced-motion: no-preference) {
+  .message.is-entering {
+    animation: sd-msg-enter var(--sd-motion-msg-enter-duration) var(--sd-ease-out);
+  }
+}
+
+@keyframes sd-msg-enter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--sd-motion-msg-enter-y));
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.message-user .message-body {
+  /* Issue #68 ①色彩重量级：用户气泡重定向 --sd-input-bg → 派生层 --sd-user-tint
+     （accent 6% + bg 轻染，替重实色 input 底） */
+  background: var(--sd-user-tint);
+  border-radius: var(--sd-radius-lg);
+  /* Issue #70 ③密度重调：气泡 6px 10px → 10px 14px（呼吸感）；圆角 8px 收编 lg 档不改值 */
+  padding: 10px 14px;
+  max-width: 85%;
+}
+
+/* #D-10/Issue #36（方案 1）：.message-assistant 为 align-items: flex-start，.message-body
+   横向 shrink-to-fit（原 max-width: 100% 仅设上限不设定宽），块级 .toolcard 宽度随
+   args/summary 内容长短漂移（短内容半截、长内容整行）。定宽 width: 100% 后正文与
+   工具卡同列对齐：短内容卡片不再半截；.toolcard-summary 在定宽下 flex:1 +
+   overflow:hidden/ellipsis 照常截断长内容。不用方案 2（align-self: stretch 只拉卡片
+   不拉正文，正文 shrink-to-fit 残余仍在）。 */
+.message-assistant .message-body {
+  width: 100%;
+}
+
+/* Issue #69 ②排版体系：正文行高 1.7 + 字距微调 .01em（正文可读性双联，正文面统一口径）。 */
+.message-body {
+  line-height: var(--sd-line-height-body);
+  letter-spacing: var(--sd-letter-spacing);
+}
+
+.md > *:first-child {
+  margin-top: 0;
+}
+
+.md > *:last-child {
+  margin-bottom: 0;
+}
+
+.md pre.code-block,
+.thinking-text,
+.toolcard-args,
+.toolcard-output {
+  background: var(--sd-code-bg);
+  border-radius: var(--sd-radius-sm);
+  padding: 6px var(--sd-space-sm);
+  overflow-x: auto;
+  font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
+  /* Issue 106：代码文本面随 mono 基号（原 md 档直引 → --sd-font-mono-size；默认同值零漂移，
+     monospaceFontSize 配置独立可控）。 */
+  font-size: var(--sd-font-mono-size);
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin: var(--sd-space-xs) 0;
+}
+
+.md code {
+  font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
+  background: var(--sd-code-bg);
+  border-radius: var(--sd-radius-sm);
+  padding: 1px var(--sd-space-xs);
+}
+
+.md pre.code-block code {
+  background: transparent;
+  padding: 0;
+}
+
+.md a {
+  color: var(--sd-link);
+}
+
+.md table {
+  border-collapse: collapse;
+}
+
+.md th,
+.md td {
+  border: 1px solid var(--sd-border-strong);
+  padding: var(--sd-space-xs) var(--sd-space-sm);
+}
+
+/* ---------- thinking 折叠（FR-CHAT-03） ---------- */
+
+.blk-thinking {
+  margin: var(--sd-space-xs) 0;
+}
+
+/* Issue #47：头部三段 span 与 .toolcard-head 同构（icon+label+snippet）。display:flex 与
+   toolcard-head 同机制——原生 <summary> disclosure marker 在 flex 容器上不渲染（去 flex 变异即
+   复现原生箭头；test/unit/messages-visual.test.ts 静态断言红点锚定）。零字面 ▸/💭，标签中文。 */
+.thinking-summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: var(--sd-font-md);
+  user-select: none;
+}
+
+/* 图标容器（气泡轮廓 SVG，13×13）：inline-flex 垂直居中，与 .toolcard-icon 同构。 */
+.thinking-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+/* 标签维持原头部轻量权重（流式态「思考中…」携 .status-running 黄，终稿态「思考过程」）。 */
+.thinking-label {
+  opacity: 0.75;
+  flex-shrink: 0;
+}
+
+/* 终稿首行摘要：截断机制对齐 .toolcard-summary（定宽列内 ellipsis）；流式态为空。 */
+.thinking-snippet {
+  opacity: 0.8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+
+.thinking-text {
+  opacity: 0.8;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+/* ---------- 工具调用卡片（FR-CHAT-04） ---------- */
+
+.blk-toolcall {
+  margin: var(--sd-space-xs) 0;
+}
+
+.toolcard {
+  /* Issue #68 ①色彩重量级：边框重定向 --sd-border → --sd-border-subtle（既有派生层 64% 降重） */
+  border: 1px solid var(--sd-border-subtle);
+  border-radius: var(--sd-radius-sm);
+  overflow: hidden;
+}
+
+.toolcard-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  /* Issue #70 ③密度重调：卡头 4px 8px → 5px 10px */
+  padding: 5px 10px;
+  font-size: var(--sd-font-md);
+  background: var(--sd-tool-surface);
+  user-select: none;
+}
+
+.toolcard-name {
+  font-weight: var(--sd-font-semibold);
+  font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
+}
+
+/* Issue #47：🔧 emoji → 内联 SVG 扳手（currentColor stroke，主题自适应）；容器 inline-flex
+   垂直居中 13×13 图标（发送按钮先例同视觉语言）。#88：扳手降为兑底，按 toolName 分派
+   （bash 终端/read 文档/edit 笔/write 新建/grep·find 放大镜/ls 文件夹）。状态图标与
+   #D-10 定宽布局不动（状态图标 #96 SVG 化见 .toolcard-status）。 */
+.toolcard-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.toolcard-summary {
+  opacity: 0.8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
+}
+
+/* Issue #96（U-05）状态图标 SVG 化：图标段（statusIcon：running 旋转盘/对勾/叉/停止）
+   + 文案段行内排布（gap 代偿原字面空格，xs 档 token）；色随 .status-* 色系 currentColor（主题自适应）。 */
+.toolcard-status {
+  /* Issue #87 ③：小字号标签面字距收紧（卡头 status 面）。 */
+  letter-spacing: var(--sd-letter-spacing);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sd-space-xs);
+  flex-shrink: 0;
+  font-size: var(--sd-font-sm);
+}
+
+/* Issue #96（U-05）：running 旋转盘动画（1s 线性匀速）；静态降级 = 157 正向包裹缺位
+   （OS/宿主关动效即静态圆盘轮廓 + 「进行中」文案仍自述语义，#48 口径保持）。 */
+@keyframes sd-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sd-spin {
+    animation: sd-spin var(--sd-motion-spin-cycle) linear infinite;
+  }
+}
+
+.status-running {
+  color: var(--sd-warning);
+}
+
+.status-success {
+  color: var(--sd-success);
+}
+
+.status-error {
+  color: var(--sd-error);
+}
+
+.status-aborted {
+  opacity: 0.7;
+}
+
+.toolcard-body {
+  /* Issue #70 ③密度重调：卡内距 6px 8px → 8px 10px（8px 收编 sm 档不改值） */
+  padding: var(--sd-space-sm) 10px;
+}
+
+.toolcard-section-label {
+  font-size: var(--sd-font-xs);
+  /* Issue #87 ③：小字号标签面字距收紧（节标签面）。 */
+  letter-spacing: var(--sd-letter-spacing);
+  opacity: 0.65;
+  text-transform: uppercase;
+  margin-top: var(--sd-space-xs);
+}
+
+.toolcard-copy {
+  background: var(--sd-btn-secondary);
+  color: var(--sd-btn-secondary-fg);
+  border: none;
+  border-radius: var(--sd-radius-sm);
+  padding: var(--sd-space-xs) 10px;
+  cursor: pointer;
+  font-size: var(--sd-font-sm);
+  margin-top: 6px;
+}
+
+.toolcard-copy:hover {
+  background: var(--sd-btn-secondary-hover);
+}
+
+/* ---------- 其他标记 ---------- */
+
+/* Issue 159（批 M4）：流式光标非对称眨眼——快熄慢亮（非 50/50 对称，更拟真：
+   亮 50% → 0.4% 周期内快熄 → 烟持至 90% → 10% 周期慢亮；关键帧百分比即非对称断言面）。
+   时长 token 化（--sd-motion-cursor-cycle；#71 时代 blink 1s step-end 对称形态退役）。 */
+.stream-cursor {
+  display: inline-block;
+  color: var(--sd-fg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .stream-cursor {
+    animation: sd-cursor-blink var(--sd-motion-cursor-cycle) linear infinite;
+  }
+}
+
+@keyframes sd-cursor-blink {
+  0%, 50% {
+    opacity: 1;
+  }
+
+  50.4% {
+    opacity: 0;
+  }
+
+  90% {
+    opacity: 0;
+  }
+
+  100% {
+    opacity: 1;
+  }
+}
+
+/* Issue #53 阶段三:assistant 流式尾部三点 pulse(工作指示动效;终态由 JS 清除节点)。
+   【批 M4/156 重锚】时长收敛 token（--sd-motion-pulse-cycle）+【157 重锚】正向包裹。 */
+.stream-pulse-dots {
+  display: inline-block;
+  margin-left: 2px;
+  color: var(--sd-fg-muted);
+  letter-spacing: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .stream-pulse-dots {
+    animation: stream-pulse var(--sd-motion-pulse-cycle) ease-in-out infinite;
+  }
+}
+
+@keyframes stream-pulse {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+
+/* Issue #53 阶段三:附件 chip 行(Composer 上下文可视化;发送时展开为正文文本) */
+/* Issue #94（U-03）：行迁「壳之上」族位（#input-col 内、.input-shell 之前——DOM 序由
+   main.ts 注入；行内不再与 textarea 行向争宽）+ 收缩面 min-width:0（窄面板可收缩不溢出）。 */
+.att-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sd-space-xs);
+  align-items: center;
+  margin-bottom: var(--sd-space-xs);
+  min-width: 0;
+}
+
+.att-chip {
+  /* Issue #87 ④：控件 chip 行高 UI 档（1.4）。 */
+  line-height: var(--sd-leading-ui);
+  /* Issue #87 ⑤：chip 文本 UI 字重 500（与正文 400 形成层级）。 */
+  font-weight: var(--sd-font-medium);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sd-space-xs);
+  padding: 1px var(--sd-space-sm);
+  border-radius: 999px;
+  font-size: var(--sd-font-sm);
+  color: var(--sd-fg);
+  background: var(--sd-hover-fill);
+  border: 1px solid var(--sd-border-subtle);
+}
+
+.att-chip .att-chip-x {
+  cursor: pointer;
+  color: var(--sd-fg-muted);
+  font-weight: bold;
+}
+
+.att-chip .att-chip-x:hover {
+  color: var(--sd-error);
+}
+
+/* Issue #53 阶段三:粘贴折叠徽标(阈值 sdysyhj.pasteBadgeThreshold,默认 15,0=关闭) */
+.paste-badge {
+  /* Issue #87 ③：小字号标签面字距收紧（徽标面）。 */
+  letter-spacing: var(--sd-letter-spacing);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sd-space-xs);
+  padding: var(--sd-space-xs) 10px;
+  border-radius: 999px;
+  font-size: var(--sd-font-sm);
+  color: var(--sd-fg-muted);
+  background: var(--sd-hover-fill);
+  border: 1px solid var(--sd-border-subtle);
+  cursor: pointer;
+  margin-bottom: var(--sd-space-xs);
+  user-select: none;
+}
+
+/* Issue #96（U-05）：消息级标记行图标 + 文案行内排布（停止/警示 SVG，随既有色系 currentColor）。 */
+.aborted-marker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  opacity: 0.75;
+  font-size: var(--sd-font-md);
+  margin-top: var(--sd-space-xs);
+}
+
+.message-error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sd-error);
+  font-size: var(--sd-font-md);
+  margin-top: var(--sd-space-xs);
+}
+
+/* Issue 125：运行错误 hint 承接行——弹出卡退役面（修复指引并入消息内错误行 muted 次行，
+   FR-CHAT-07 修复指引不随卡退役弱化；DOM 由 main.ts applyRunErrorHint 终稿后处理注入）。 */
+.message-error-hint {
+  color: var(--sd-fg-muted);
+  font-size: var(--sd-font-sm);
+  margin-top: var(--sd-space-xs);
+}
+
+/* ---------- 错误/提示区（FR-CHAT-07） ---------- */
+
+#errors {
+  max-height: 30vh;
+  overflow-y: auto;
+  padding: 0 var(--sd-gap);
+}
+
+.error-card {
+  position: relative;
+  border: 1px solid var(--sd-error-border);
+  background: var(--sd-error-bg);
+  border-radius: var(--sd-radius-sm);
+  padding: 6px 26px 6px var(--sd-space-sm);
+  margin: var(--sd-space-xs) 0;
+  font-size: var(--sd-font-md);
+}
+
+/* Issue #96（U-05）：错误卡标题行——警示 SVG + 文案行内排布（随 .error-card 错误色 currentColor）。 */
+.error-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.error-hint {
+  opacity: 0.9;
+  margin-top: var(--sd-space-xs);
+}
+
+.error-dismiss {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: var(--sd-fg);
+  font-size: var(--sd-font-xl);
+}
+
+.toast {
+  background: var(--sd-toast-bg);
+  border-radius: var(--sd-radius-sm);
+  padding: var(--sd-space-xs) 10px;
+  margin: var(--sd-space-xs) 0;
+  font-size: var(--sd-font-md);
+}
+
+.banner {
+  display: flex;
+  align-items: center;
+  gap: var(--sd-space-sm);
+  flex-wrap: wrap;
+  border: 1px solid var(--sd-warning-border);
+  background: var(--sd-warning-bg);
+  border-radius: var(--sd-radius-sm);
+  padding: 6px var(--sd-space-sm);
+  margin: var(--sd-space-xs) 0;
+  font-size: var(--sd-font-md);
+}
+
+/* Issue #96（U-05）：横幅文本段——警示 SVG + 文案行内排布（随横幅警示色 currentColor）。 */
+.banner-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.banner button {
+  border: none;
+  border-radius: var(--sd-radius-sm);
+  padding: var(--sd-space-xs) 10px;
+  cursor: pointer;
+  background: var(--sd-btn-secondary);
+  color: var(--sd-btn-secondary-fg);
+}
+

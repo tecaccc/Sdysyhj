@@ -1,0 +1,173 @@
+/* ---------- Issue #71 ④动效体系：悬停质感——交互态梯度消费 + 交互族过渡统一 ---------- */
+/* ①遗留 token 激活：hover-fill（7%，#68 已消费 18 面）→ pressed-fill（13%，按下态）→
+   focus-fill（16%，键盘焦点态）单色 fill 三档梯度；:active 消费面 = #68 分派同族 18 交互选择器
+   全量（含非按钮 chip/条目——按压链上皆可达），:focus-visible 仅落原生焦点可达面（button/select
+   与 tabindex 可焦面 22 面，chip 为 span/div 不可焦故不列——零死选择器，R-51 死 CSS 口径；
+   Issue 100（U-09）：14 → 22 面，主操作钮/计量表/设置屏三钮/工具卡双钮/错误消除钮 8 面补齐；
+   注：issue 号无井号前缀书写——三位数字与设置屏区段零裸色扫描的 hex 启发式撞形）；
+   大块列表选中态（selection-bg 白名单）不劫持——:active/:focus-visible 为瞬时反馈态，选中语义承载不变。 */
+
+/* 【批 M4/157 重锚】交互族过渡迁入正向包裹（同节 reduce 块退役——#48 口径转正向缺位）。
+   交互族过渡统一 fast 档：fill/前景色切换 60ms 缓入（60ms 跨组件手感一致，#71 验收锚）。 */
+@media (prefers-reduced-motion: no-preference) {
+  .header-actions button,
+  .att-chip,
+  .paste-badge,
+  .model-selector,
+  .steer-chip,
+  #btn-aside,
+  .queue-item,
+  .queue-btn,
+  .draft-item-text,
+  .draft-btn,
+  .session-item,
+  #btn-compact,
+  .shell-include-toggle,
+  .shell-output-clear,
+  .settings-scope-btn,
+  .settings-reset,
+  .settings-segment {
+    transition: background-color var(--sd-transition-fast), color var(--sd-transition-fast);
+  }
+}
+
+.header-actions button:active,
+.att-chip:active,
+.paste-badge:active,
+.model-selector:active,
+.steer-chip:active,
+#btn-aside:not(:disabled):active,
+.queue-item:active,
+.queue-btn:active,
+.draft-item-text:active,
+.draft-btn:active,
+.session-item:active,
+#btn-compact:not(:disabled):active,
+.shell-include-toggle:active,
+.shell-output-clear:active,
+.settings-scope-btn:not(:disabled):active,
+.settings-reset:active,
+.settings-segment:active {
+  background: var(--sd-pressed-fill);
+}
+
+.header-actions button:focus-visible,
+.model-selector:focus-visible,
+.steer-chip:focus-visible,
+#btn-aside:not(:disabled):focus-visible,
+.queue-btn:focus-visible,
+.draft-btn:focus-visible,
+.session-item:focus-visible,
+#btn-compact:not(:disabled):focus-visible,
+.shell-include-toggle:focus-visible,
+.shell-output-clear:focus-visible,
+.settings-scope-btn:not(:disabled):focus-visible,
+.settings-reset:focus-visible,
+.settings-segment:focus-visible,
+/* Issue 100（U-09；issue 号无井号前缀书写——三位数字与设置屏零裸色扫描 hex 启发式撞形）：
+   缺口补齐 8 面（清单 14 → 22）——主操作钮 #btn-send（#input-bottom 同排
+   Tab 序焦点反馈一致率 2/4 收敛）/ #usage-line（tabindex=0 可焦面）/ 设置屏三钮
+   （head/browse/stepper）/ 工具卡双钮（copy/fold-toggle）/ 错误卡消除钮 .error-dismiss；
+   逐选择器 grep 亲证对应元素真实在位（main.ts / render/messages.ts / chatPanel 模板），
+   零死选择器口径维持（R-51）。 */
+#btn-send:focus-visible,
+#usage-line:focus-visible,
+.settings-head-btn:focus-visible,
+.settings-browse-btn:focus-visible,
+.settings-stepper-btn:focus-visible,
+.toolcard-copy:focus-visible,
+.toolcard-fold-toggle:focus-visible,
+.error-dismiss:focus-visible {
+  background: var(--sd-focus-fill);
+}
+
+/* 本节新面动效已随 157 正向包裹收编（reduce 块退役）。 */
+
+/* ---------- 批 M3b（渲染升级内容面；Issue 号无 # 裸写——避三位 hex 误伤，toolcards-batchC 先例） ---------- */
+
+/* Issue 150（批 M3b）：稳定段提交块行数占位（data-lines 同构——--sd-lines 驱动 min-height 下限；
+   低估形态零副作用（下限不生效），高估形态预留生效——流式后续内容高度预估，滚动不跳；
+   行高口径 = 正文档 --sd-line-height-body × 1em（块内字号基元）。 */
+.md > [data-lines] {
+  min-height: calc(var(--sd-lines, 1) * var(--sd-line-height-body) * 1em);
+}
+
+/* Issue 173（批 K）：尾段容器级 ::after 行数占位退役（原 .md[data-tail-lines]::after ——
+   换行数代理与尾段实渲染内容双重计入：逐帧随换行步进膨胀/块提交时整体塌缩，跟随滚动硬设
+   scrollTop 即把该振荡放大为视口反复上跳，173 根因二）。收紧后语义 = 尾段实渲染内容自持
+   高度（块提交对同文本重解析高度等价，零断崖）；稳定块 data-lines 下限（上行规则）保持。 */
+
+/* Issue 150（批 M3b）：新提交块 reveal 入场 +【批 M4 160】词分区错峰参数化：
+   时长收敛 token（--sd-motion-reveal-duration，100ms 值不变）+ animation-delay 携
+   --sd-reveal-delay（messages.ts 按词分区水位线逐块注入：48 词/区、区间 6ms、封顶
+   48ms）；fill-mode backwards（延迟期间起始态生效——零提前闪现）。
+   【批 M4/157 重锚】正向包裹（reduce 块退役）。动画一次即收尾，类留存零重播。 */
+@media (prefers-reduced-motion: no-preference) {
+  .md-reveal {
+    animation: sd-md-reveal var(--sd-motion-reveal-duration) var(--sd-ease-out) backwards;
+    animation-delay: var(--sd-reveal-delay, 0ms);
+  }
+}
+
+@keyframes sd-md-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Issue 152（批 M3b）：表格 CJK 列宽（markdown.ts <colgroup> 逐列 --sd-col-min 单变量——消毒钩子
+   精确最小放行；min-height 占位不设上限，封顶由渲染器 16ch 计入变量）。 */
+.md table col {
+  min-width: var(--sd-col-min);
+}
+
+/* Issue 153（批 M3b）：工作区路径链接（非白名单 href → data-file-path 可点 span；点色与正文链接
+   同源基调、下划线示意可点，零外链拉取）。 */
+.md-file-link {
+  color: var(--sd-accent);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Issue 153（批 M3b）：图片省略占位（markdown 语法图片零 <img> 输出——零破图零外链拉取；
+   降调标签形态）。 */
+.md-img-omitted {
+  display: inline-block;
+  font-size: var(--sd-font-sm);
+  padding: 0 6px;
+  border: 1px solid var(--sd-border);
+  border-radius: var(--sd-radius-sm);
+  opacity: 0.75;
+  user-select: none;
+}
+
+/* Issue 154（批 M3b）：未知工具输出域 markdown 富渲染（表格/代码高亮——正文渲染管线同源排版；
+   已知工具原始输出语义零变化，bash 原始终端 pre 不动）。 */
+.toolcard-output-md {
+  font-size: var(--sd-font-md);
+  line-height: var(--sd-line-height-body);
+}
+
+.toolcard-output-md pre.code-block,
+.toolcard-output-md table {
+  margin: var(--sd-space-xs) 0;
+}
+
+/* Issue 155（批 M3b）：工具卡卡顿诚实标记（30s 无输出 stalled 子态——running 专属，状态机零
+   扩容；降调警示色 + 静态警示图标（JS 侧换 WARNING_ICON_D，旋转盘撤场——「跑了但没
+   响应」诚实信号）。 */
+.toolcard-status.toolcard-status-stalled {
+  color: var(--sd-warning);
+}
+
+/* 批 M3b 新面动效降级随 157 正向包裹收编（VS Code workbench.reduceMotion 在 webview 内
+   映射为 prefers-reduced-motion 媒体特性；宿主开关第二层 = body.sd-motion-off 类，
+   见上方批 M4 宿主开关节——两层双通道覆盖）。 */
+
+

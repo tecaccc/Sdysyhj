@@ -1,0 +1,352 @@
+/* ---------- Issue #59：聊天面板内置设置屏（webview 路由页；--sd-* token 引用零裸色） ----------
+   路由形态：#chat-main 内 section（头部/侧栏保留导航，消息/错误/输入三列由 JS hidden 隐藏）；
+   控件形态 = Issue #60 升级面：enum 分段按钮组（选中态 accent）/ 数字步进器（−/＋ + 数值域）/
+   piPath 路径行（文本框 + 浏览钮）/ thinkingDefault combobox（datalist 实拉建议面）。 */
+
+#settings-screen {
+  /* Issue 103（统一滚动容器）：设置路由页随壳层滚动流——flex:1/min-height:0/
+     overflow-y:auto 内层滚动退役（#app-shell 唯一滚动容器口径收敛到路由页；短内容
+     自然高度、长内容随壳层滚动，设置屏自身不再产生第二条布局滚动条）。 */
+  display: flex;
+  flex-direction: column;
+  padding: var(--sd-gap);
+  background: var(--sd-bg);
+}
+
+/* display 覆盖须显式恢复 hidden 语义（UA display:none 会被本规则覆盖——.steer-chip 反面教训） */
+#settings-screen[hidden] {
+  display: none;
+}
+
+.settings-col {
+  display: flex;
+  flex-direction: column;
+  /* Issue #70 ③密度重调：设置屏 section 间 8px → 20px（lg 档，分组呼吸感） */
+  gap: var(--sd-space-lg);
+}
+
+.settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sd-gap);
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--sd-border);
+}
+
+.settings-title {
+  font-size: var(--sd-font-lg);
+  font-weight: var(--sd-font-semibold);
+  flex-shrink: 0;
+}
+
+.settings-head-actions {
+  display: flex;
+  gap: var(--sd-space-xs);
+  flex-shrink: 0;
+}
+
+.settings-head-btn {
+  background: var(--sd-btn-secondary);
+  color: var(--sd-btn-secondary-fg);
+  border: none;
+  border-radius: var(--sd-radius-sm);
+  font-size: var(--sd-font-sm);
+  padding: var(--sd-space-xs) var(--sd-space-sm);
+  cursor: pointer;
+}
+
+.settings-head-btn:hover {
+  background: var(--sd-btn-secondary-hover);
+}
+
+.settings-scope-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.settings-scope-label {
+  font-size: var(--sd-font-sm);
+  color: var(--sd-fg-muted);
+}
+
+.settings-scope-btn {
+  background: var(--sd-chip-bg);
+  color: var(--sd-chip-fg);
+  border: 1px solid var(--sd-chip-border);
+  border-radius: 999px;
+  font-size: var(--sd-font-sm);
+  padding: 1px 10px;
+  cursor: pointer;
+}
+
+.settings-scope-btn:hover:not(:disabled) {
+  background: var(--sd-hover-fill);
+}
+
+.settings-scope-btn[aria-pressed="true"] {
+  background: var(--sd-selection-bg);
+  color: var(--sd-selection-fg);
+  border-color: var(--sd-accent);
+}
+
+.settings-scope-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.settings-scope-note {
+  font-size: var(--sd-font-xs);
+  color: var(--sd-fg-muted);
+}
+
+/* Issue #96（U-05）：错误态镜像行（设置屏）——警示 SVG + 文案行内排布；非错误态零图标零占位。 */
+.settings-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--sd-font-sm);
+  color: var(--sd-fg-muted);
+}
+
+.settings-status-error {
+  color: var(--sd-error);
+}
+
+.settings-group-label {
+  font-size: var(--sd-font-xs);
+  color: var(--sd-fg-faint);
+  padding: var(--sd-space-xs) 0 var(--sd-space-xs);
+  user-select: none;
+}
+
+.settings-row {
+  display: flex;
+  flex-direction: column;
+  /* Issue #70 ③密度重调：行内 gap 3px → 4px（xs 档）；行距 6px 8px → 10px 12px（md 档） */
+  gap: var(--sd-space-xs);
+  padding: 10px var(--sd-space-md);
+  border: 1px solid var(--sd-border-subtle);
+  border-radius: var(--sd-radius);
+  background: var(--sd-surface);
+}
+
+.settings-row-main {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sd-space-sm);
+}
+
+.settings-row-label {
+  font-size: var(--sd-font-md);
+  font-weight: var(--sd-font-medium);
+}
+
+.settings-scope-badge {
+  font-size: var(--sd-font-xs);
+  /* Issue #87 ③：小字号标签面字距收紧（scope 徽标面）。 */
+  letter-spacing: var(--sd-letter-spacing);
+  color: var(--sd-fg-muted);
+  border: 1px solid var(--sd-border-subtle);
+  border-radius: 999px;
+  padding: 0 6px;
+  flex-shrink: 0;
+}
+
+.settings-scope-badge[data-scope="workspace"] {
+  color: var(--sd-accent);
+  border-color: var(--sd-accent);
+}
+
+.settings-scope-badge[data-scope="global"] {
+  color: var(--sd-fg);
+  border-color: var(--sd-border);
+}
+
+.settings-row-desc {
+  font-size: var(--sd-font-sm);
+  color: var(--sd-fg-muted);
+}
+
+.settings-row-controls {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.settings-control {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 0;
+  background: var(--sd-input-bg);
+  color: var(--sd-input-fg);
+  border: 1px solid var(--sd-input-border);
+  border-radius: var(--sd-radius-sm);
+  font-family: var(--sd-font);
+  font-size: var(--sd-font-md);
+  padding: var(--sd-space-xs) 6px;
+}
+
+.settings-control:focus {
+  outline: none;
+  border-color: var(--sd-focus-border);
+}
+
+.settings-control-area {
+  font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
+  resize: vertical;
+}
+
+.settings-reset {
+  background: transparent;
+  border: none;
+  color: var(--sd-fg-muted);
+  cursor: pointer;
+  font-size: var(--sd-font-sm);
+  padding: var(--sd-space-xs) 6px;
+  border-radius: var(--sd-radius-sm);
+  flex-shrink: 0;
+}
+
+.settings-reset:hover {
+  background: var(--sd-hover-fill);
+  color: var(--sd-fg);
+}
+
+.settings-footnote {
+  font-size: var(--sd-font-sm);
+  color: var(--sd-fg-muted);
+  padding-top: var(--sd-space-xs);
+}
+
+/* ---------- Issue #60：设置屏行控件形态升级（分段/步进器/路径行；零裸色） ---------- */
+
+/* 分段按钮组：行内相连段（首尾圆角，中间直角）——选中态 accent（作用域选择器同色系） */
+.settings-segmented {
+  display: inline-flex;
+  flex: 0 0 auto;
+  border: 1px solid var(--sd-chip-border);
+  border-radius: var(--sd-radius-sm);
+  overflow: hidden;
+}
+
+.settings-segment {
+  background: var(--sd-chip-bg);
+  color: var(--sd-chip-fg);
+  border: none;
+  font-family: var(--sd-font);
+  font-size: var(--sd-font-sm);
+  padding: var(--sd-space-xs) 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.settings-segment + .settings-segment {
+  border-left: 1px solid var(--sd-chip-border);
+}
+
+.settings-segment:hover {
+  background: var(--sd-hover-fill);
+}
+
+.settings-segment[aria-checked="true"] {
+  background: var(--sd-selection-bg);
+  color: var(--sd-selection-fg);
+}
+
+/* 数字步进器：−/＋ 方钮 + 数值域（含 UA 微调钮隐藏——步进钮即唯一调节面） */
+.settings-stepper {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1px solid var(--sd-input-border);
+  border-radius: var(--sd-radius-sm);
+  overflow: hidden;
+  flex: 1;
+  min-width: 0;
+  max-width: 220px;
+}
+
+.settings-stepper-btn {
+  background: var(--sd-btn-secondary);
+  color: var(--sd-btn-secondary-fg);
+  border: none;
+  font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
+  font-size: var(--sd-font-md);
+  width: 26px;
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+}
+
+.settings-stepper-btn:hover {
+  background: var(--sd-btn-secondary-hover);
+}
+
+.settings-stepper-input {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 0;
+  width: 64px;
+  background: var(--sd-input-bg);
+  color: var(--sd-input-fg);
+  border: none;
+  border-left: 1px solid var(--sd-border-subtle);
+  border-right: 1px solid var(--sd-border-subtle);
+  font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
+  font-size: var(--sd-font-md);
+  padding: var(--sd-space-xs) 6px;
+  text-align: center;
+}
+
+.settings-stepper-input:focus {
+  outline: none;
+  border-color: var(--sd-focus-border);
+}
+
+.settings-stepper-input::-webkit-outer-spin-button,
+.settings-stepper-input::-webkit-inner-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+/* 路径行：文本框（主弹性） + 「浏览…」钮（内联紧凑钮） */
+.settings-path-wrap {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 0;
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-path-input {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.settings-browse-btn {
+  background: var(--sd-btn-secondary);
+  color: var(--sd-btn-secondary-fg);
+  border: 1px solid var(--sd-input-border);
+  border-left: none;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-top-right-radius: var(--sd-radius-sm);
+  border-bottom-right-radius: var(--sd-radius-sm);
+  font-size: var(--sd-font-sm);
+  padding: var(--sd-space-xs) 10px;
+  cursor: pointer;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.settings-browse-btn:hover {
+  background: var(--sd-btn-secondary-hover);
+}
+
+/* combobox（thinkingDefault）：输入面复用 .settings-control 原生形态，datalist 建议面 UA 承接 */
+

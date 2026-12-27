@@ -1,0 +1,534 @@
+/* ---------- Issue #85：插话模式自绘弹层（#send-mode-menu——combobox 面板入弹层族） ----------
+   弹层家族规格全量复用（#84 归位后单一真源）：背景 --sd-popover-bg 实色链 / 投影
+   --sd-shadow / 锚 bottom: calc(100% + 4px)（model-menu 同口径，横向锚 right:0——chip 居
+   底部行右半，left:0 的右半镜像）/ border-strong 描边 / #82 [hidden] 守卫自然生效。
+   行 = 侧栏条目同构（label + desc 两行；密度字面 6px/10px + 行内 gap 1px——#70 密度域零
+   新增档值）；hover/键盘高亮 = selection 选中态（.cmd-item/.session-item-active 同口径）；
+   当前项 ✓ 复用 .model-item-check（model-menu 家族标记规格）。 */
+
+.send-mode-menu {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  right: 0;
+  min-width: 220px;
+  max-width: 100%;
+  background: var(--sd-popover-bg);
+  border: 1px solid var(--sd-border-strong);
+  border-radius: var(--sd-radius-sm);
+  box-shadow: var(--sd-shadow);
+  z-index: 20;
+}
+
+.send-mode-item {
+  /* Issue #87 ④：菜单行行高 UI 档（1.4）。 */
+  line-height: var(--sd-leading-ui);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  color: var(--sd-fg);
+  cursor: pointer;
+  padding: 6px 10px;
+  font-size: var(--sd-font-md);
+  font-family: var(--sd-font);
+}
+
+.send-mode-item:hover,
+.send-mode-item-active {
+  background: var(--sd-selection-bg);
+  color: var(--sd-selection-fg);
+}
+
+.send-mode-item-label {
+  /* Issue #87 ⑤：菜单行名 UI 字重 500。 */
+  font-weight: var(--sd-font-medium);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.send-mode-item-desc {
+  font-size: var(--sd-font-xs);
+  color: var(--sd-fg-muted);
+}
+
+.model-menu {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 0;
+  min-width: 260px;
+  max-width: 100%;
+  max-height: 260px;
+  overflow-y: auto;
+  /* Issue #84：弹层家族实色化归位（背景/投影家族口径见 .cmd-menu 注记）。 */
+  background: var(--sd-popover-bg);
+  border: 1px solid var(--sd-border-strong);
+  border-radius: var(--sd-radius-sm);
+  box-shadow: var(--sd-shadow);
+  z-index: 20;
+}
+
+.model-item {
+  /* Issue #87 ④：菜单行行高 UI 档（1.4）。 */
+  line-height: var(--sd-leading-ui);
+  /* Issue #78：三区重排——主行（名/勾选 + 元信息 chip 组）与 provider 次行（flex-wrap +
+     desc 整行占位）；space-between 语义由 .model-item-chips（主行尾部）承接 */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sd-space-sm);
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  color: var(--sd-fg);
+  cursor: pointer;
+  padding: var(--sd-space-xs) var(--sd-space-sm);
+  font-size: var(--sd-font-md);
+}
+
+.model-item:hover {
+  background: var(--sd-selection-bg);
+  color: var(--sd-selection-fg);
+}
+
+/* Issue #97（U-06）：键盘导航高亮行（↑/↓ 环绕移动）——cmd-menu/file-menu 的 .cmd-item-active
+ * 同档 selection 底色（cmd-item:hover 合并块同构：hover 与键盘高亮同视觉档，零新增语义）。 */
+.model-item-active {
+  background: var(--sd-selection-bg);
+  color: var(--sd-selection-fg);
+}
+
+/* Issue #78：模型行主行（名/勾选标记 + 元信息 chip 组；次行 desc 整行置底）。 */
+.model-item-main {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sd-space-sm);
+  flex-basis: 100%;
+  min-width: 0;
+}
+
+/* Issue #78：模型行主行 name 列。Issue #95（U-04）：补 ellipsis 三件套
+   （overflow:hidden + text-overflow:ellipsis + min-width:0）——与同卡次行
+   .model-item-desc 同标（修复前仅 nowrap：长 id ≈288px > 菜单净宽 244px 横滚溢出），
+   全名兜底由 buildItem 的 title 承载（main.ts）。 */
+.model-item-name {
+  font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
+  font-weight: var(--sd-font-semibold);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+/* Issue 128：模型菜单行首 provider 品牌图标（.model-item-main 首子——webview 层手术注入）。
+ * .model-item 行与 main 均为 align-items: baseline 语境——纯图标 span 的 baseline = 底缘，
+ * align-self:center 兕底对齐文本视觉中线（model-item-chip-vision 行内图标同族机制）；
+ * flex-shrink:0 防长名行收缩挤压。 */
+.model-item-icon {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  flex-shrink: 0;
+}
+
+/* Issue #78：当前模型实心勾选标记（替换原 ✓ 文字前缀——标记样式类，主题色）。 */
+.model-item-check {
+  color: var(--sd-accent);
+  flex-shrink: 0;
+  user-select: none;
+}
+
+/* Issue #78：元信息 chip 组（上下文窗口 / IO 单价对 / 图片标记；缺省零 chip 零占位）。 */
+.model-item-chips {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sd-space-xs);
+  flex-shrink: 0;
+}
+
+.model-item-chip {
+  /* Issue #87 ③：小字号标签面字距收紧（元信息徽标面）。 */
+  letter-spacing: var(--sd-letter-spacing);
+  background: var(--sd-chip-bg);
+  color: var(--sd-chip-fg);
+  border: 1px solid var(--sd-chip-border);
+  border-radius: var(--sd-radius-sm);
+  font-size: var(--sd-font-xs);
+  font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
+  padding: 0 var(--sd-space-xs);
+  white-space: nowrap;
+}
+
+/* Issue #78：图片输入标记 chip（内联 SVG 图标——#73 emoji 四罪口径，currentColor 承色）。 */
+.model-item-chip-vision {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 1px; /* 行内极窄 1px（chip 内图标贴排，session-item-main gap 同口径） */
+  cursor: help;
+}
+
+/* Issue #80：菜单内行可看不可选（运行态锁定——视觉 62% 与 A-②/B-⑨ wait 态同口径；
+   点击拦截在 JS click 守卫：set_model 零派发 + toast）。 */
+.model-item-locked,
+.model-item[aria-disabled="true"] {
+  opacity: 0.62;
+  cursor: default;
+}
+
+.model-item-current .model-item-name {
+  opacity: 1;
+}
+
+/* Issue #78：次行 provider（muted 小字）——既有 desc 面收敛（name/reasoning 简注随行）。 */
+.model-item-desc {
+  opacity: 0.7;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex-basis: 100%;
+  min-width: 0;
+}
+
+/* Issue 175（裸号书写——styles.css 三位 hex 误伤口径）：运行中显式提示行（.model-note 族参照——
+   同 padding/字号面；全不透明完整可读：族 0.7 压暗不入本类——容器压暗退役后本行 = 行级锁定的
+   唯一原因解释源，警示色承「有意状态」）。 */
+.model-menu-locknote {
+  padding: 6px var(--sd-space-sm);
+  opacity: 1;
+  font-size: var(--sd-font-sm);
+  color: var(--sd-warning);
+}
+
+.model-note {
+  padding: 6px var(--sd-space-sm);
+  opacity: 0.7;
+  font-size: var(--sd-font-sm);
+}
+
+/* ---------- Issue #58 批次 A：Composer 交互深化（纯 webview 层七项；token 引用零裸色） ---------- */
+
+/* A-② 模型按钮运行中 wait 态（仅样式：cursor:wait + opacity .62；点击行为不变）。 */
+#model-selector.running {
+  cursor: wait;
+  opacity: 0.62;
+}
+
+/* Issue #77 合并单钮双态（#74 勘误增量）：独立 #btn-stop 整体退役——主规则/hover 浮盘/
+   disabled 压暗/data-stop-alignment 贴顶/stop-gutter 34px 让位全套删除（停止语义并入
+   #btn-send.running 域，见 #btn-send 节）；原 fast 档过渡（opacity/background-color
+   双属性）随钮退役，#btn-send 域不新设过渡（crossfade 零回归，#58 A-⑤ 口径维持）。
+   @keyframes btn-stop-pulse 保留——呼吸 1.6s 迁入 #btn-send.running（上方 #btn-send 节
+   启用 + reduce 块降级；键名保持，消费面唯一）。 */
+@keyframes btn-stop-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.12);
+  }
+}
+
+/* A-⑦ 搁置钮（图标钮，FR-CHAT-10③ 同口径）→ Issue #74 迁 #input-bottom 归队
+   （DOM 序：spacer → steer-chip → aside → send）；壳内并排让位（38px）随迁出退役；
+   空输入 disabled 40% 透明语义保留（A-⑦ 零语义变更）。
+   【批 M4/161 重锚】小钮命中区从字号派生：24×24 字面 → --sd-ctl-h-sm。 */
+#btn-aside {
+  border: none;
+  border-radius: var(--sd-radius-sm);
+  width: var(--sd-ctl-h-sm);
+  height: var(--sd-ctl-h-sm);
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+  background: transparent;
+  color: var(--sd-fg-muted);
+}
+
+#btn-aside:not(:disabled):hover {
+  background: var(--sd-hover-fill);
+  color: var(--sd-fg);
+}
+
+#btn-aside:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* A-③ 计量表 → Issue 109 圆形进度指示器照搬（参考源同源双口径：conic 28×28 圆 / SVG 双
+   circle pathLength=100——本仓取 SVG 双环形态）→ Issue 116 缩制（16×16 渲染：viewBox 16
+   盒 1:1 缩放，描边 stroke-width 2 有效像素即 2px——28px 时代有效描边 3.5px 的粗重感收敛；
+   codicon 同尺寸坐标系，行高回落行内其他元素同档）。线性填充条 + 常驻微文本对退役（severity
+   三档变色语义沿用：描边色切换 <75 accent / ≥75 warning / ≥90 error）；计量表可交互面保持
+   （#79：tabindex + cursor pointer + hover）。底环 muted 12%（空态满环示无数据——不闪 0
+   不杜撰）；进度环 dashoffset = (1-percent)*100（十二点起，rotate(-90)）。 */
+.usage-line {
+  cursor: pointer; /* Issue #79：可展开控制件（aria-expanded 承载态，点击开合信息卡） */
+}
+
+.usage-line:hover {
+  background: var(--sd-hover-fill);
+}
+
+.usage-ring {
+  display: block;
+}
+
+.usage-ring-track {
+  fill: none;
+  stroke: var(--sd-fg);
+  stroke-opacity: 0.12; /* 底环 muted 12% */
+  stroke-width: 2;
+}
+
+.usage-ring-fill {
+  fill: none;
+  stroke: var(--sd-accent);
+  stroke-width: 2;
+}
+
+/* 【批 M4/157 重锚】计量表填充过渡迁入正向包裹（输入区 reduce 块退役）。
+   Issue #71 ④过渡 token 化：fast 档（悬停/反馈语义；109 属性随形态迁移：宽度 → 弧长）。 */
+@media (prefers-reduced-motion: no-preference) {
+  .usage-ring-fill {
+    transition: stroke-dashoffset var(--sd-transition-fast);
+  }
+}
+
+.usage-ring-fill.usage-tier-warn {
+  stroke: var(--sd-warning);
+}
+
+.usage-ring-fill.usage-tier-error {
+  stroke: var(--sd-error);
+}
+
+/* Issue #79：用量信息卡（计量表点击展开；#input-bottom 内绝对定位置于行上方——model-menu
+   同口径弹层锚；行式明细 label+value 两列，缺省静默不渲染——不闪 0 不占位）。
+   卡宽度自适应：max-width 100% 不溢出（300px 窄面板同口径）；token 全走 --sd-*（零裸色）；
+   字号继承 #input-bottom sm 档（零新增 font-size 档值消费）；密度面 6px/10px 字面域
+   （.session-item 同口径）。
+   【Issue #84 裁决注记】投影面：原「B-⑧ 弹层投影计数 2 冻结——卡以 border-strong 分层」
+   例外随弹层家族口径统一取消（Issue #84 正文明确裁决：四弹层统一 --sd-shadow，
+   「弹层脱离锚定元素浮起，投影是分层的主要线索」；投影面计数 2 → 4）——B-⑧ 冻结面
+   系计数口径非投影排除原则，重锚归因见 design-tokens.test.ts / file-menu.test.ts。 */
+.usage-card {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 0;
+  min-width: 220px;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--sd-popover-bg);
+  border: 1px solid var(--sd-border-strong);
+  border-radius: var(--sd-radius-sm);
+  box-shadow: var(--sd-shadow);
+  padding: 6px 10px;
+  z-index: 20;
+}
+
+.usage-card-title {
+  font-weight: var(--sd-font-semibold);
+}
+
+.usage-detail-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.usage-detail-label {
+  color: var(--sd-fg-muted);
+  flex-shrink: 0;
+}
+
+.usage-detail-value {
+  font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
+  text-align: right;
+  min-width: 0;
+}
+
+/* Issue #81：模型钮 thinking 次文本（muted 小字；空 = 零宽不占位；窄面板 ellipsis 截断）。 */
+.model-selector-thinking {
+  color: var(--sd-fg-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+/* A-⑥ 队列条目行（输入区上方）：chip 形态文本摘要 + 上移/下移/移除/转 steer 单发。 */
+.queue-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sd-space-xs);
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.queue-row-label {
+  font-size: var(--sd-font-sm);
+  color: var(--sd-fg-muted);
+}
+
+.queue-item {
+  /* Issue #87 ④：队列条目行高紧凑档（1.45——列表面分档）。 */
+  line-height: var(--sd-leading-compact);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sd-space-xs);
+  padding: 1px var(--sd-space-sm);
+  border-radius: 999px;
+  font-size: var(--sd-font-sm);
+  background: var(--sd-hover-fill);
+  border: 1px solid var(--sd-border-subtle);
+  max-width: 100%;
+}
+
+.queue-item-sent {
+  opacity: 0.55;
+}
+
+.queue-item-text {
+  /* Issue #87 ⑤：队列条目文本 UI 字重 500。 */
+  font-weight: var(--sd-font-medium);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  max-width: 220px;
+}
+
+.queue-item-note {
+  font-size: var(--sd-font-xs);
+  color: var(--sd-fg-muted);
+  flex-shrink: 0;
+}
+
+.queue-btn {
+  background: transparent;
+  border: none;
+  color: var(--sd-fg-muted);
+  cursor: pointer;
+  font-size: var(--sd-font-xs);
+  padding: 0 var(--sd-space-xs);
+  border-radius: var(--sd-radius-sm);
+}
+
+/* Issue 121（U-13）：已投递条目操作钮禁用态——hover 反馈停供 + cursor 回默认
+   （#btn-aside:disabled 同族口径；行级 .queue-item-sent opacity .55 已压暗，钮面不叠加）。 */
+.queue-btn:disabled {
+  cursor: default;
+}
+
+.queue-btn:not(:disabled):hover {
+  background: var(--sd-hover-fill);
+  color: var(--sd-fg);
+}
+
+.queue-btn.queue-remove:not(:disabled):hover {
+  color: var(--sd-error);
+}
+
+/* A-⑦ 草稿行：「{N} 份草稿」+ 每份恢复/删除。 */
+.draft-row {
+  margin-bottom: 6px;
+}
+
+.draft-row-label {
+  font-size: var(--sd-font-sm);
+  color: var(--sd-fg-muted);
+}
+
+.draft-item {
+  display: flex;
+  align-items: center;
+  gap: var(--sd-space-xs);
+  margin-top: 2px;
+  max-width: 100%;
+}
+
+.draft-item-text {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--sd-font-sm);
+  /* Issue #87 ④：草稿条目行高紧凑档（1.45——列表面分档）。 */
+  line-height: var(--sd-leading-compact);
+  /* Issue #87 ⑤：草稿条目文本 UI 字重 500。 */
+  font-weight: var(--sd-font-medium);
+  color: var(--sd-fg);
+  background: var(--sd-hover-fill);
+  border: 1px solid var(--sd-border-subtle);
+  border-radius: 999px;
+  padding: 1px var(--sd-space-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.draft-btn {
+  background: transparent;
+  border: none;
+  color: var(--sd-fg-muted);
+  cursor: pointer;
+  font-size: var(--sd-font-xs);
+  padding: 1px 6px;
+  border-radius: var(--sd-radius-sm);
+  flex-shrink: 0;
+}
+
+.draft-btn:hover {
+  background: var(--sd-hover-fill);
+  color: var(--sd-fg);
+}
+
+/* 删除 5s undo toast（A-⑦）：既有 .toast 底 + 行内撤销钮。 */
+.undo-toast {
+  display: flex;
+  align-items: center;
+  gap: var(--sd-space-sm);
+}
+
+.undo-toast-btn {
+  border: none;
+  border-radius: var(--sd-radius-sm);
+  padding: var(--sd-space-xs) 10px;
+  cursor: pointer;
+  background: var(--sd-btn-secondary);
+  color: var(--sd-btn-secondary-fg);
+  font-size: var(--sd-font-sm);
+  flex-shrink: 0;
+}
+
+.undo-toast-btn:hover {
+  background: var(--sd-btn-secondary-hover);
+}
+
+/* A-⑦：恢复自草稿的 chip（含长粘贴原文）以 ellipsis 收口，防长文撑破 chip 行。 */
+/* Issue #94（U-03）：max-width 收窄 280px → min(280px, 50%)——宽面板 280px 帽不变，
+   窄面板随列宽 50% 收缩（行已迁壳上，此处再保险窄面板单 chip 不推溢）。 */
+.att-chip {
+  max-width: min(280px, 50%);
+}
+
+.att-chip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+

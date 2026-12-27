@@ -1,0 +1,250 @@
+/* Sdysyhj 聊天面板样式（VS Code 主题变量自适应） */
+
+/* ---------- --sd-* 语义 token 层（Issue #53 阶段一） ----------
+   基础映射层：每 token 一处 fallback，收敛此前 69 处 --vscode-* 散写（组件规则全量改引
+   token 后，本 :root 块与下方 body.vscode-* 调色板为 --vscode-* 引用与裸色值字面量的
+   唯一出现区）；派生层 color-mix 一处定义；--sd-diff-* 为阶段二工具卡 diff 着色铺路。 */
+
+:root {
+  /* 尺寸（--sd-gap = 本层先例，styles.css 原有 token） */
+  --sd-gap: 8px;
+
+  /* 字体三支（69 处散写中的 font 引用同口径收敛） */
+  --sd-font: var(--vscode-font-family);
+  --sd-font-size: var(--vscode-font-size);
+  --sd-font-mono: var(--vscode-editor-font-family, monospace);
+
+  /* ---------- Issue 69 ②排版体系 + Issue 106 字阶相对化：五档 = 基号系数计算 ----------
+     五档全量采用（71 处硬编码收敛，含 #68 批后口径）；每档恰一处定义（重复定义 =
+     后值静默覆盖风险）；字面系数锚定 = 断言面唯一被测源。Issue 106：五档由绝对 px
+     （10/11/12/13/14）改为基号系数——基号 --sd-font-size 一动全阶联动（全 UI 等比缩放
+     含 line-height 无单位联动）；宿主注入点 = webview 收 config 载荷 fontSize 后
+     documentElement 行内覆写基号（运行时热更零重载）；默认继承宿主 --vscode-font-size
+     （13px 基号下 round 各档 = 10/11/12/13/14 与旧绝对值零漂移）。--sd-font-size 宿主
+     基档保持原引用不动（body/#input/.shell-gutter/.shell-overlay 继续走宿主基档）。 */
+  --sd-font-xs: round(calc(var(--sd-font-size) * 0.77), 1px);
+  --sd-font-sm: round(calc(var(--sd-font-size) * 0.85), 1px);
+  --sd-font-md: round(calc(var(--sd-font-size) * 0.92), 1px);
+  --sd-font-lg: round(var(--sd-font-size), 1px); /* body = 基号 */
+  --sd-font-xl: round(calc(var(--sd-font-size) * 1.08), 1px);
+  /* Issue 106：代码/等宽文本基号（代码文本面独立可控：消息代码块/工具卡参数与输出/
+     shell 输出/diff——随 mono 载体逐规则消费；UI 控件与微标签保持界面字阶不受此基号）。
+     默认 = 界面 md 档（现状继承，null 继承语义锚定 = 本仓既有 mono 档位——宿主无
+     editor 字号 CSS 变量可继）；注入点 = webview 收 config.monospaceFontSize 后
+     documentElement 行内覆写。 */
+  --sd-font-mono-size: var(--sd-font-md);
+
+  /* 字重两档语义（600 = 强调面：标题/当前项/mono 名牌；500 = 正文强调档）+ 字距微调 + 正文行高 */
+  --sd-font-semibold: 600;
+  --sd-font-medium: 500;
+  --sd-letter-spacing: 0.01em;
+  --sd-line-height-body: 1.7;
+  /* ---------- Issue #87 ④排版舒适度：UI 行高分档两 token（字面值锚定 = 断言面唯一被测源） ----------
+     成熟体系三层：控件/菜单行 1.4（紧凑）；列表条目 1.45（紧凑列表）；正文 1.7（#69 既有档
+     保持不动）。两档均为行内控件/列表面新增，正文与描述文本不消费（层级靠行距差非全加高）。 */
+  --sd-leading-ui: 1.4;
+  --sd-leading-compact: 1.45;
+
+  /* ---------- Issue #70 ③间距与圆角韵律：space 五档 + 圆角三档 token（字面值锚定 = 断言面 ① 唯一被测源） ----------
+     space 五档（4/8/12/20/32）承载块级韵律间距；组件内密度字面值（气泡 10px 14px、卡头
+     5px 10px 等见 Issue #70 交付物 ③）与 1px 形态最小值（chip 药丸垂直内距）、6px 组件内
+     gap 为 Issue 明示/未列入收敛面的字面值，不进档系（清零哨兵白名单域，任务单 §2 注记）。
+     --sd-gap 8px 为既有基础映射别名（原引用消费不动，sm 档同值并立）；xl 档为五档完备面
+     定义、本期暂无消费（#68 pressed/focus-fill 同款铺路先例）。圆角三档：sm 4px（chip/小钮/
+     代码块）/ 默认 6px（卡片）/ lg 8px（8px 档——输入壳 FR-CHAT-10② 冻结值收编为引用
+     不改值，用户气泡/shell 输出卡同档）；999px 药 pill 与 50% 圆为形态值白名单，不进档系。 */
+  --sd-space-xs: 4px;
+  --sd-space-sm: 8px;
+  --sd-space-md: 12px;
+  --sd-space-lg: 20px;
+  --sd-space-xl: 32px;
+  --sd-radius-sm: 4px;
+  --sd-radius: 6px;
+  --sd-radius-lg: 8px;
+
+  /* 基础映射层：每 token 一处 fallback（Issue #53 阶段一 token 清单） */
+  /* Issue #126 成因 A（链尾硬兜底）：--sd-bg 链尾补 #1e1e1e 字面实色——宿主主题变量全缺位
+     （裸 webview/无主题注入宿主，基线即有非报错态专属）时原链 guaranteed-invalid →
+     background 归 transparent；补尾后 --sd-bg 全部消费面（含 --sd-popover-bg 传递链）获得
+     终端硬兜底实色，正常主题零影响（仅两宿主变量均缺席时触发）。成因 B（值存在但低 alpha
+     的玻璃主题面）由 webview boot alpha 地板承接（main.ts applyPopoverAlphaFloor）。 */
+  --sd-bg: var(--vscode-sideBar-background, var(--vscode-editor-background, #1e1e1e));
+  --sd-surface: var(--vscode-editorWidget-background, transparent);
+  --sd-surface-hover: var(--vscode-toolbar-hoverBackground, rgba(128, 128, 128, 0.12));
+  /* ---------- Issue #84：弹层专用背景 token（弹层家族实色化单一真源） ----------
+     口径：主值 = --vscode-editorWidget-background（--sd-surface 既有 popover 主值口径延续，
+     深浅主题下通常在位）；fallback 链 = --sd-bg（sideBar-background → editor-background
+     实色链 → #1e1e1e 链尾硬兜底【Issue #126 成因 A】）——不再 fallback transparent（--sd-surface 的 transparent 兜底是模型菜单
+     浮于消息流上无遮挡感的根源）。四弹层消费面：.cmd-menu（含 #file-menu 载体复用）/
+     .model-menu/.usage-card（#84 归位）+ .send-mode-menu（#85 入族）。 */
+  --sd-popover-bg: var(--vscode-editorWidget-background, var(--sd-bg));
+  --sd-fg: var(--vscode-foreground);
+  --sd-fg-muted: var(--vscode-descriptionForeground, rgba(128, 128, 128, 0.82));
+  --sd-border: var(--vscode-panel-border, rgba(128, 128, 128, 0.35));
+  --sd-border-strong: var(--vscode-widget-border, var(--sd-border));
+  --sd-accent: var(--vscode-button-background, #0e639c);
+  --sd-warning: var(--vscode-charts-yellow, #cca700); /* status-running 既有口径收敛 */
+  --sd-success: var(--vscode-charts-green, #23a12b);
+  --sd-error: var(--vscode-errorForeground, #f14c4c);
+  --sd-code-bg: var(--vscode-textCodeBlock-background, rgba(128, 128, 128, 0.15));
+  /* 阶段二 diff 铺路（本期仅定义不消费） */
+  --sd-diff-add-fg: var(--vscode-charts-green, #23a12b);
+  --sd-diff-del-fg: var(--vscode-errorForeground, #f14c4c);
+  --sd-diff-add-bg: color-mix(in srgb, var(--sd-diff-add-fg) 14%, transparent);
+  --sd-diff-del-bg: color-mix(in srgb, var(--sd-diff-del-fg) 14%, transparent);
+  /* 派生层：color-mix 一处定义 */
+  --sd-border-subtle: color-mix(in srgb, var(--sd-border) 64%, transparent);
+  --sd-fg-faint: color-mix(in srgb, var(--sd-fg) 60%, transparent);
+  --sd-shadow: 0 2px 8px color-mix(in srgb, #000 35%, transparent); /* 收敛 :544/:667 两处硬编码投影 */
+
+  /* ---------- Issue #68 ①色彩重量级：轻量派生层补全（color-mix 一处定义，同派生层口径） ----------
+     六 token：surface-subtle 轻底 / hover-fill·pressed-fill·focus-fill 单色交互 fill 系统
+     （fg 单色系分级，替 20 处 surface-hover 重色引用）/ user-tint 用户气泡 accent 轻染 /
+     tool-surface 工具卡头轻底（code-bg 同源引用，非独立色）。基础映射 token 零改动。 */
+  --sd-surface-subtle: color-mix(in srgb, var(--sd-fg) 6%, transparent);
+  --sd-hover-fill: color-mix(in srgb, var(--sd-fg) 7%, transparent);
+  --sd-pressed-fill: color-mix(in srgb, var(--sd-fg) 13%, transparent);
+  --sd-focus-fill: color-mix(in srgb, var(--sd-fg) 16%, transparent);
+  --sd-user-tint: color-mix(in srgb, var(--sd-accent) 6%, var(--sd-bg));
+  --sd-tool-surface: var(--sd-code-bg);
+
+  /* ---------- Issue #74 发送钮单色反转盘：反转色对 token（新增） ----------
+     盘底 = 前景、盘上图标 = 背景（单色反转，主题自适应；弃 accent 蓝圆——抢视觉权重诊断项）；
+     hover/pressed 分档为组件域内联 color-mix（fg 88%/78% + bg，不入 token 层——同 hover-fill 
+     单色分级语义但反转盘专有分档，后续复用方出现再升格 token）。 */
+  --sd-disc-bg: var(--sd-fg);
+  --sd-disc-fg: var(--sd-bg);
+
+  /* ---------- Issue #71 ④动效体系：缓动与过渡时长 token（字面值锚定 = 断言面 ① 唯一被测源） ----------
+     token：--sd-ease-out 单一缓动（swift-out，控制点 .22/1/.36/1 字面锚定，后调须走新 Issue）；
+     过渡时长语义分派——fast 60ms = 悬停/焦点反馈档（.usage-ring-fill 弧长【#109 形态迁移，
+     原线性填充条宽度】/ 交互族 fill 渐变）。
+     【Issue #86 退役注记】move 160ms 档（面板/浮层展开档）随 #session-sidebar 折叠宽唯一
+     消费面整体退役（侧栏形态退役 + 弹层族 hidden 即时显隐零过渡面）——token 同步退役，
+     复活时须走新 Issue。归位口径：既有零散过渡时长全量归位 token（组件规则域 grep
+     1[0-9]{2}ms 零残留，本 :root 为唯一合法出现区）；pulse 工作指示器（1.4s/1.6s/1s）为
+     #71 边界明示保留原样不收编；reduce 降级块逐选择器继承在位（#48 口径）。 */
+  --sd-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --sd-transition-fast: 60ms var(--sd-ease-out);
+
+  /* ---------- 批 M4：动效 token 族补全（Issue 156 正文清单 + 159 族时长 + 160 梯度） ----------
+     入/出场时长与位移 token 族 + 弹层 transform-origin（触发钮侧，组件规则域逐弹层声明）；
+     两档分档：侧栏瞬态表面快档（enter-duration-fast 120ms，弹层族消费——面板默认宿位 =
+     活动栏侧栏）/ 编辑器阅读表面档（enter-duration 170ms，铺路档先例 = #68 pressed/focus-fill、
+     --sd-space-xl：webview 内 VS Code 未暴露 view 容器宿位信号，两档全量定义，编辑器宿位
+     消费面待宿位信号出现接驳——任务单 TASK-078 §2 留痕）。全局唯一曲线复用 --sd-ease-out。
+     幅度梯度（160 方案 4：消息 > 块 > 弹层位移）：消息级 sd-msg-enter 6px（#71 冻结值
+     4px 随 160「幅度梯度统一」授权重锚）> 块级 md-reveal 4px（#150 冻结值不动）>
+     弹层位移 3px（156 正文「如 -6px」为示例值，按 160 梯度约束收束为 3px——豁免注记
+     TASK-078 §2）；时长字面值全量收敛本区（散落归零，156 验收②）——既有 pulse 工作指示
+     族（#71 边界保留面）随本批入族收编：spin 1s / cursor 1s / pulse 1.4s / breathe 1.6s。 */
+  --sd-motion-msg-enter-duration: 320ms;
+  --sd-motion-msg-enter-y: 6px;
+  --sd-motion-reveal-duration: 100ms;
+  --sd-motion-enter-duration: 170ms;
+  --sd-motion-enter-duration-fast: 120ms;
+  --sd-motion-exit-duration: 120ms;
+  --sd-motion-pop-enter-y: 3px;
+  --sd-motion-pop-exit-y: 2px;
+  --sd-motion-spin-cycle: 1s;
+  --sd-motion-cursor-cycle: 1s;
+  --sd-motion-pulse-cycle: 1.4s;
+  --sd-motion-breathe-cycle: 1.6s;
+  --sd-motion-settle: 0.9s;
+  --sd-motion-skeleton-cycle: 1.6s;
+  --sd-motion-progress-cycle: 1.2s;
+  /* ---------- 批 M5（Issue 167/168）：输入框面动效 token（高度缓动时长 + 自绘光标
+     闪烁三档）——消费面 = main.ts maybeEaseInputHeight / styles.css 批 M5 光标节；
+     闪烁档值与 render/caret.ts CARET_BLINK_CYCLE_MS 同值（单测双面互锚防漂移）。 */
+  --sd-motion-input-grow-duration: 180ms;
+  --sd-motion-caret-blink-slow: 1500ms;
+  --sd-motion-caret-blink-medium: 900ms;
+  --sd-motion-caret-blink-fast: 500ms;
+
+  /* ---------- Issue 161（批 M4）：控件密度从字号派生（基号一动密度等比） ----------
+     控件高/行高 = 字号 × 系数：标准档 2.15（13px 基号 = 28px 零漂移，#83 交付面等比锚）；
+     小钮档 1.85（13px = 24px 零漂移——底部行双小钮命中区）；菜单行密度本就随
+     font-size × line-height 联动（padding 档值不变——#70 冻结口径）。--sd-space 间距族
+     独立于字阶（独立 or 派生研发定夺：独立——间距韵律恒定性，#70 五档冻结值不动，
+     任务单 TASK-078 §2 留痕）。密度字面值清点/豁免清单见任务单 §2。 */
+  --sd-ctl-h: round(calc(var(--sd-font-size) * 2.15), 1px);
+  --sd-ctl-h-sm: round(calc(var(--sd-font-size) * 1.85), 1px); /* 小钮档：发送/搁置双小钮命中区（13px 基号零漂移）；菜单行密度本就随 font-size × line-height 联动（padding 档值 #70 冻结口径不动） */
+
+  /* 映射层补全：69 处散写全量收敛的其余宿主变量（同「一处 fallback」口径） */
+  --sd-input-bg: var(--vscode-input-background, rgba(128, 128, 128, 0.15));
+  --sd-input-fg: var(--vscode-input-foreground);
+  --sd-input-border: var(--vscode-input-border, transparent);
+  --sd-focus-border: var(--vscode-focusBorder);
+  --sd-link: var(--vscode-textLink-foreground);
+  --sd-toast-bg: var(--vscode-notifications-background, rgba(128, 128, 128, 0.25));
+  --sd-error-border: var(--vscode-inputValidation-errorBorder, #be1111);
+  --sd-error-bg: var(--vscode-inputValidation-errorBackground, rgba(190, 17, 17, 0.15));
+  --sd-warning-border: var(--vscode-inputValidation-warningBorder, #cca700);
+  --sd-warning-bg: var(--vscode-inputValidation-warningBackground, rgba(204, 167, 0, 0.15));
+  --sd-selection-bg: var(--vscode-list-activeSelectionBackground, rgba(9, 71, 113, 0.55));
+  --sd-selection-fg: var(--vscode-list-activeSelectionForeground, var(--sd-fg));
+  --sd-chip-bg: var(--vscode-dropdown-background);
+  --sd-chip-fg: var(--vscode-dropdown-foreground);
+  --sd-chip-border: var(--vscode-dropdown-border, rgba(128, 128, 128, 0.35));
+  --sd-accent-fg: var(--vscode-button-foreground);
+  --sd-accent-hover: var(--vscode-button-hoverBackground);
+  --sd-btn-secondary: var(--vscode-button-secondaryBackground, rgba(128, 128, 128, 0.25));
+  --sd-btn-secondary-fg: var(--vscode-button-secondaryForeground, var(--sd-fg));
+  --sd-btn-secondary-hover: var(--vscode-button-secondaryHoverBackground, rgba(128, 128, 128, 0.35));
+
+  /* ---------- hljs 语法高亮调色板（浅色板；深色/高对比度板见下方 body.vscode-* 区） ----------
+     浅色板 = 无 body 主题类时的默认板（兜底等价旧 github.css 固定亮色行为）；
+     值以 hljs 官方 github.css 11.12.0 为起点，keyword/string 按 Issue #53 示例值
+     #cf222e/#0a3069 取更深一档（VS Code 浅色 code 底较 GitHub 网页底更亮，深值对比度更高）。 */
+  --sd-hljs-fg: #24292e;
+  --sd-hljs-comment: #6a737d;
+  --sd-hljs-keyword: #cf222e;
+  --sd-hljs-title: #6f42c1;
+  --sd-hljs-attr: #005cc5;
+  --sd-hljs-string: #0a3069;
+  --sd-hljs-builtin: #e36209;
+  --sd-hljs-name: #22863a;
+  --sd-hljs-section: #005cc5;
+  --sd-hljs-bullet: #735c0f;
+  --sd-hljs-addition-fg: #22863a;
+  --sd-hljs-addition-bg: #f0fff4;
+  --sd-hljs-deletion-fg: #b31d28;
+  --sd-hljs-deletion-bg: #ffeef0;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* Issue #82（BUG 修复）：全局 hidden 守卫——重申 UA 样式表的 [hidden] { display: none }
+   语义并压过一切组件级显式 display（!important）。根因：.usage-card/.att-chip-row/.queue-row/
+   .draft-row/.shell-output-row 等容器声明 display:flex 后，组件规则优先级高于 UA 的
+   [hidden] 规则——JS 照设 hidden 属性但视觉面不隐藏（#59 .steer-chip 反面教训同类复发，
+   当时仅给 #settings-screen 加了特例覆盖未全局传播；本次全局守卫终结该 bug 族，
+   既有 #settings-screen[hidden] 特例规则保留冗余无害）。判据锚定：守卫规则删除即
+   hidden-guard 断言红（R-40 判据解耦口径）。 */
+[hidden] {
+  display: none !important;
+}
+
+body {
+  font-family: var(--sd-font);
+  font-size: var(--sd-font-size);
+  /* Issue #87 ①：跨平台 x-height 归一（全仓零 → 全站口径；三平台同字号视觉大小漂移的
+     最大隐形项）；0.5 起步值 = 常见 UI sans 字体 x-height/em 均值（三平台实测微调值任务单
+     留痕）。继承拦截：mono 载体逐规则显式复位 none（代码区不参与归一——等宽字体无此
+     问题，宿主 editor 字号口径保持，见各 font-family: var(--sd-font-mono) 规则内复位）。 */
+  font-size-adjust: 0.5;
+  /* Issue #87 ②：禁合成字重/斜体——字体缺 500/600 字重时浏览器算法描边加粗观感廉价毛糙，
+     宁可渲染 400 也不用合成（缺字重时 font-weight 声明回退自然档）。 */
+  font-synthesis: none;
+  color: var(--sd-fg);
+  margin: 0;
+  padding: 0;
+  /* Issue #86：单列回归——#session-sidebar 侧栏退役后 #app-shell 行布局退役（#chat-main
+     独占壳层，原节点结构零改动）；body 直接子节点旧列布局由 #app-shell 承接语义保持。 */
+  display: block;
+  height: 100vh;
+  overflow: hidden;
+}
+

@@ -52,6 +52,8 @@ const rootBlock = (css.match(/:root\s*\{[\s\S]*?\n\}/) ?? [""])[0];
 const stripComments = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, "");
 const componentRules = stripComments(css);
 const mainSrc = fs.readFileSync(path.join(root, "webview", "main.ts"), "utf8");
+// 【批 N 重锚归因（TASK-084）】用量卡开合编排随用量计量域纯搬运至 ./main/usageMeter.ts（机械重锚，断言语义零放宽）。
+const usageMeterSrc = fs.readFileSync(path.join(root, "webview", "main", "usageMeter.ts"), "utf8");
 const modelMenuSrc = fs.readFileSync(path.join(root, "webview", "main", "modelMenu.ts"), "utf8");
 const sessionsSrc = fs.readFileSync(path.join(root, "webview", "main", "sessionsMenu.ts"), "utf8");
 const messagesSrc = fs.readFileSync(path.join(root, "webview", "render", "messages.ts"), "utf8");
@@ -274,8 +276,8 @@ describe("Issue #156 动效 token 族补全（静态源断言——token 单一�
     expect(modelMenuSrc).toContain("motionExit(modelMenuEl");
     expect(sessionsSrc).toContain("motionEnter(sessionsMenuEl)");
     expect(sessionsSrc).toContain("motionExit(sessionsMenuEl");
-    expect(mainSrc).toContain("motionEnter(usageCardEl)");
-    expect(mainSrc).toContain("motionExit(usageCardEl");
+    expect(usageMeterSrc).toContain("motionEnter(usageCardEl)");
+    expect(usageMeterSrc).toContain("motionExit(usageCardEl"); // 【批 N 重锚】用量卡两行随域归 usageMeter.ts
     expect(mainSrc).toContain("motionEnter(sendModeMenuEl)");
     expect(mainSrc).toContain("motionExit(sendModeMenuEl");
   });

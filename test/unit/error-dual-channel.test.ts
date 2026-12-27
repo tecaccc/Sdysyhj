@@ -178,11 +178,14 @@ describe("Issue #125 ③ 回归面（其余错误源照常入卡——Issue 验�
 
   it("#58 B-⑧ 压缩 busy 收敛在运行错误路径照常执行（源序锚——守卫置于复位面之后）", () => {
     // compactBtn 为用量卡动态建元素（无 usage_info 前驱不在 DOM）——判据走源序静态锚：
-    // case "error" 内 compactionInFlight 复位块必须先于前缀守卫（退役面只撤卡，复位语义零触碰）
+    // case "error" 内 compactionInFlight 复位块必须先于前缀守卫（退役面只撤卡，复位语义零触碰）。
+    // 【批 N 重锚归因（TASK-084）】复位块体随用量计量域归 ./main/usageMeter.ts
+    // （clearCompactionIfInFlight 单源钩——体 = 原条件块逐字）；本锚改锁调用点在 case "error"
+    // 内的原序位置（调用点位 = 原块位，零语义放宽）。
     const src = read("webview/main.ts");
     const caseError = src.slice(src.indexOf('case "error":'), src.indexOf('case "', src.indexOf('case "error":') + 12));
-    expect(caseError).toContain("if (compactionInFlight)");
-    expect(caseError.indexOf("if (compactionInFlight)")).toBeLessThan(
+    expect(caseError).toContain("clearCompactionIfInFlight()");
+    expect(caseError.indexOf("clearCompactionIfInFlight()")).toBeLessThan(
       caseError.indexOf("msg.message.startsWith(RUN_ERROR_PREFIX)")
     );
   });

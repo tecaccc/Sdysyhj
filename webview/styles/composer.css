@@ -1,0 +1,387 @@
+/* ---------- 输入区（Issue #48 布局重排：toolbar 恒显行已删，插话模式降级为底部行条件 chip） ---------- */
+
+#input-area {
+  border-top: 1px solid var(--sd-border);
+  padding: var(--sd-gap);
+  background: var(--sd-bg);
+  /* Issue 115 输入区 sticky 化（Issue 103 补课对称面——头部 top 锚的镜像）：bottom:0 锚视口
+     底缘，长会话输入框恒可见可达（不再「滚到最下方才可以输入」——人类实机反馈原文）；实底
+     背景 + 全宽顶边线（上方既有声明）天然满足遮流条件。z-index 30 与 #header 同档（行内弹层
+     #model-menu/#usage-card/#send-mode-menu z20 在本层叠上下文内随本区整体浮起，与头部互不
+     争层——DOM 后位仅在极端短内容下可能与头部相邻重叠，此时无滚动无交互冲突）。短会话零
+     滚动范围 = 恒等价于原位；Issue 103 两原始诉求（两列恒宽、滚动条贯穿全高）原样保持。 */
+  position: sticky;
+  bottom: 0;
+  z-index: 30;
+}
+
+/* FR-CHAT-10 ②：输入框容器圆角 8px（冻结值；Issue #70 ③收编为 --sd-radius-lg 引用，lg 档 = 8px 字面锚，值不变）；③：发送为图标按钮（无文字标签）。 */
+/* Issue #48：壳层 padding 6→8（呼吸感，Issue #70 ③收编 --sd-space-sm 同值）。
+   Issue #74 三钮重排：send/aside 迁 #input-bottom 右端；Issue #77 合并单钮双态：停止并入
+   #btn-send（running=停止恒态）——#btn-stop 退役后壳内零操作钮（余 #53 shell 变身
+   hidden 开关非操作钮面），stop-gutter/让位/对位机制随出壳全灭。 */
+
+.input-shell {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--sd-space-sm);
+  /* Issue #68 ①色彩重量级：输入壳重定向 --sd-input-bg → 派生层 --sd-surface-subtle（fg 6% 轻底） */
+  background: var(--sd-surface-subtle);
+  border: 1px solid var(--sd-input-border);
+  border-radius: var(--sd-radius-lg);
+  padding: var(--sd-space-sm);
+}
+
+.input-shell:focus-within {
+  outline: 1px solid var(--sd-focus-border);
+}
+
+/* Issue #76 ⑥：拖拽投放高亮——input-shell 作为 drop 目标（dragover 挂类 / drop 或离场撤）。
+ * #file-menu 弹层载体复用注记：壳/条目/分组标签全用既有类（.cmd-menu/.cmd-item/.cmd-name/
+ * .cmd-desc/.model-group-label——照搬 cmd-menu 口径，零新增弹层规则，圆角/投影/字号/间距
+ * 计数门禁面零扰动）；本批唯一新增规则 = 拖拽高亮（边框/轮廓双强调，token 全引用）。 */
+.input-shell.drag-over {
+  border-color: var(--sd-focus-border);
+  outline: 1px solid var(--sd-focus-border);
+}
+
+/* Issue #48：textarea 自动增高（JS 测内容高）→ Issue 117 高度模型改版：默认一行 +
+   手动拖拽调高（静止高度地板）+ 上限单源迁 JS（max(176, 视口 60%)——CSS max-height 与拖拽高
+   截顶冲突退役）——JS autoGrowInput 单源收口，本规则仅保留脚本未跑前的一行基线兕底；
+   resize: none 保持（拖拽把手由独立 .input-resizer 承担，非原生把手）。 */
+
+#input {
+  flex: 1;
+  /* Issue 117 一行基线推导式（min-height 非档值扫描域）：#48 的 44px 两行基线退役——
+     默认一行（--sd-leading-ui 1.4 行高 + 8px 垂直内距字面，与 JS oneLineHeightPx 同口径互为
+     兕底：真浏览器 JS 恒显式高、本声明仅脚本未跑前的基线面）；max-height 176px 退役
+     （CSS 上限与拖拽高冲突——拖到 300px 会被 176 截死），上限单源迁 JS inputMaxHeightPx
+     （= max(176, 视口 60%)，#48 上限语义保留为下限档）；overflow-y 保持内滚（内容超当前高
+     即滚，拖高即释放）。 */
+  min-height: calc(var(--sd-leading-ui) * 1em + 8px);
+  max-height: none;
+  overflow-y: auto;
+  background: transparent;
+  color: var(--sd-input-fg);
+  border: none;
+  padding: var(--sd-space-xs) var(--sd-space-xs);
+  resize: none;
+  font-family: var(--sd-font);
+  font-size: var(--sd-font-size);
+  /* Issue #87 ①：输入与正文一致（body 同值显式锚——输入面 x-height 归一与正文同口径）。 */
+  font-size-adjust: 0.5;
+}
+
+#input:focus {
+  outline: none;
+}
+
+/* Issue 117 输入框拖拽调高 + Issue 118 把手隐形化（人类观感修订：三横条常显丑→退役）：
+   壳顶 8px 全宽命中条（cursor ns-resize = 边界 hover 可发现性唯一视觉通道 + touch-action
+   none 防触摸滚动劫持），上拽增高 / 下拽收低（jsdom 无 PointerEvent 亦兼容 MouseEvent 载体——
+   window 级 move/up 接线，不依赖 setPointerCapture）；双击复位一行基线（title 教学承载）。
+   拖拽期 body 类 .input-resizing 全局禁选区（防拖动划选文本）。118 把手（三横条 2px+上下
+   3px box-shadow + hover 变色 + flex 居中三件套）DOM/CSS 双退役——拖拽逻辑零改动。 */
+.input-resizer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 8px;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+body.input-resizing {
+  user-select: none;
+  cursor: ns-resize;
+}
+
+/* Issue #74 发送钮单色反转盘（人类确认照搬口径）：24×24 圆角 --sd-radius-sm；
+   :before 盘层 inset 2px、盘底 --sd-disc-bg(=fg)、盘上图标 --sd-disc-fg(=bg)——
+   弃 accent 蓝圆（#58 双钮拆分后主钮抢视觉权重诊断项）；hover 盘底 color-mix(fg 88%,bg)、
+   pressed 78%；disabled 盘消隐 + 图标 muted（空输入无物可发不抢焦点）。
+   FR-CHAT-10③ 图标钮无文字（aria-label 承载语义）零变更；#46/#48/#58-A⑤ 发送/隐藏/禁用
+   语义零触碰（仅位置迁 #input-bottom 右端）。 */
+#btn-send {
+  position: relative;
+  border: none;
+  border-radius: var(--sd-radius-sm);
+  /* 【批 M4/161 重锚】小钮命中区从字号派生：24×24 字面 → --sd-ctl-h-sm（13px 基号零漂移）。 */
+  width: var(--sd-ctl-h-sm);
+  height: var(--sd-ctl-h-sm);
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+  background: transparent;
+  color: var(--sd-disc-fg);
+}
+
+#btn-send::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border-radius: inherit;
+  background: var(--sd-disc-bg);
+}
+
+#btn-send svg {
+  grid-area: 1 / 1;
+  /* 图标层压盘层：::before 为定位元素（树序在前）抬升同层；svg 同为定位元素（树序在后）居上 */
+  position: relative;
+}
+
+#btn-send:not(:disabled):hover::before {
+  background: color-mix(in srgb, var(--sd-fg) 88%, var(--sd-bg));
+}
+
+#btn-send:not(:disabled):active::before {
+  background: color-mix(in srgb, var(--sd-fg) 78%, var(--sd-bg));
+}
+
+#btn-send:disabled {
+  cursor: default;
+  color: var(--sd-fg-muted);
+}
+
+#btn-send:disabled::before {
+  background: transparent;
+}
+
+/* Issue #77 合并单钮双态（#74 勘误增量）：running=停止恒态——盘层换装 --sd-error（反转机制
+   维持：盘上图标仍 --sd-disc-fg 反色），hover/pressed error 档 color-mix（idle fg 档对称面）；
+   在途 disabled = error 盘 45% 压暗 + 图标维持盘上反色（A-⑤ 停止钮在途口径迁移；disabled
+   停止呼吸见下）；图标 .running 单源切换（同格叠放 grid-area 1/1，display 二选一；停止图标
+   12px 为 Issue #77 字面规格，模板 15px 由 main.ts 手术覆写）。idle 发送态上六规则域零改动
+   ——#74 反转盘交付面零回退；crossfade 不回归（零 transition 面，#58 A-⑤ 口径维持）。 */
+#btn-send.running::before {
+  background: var(--sd-error);
+}
+
+#btn-send.running:not(:disabled):hover::before {
+  background: color-mix(in srgb, var(--sd-error) 88%, var(--sd-bg));
+}
+
+#btn-send.running:not(:disabled):active::before {
+  background: color-mix(in srgb, var(--sd-error) 78%, var(--sd-bg));
+}
+
+#btn-send.running:disabled {
+  opacity: 0.45;
+  color: var(--sd-disc-fg);
+}
+
+#btn-send.running:disabled::before {
+  background: var(--sd-error);
+}
+
+#btn-send .btn-send-icon-stop {
+  display: none;
+}
+
+#btn-send.running .btn-send-icon-stop {
+  display: block;
+}
+
+#btn-send.running .btn-send-icon-up {
+  display: none;
+}
+
+/* 呼吸动效（#77 从 #btn-stop 迁入 send 停止态：1.6s pulse；disabled 停止呼吸 =
+   「正在停止…」静止反馈）。【批 M4/156 重锚】时长收敛 token（--sd-motion-breathe-cycle
+   ——与 159 thinking 呼吸同族同档）+【157 重锚】正向包裹（reduce 块退役）。 */
+@media (prefers-reduced-motion: no-preference) {
+  #btn-send.running:not(:disabled) svg {
+    animation: btn-stop-pulse var(--sd-motion-breathe-cycle) ease-in-out infinite;
+  }
+}
+
+/* ---------- 批 M4：宿主动效开关（Issue 157 第二/三层——JS/CSS 双面之 CSS 面） ----------
+   body.sd-motion-off = 宿主 workbench.reduceMotion=on 经 config 载荷落 webview body 类；
+   关 = 全动效熄（!important 压过 no-preference 包裹内一切动效——含切换瞬间在播动效
+   直跳终态：transition/animation 声明摘除即元素回到自然态 = 入场动效终态）；
+   挂/摘单源 = webview/render/motion.ts applyHostMotionConfig（JS 面同源：在播出场登记
+   项即时收敛回调）。该规则独立于任何媒体包裹（宿主开关优先于 OS 偏好层）。 */
+body.sd-motion-off,
+body.sd-motion-off * {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* ---------- `/` 命令补全菜单（FR-CMD-03） ---------- */
+
+.cmd-menu {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 240px;
+  overflow-y: auto;
+  /* Issue #84：弹层家族实色化——--sd-surface（transparent 兑底）归位 --sd-popover-bg
+     （fallback 实色链，永不透明）；投影两代口径统一为 --sd-shadow（B-⑧ 冻结面 2 → 4）。 */
+  background: var(--sd-popover-bg);
+  border: 1px solid var(--sd-border-strong);
+  border-radius: var(--sd-radius-sm);
+  box-shadow: var(--sd-shadow);
+  z-index: 20;
+}
+
+.cmd-item {
+  /* Issue #87 ④：菜单行行高 UI 档（1.4）。 */
+  line-height: var(--sd-leading-ui);
+  display: flex;
+  align-items: baseline;
+  gap: var(--sd-space-sm);
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  color: var(--sd-fg);
+  cursor: pointer;
+  padding: var(--sd-space-xs) var(--sd-space-sm);
+  font-size: var(--sd-font-md);
+}
+
+.cmd-item:hover,
+.cmd-item-active {
+  background: var(--sd-selection-bg);
+  color: var(--sd-selection-fg);
+}
+
+.cmd-name {
+  font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
+  font-weight: var(--sd-font-semibold);
+  flex-shrink: 0;
+}
+
+.cmd-desc {
+  opacity: 0.75;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- 底部行：内联模型选择器（FR-MOD-01③）+ 上下文用量（FR-MOD-04） ---------- */
+
+.input-bottom {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--sd-gap);
+  margin-top: 6px;
+  font-size: var(--sd-font-sm);
+  /* 【批 M4/161 重锚】行基线从字号派生：24px 字面 → --sd-ctl-h-sm（同排双小钮档）。 */
+  min-height: var(--sd-ctl-h-sm);
+}
+
+.model-selector {
+  /* Issue #87 ④：按钮文本行高 UI 档（1.4）。 */
+  line-height: var(--sd-leading-ui);
+  /* Issue #87 ⑤：按钮文本 UI 字重 500。 */
+  font-weight: var(--sd-font-medium);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sd-space-xs);
+  background: transparent;
+  border: none;
+  color: var(--sd-fg);
+  cursor: pointer;
+  font-size: var(--sd-font-sm);
+  padding: 1px var(--sd-space-sm);
+  border-radius: 999px;
+  max-width: 60%;
+  min-width: 0;
+}
+
+.model-selector:hover {
+  background: var(--sd-hover-fill);
+}
+
+#model-selector-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+/* Issue 128：模型钮 provider 品牌图标段（#model-selector-name 之前——webview 层手术注入，
+ * chatPanel 模板写域外）。品牌 glyph = @lobehub mono（24 视框 fill currentColor，随主题）；
+ * 未命中 → Issue 141 兜底三态（首字母 span / 纯符号中性芯片 glyph）。inline-flex 垂直居中 +
+ * flex-shrink:0（钮 max-width 60% 收缩面让位给名称段 ellipsis）+ aria-hidden 装饰面。 */
+.model-selector-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+/* Issue 141：未命中 provider 首字母兜底（可读字符面——Unicode 字母/数字首位大写；纯符号/
+ * 空串态仍走中性芯片 glyph，见 .provider-icon-letter 同族三态）。随主题前景色（color 继承）。
+ * Issue 142 尺寸口径：font-size = 基号档 --sd-font-lg（默认基号 13px 与品牌 glyph 13 视口
+ * 同档——研发定夺留痕：与 providerIconView PROVIDER_ICON_SIZE=13 单源字面对齐；CSS 侧走
+ * token 因排版哨兵禁裸 px，用户调基号时字母随档联动）。 */
+.provider-icon-letter {
+  font-size: var(--sd-font-lg);
+  line-height: 1;
+}
+
+.model-caret {
+  opacity: 0.7;
+}
+
+/* Issue #48 溢出守卫 → Issue 109 收口 → Issue 116 缩制：usage 行常驻文本面随圆环照搬整体退役
+   （#81 微文本对删除——数值收进 hover title/信息卡）——可收缩 ellipsis 守卫无对象退役
+   （nowrap/overflow/ellipsis/min-width:0 四声明随之退役）。行内容恒圆环（flex-shrink:0
+   零收缩面——300px 窄面板净收益保持）；Issue 116 环 28×28 → 16×16 缩制（TUI 终端网格语境
+   直搬口径在 13px 字阶行内过大过重——人类观感反馈），命中区由 padding var(--sd-space-xs)
+   拉回 24px（可视 16 + 上下各 4——#73 图标钮命中规格同档，环小而可点）。 */
+
+.usage-line {
+  /* Issue #58 A-③ 计量表 → 109 单圆环内容（环居中排布）→ 116 缩制环 + 命中区 padding */
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: var(--sd-space-xs);
+}
+
+.input-bottom-spacer {
+  flex: 1;
+}
+
+/* Issue #48：插话模式条件 chip（仅 running 显示，hidden 属性由 setRunState 控制）。
+   【Issue #85 载体替换】#send-mode 由裸 <select> 改 combobox 触发钮（+自绘 #send-mode-menu
+   弹层，见下方 .send-mode-menu 节）：appearance:none 归零原生外观（button 无系统下拉面，
+   语义随替换消亡——原根因「裸 select 系统箭头叠加药丸皮肤」不复存在）；自绘 ▾ 走
+   .model-caret 同规格（model-selector 同族）；display:inline-flex 居中排布 label/caret；
+   button UA 字体不继承页面字体 → 显式 font-family 对齐（select 时代文字观感保持）；
+   FR-CHAT-06 change 路径零改动（sendModeEl value/change 语义原样，main.ts 选中后同源派发）。
+   hover/:active/:focus-visible 与过渡走 #68/#71/100 既有单色交互族清单（.steer-chip 选择器
+   原样在位）；零 display 覆盖：hidden 属性的 UA display:none 保持生效（#82 全局守卫）。 */
+
+.steer-chip {
+  /* Issue #87 ④：控件 chip 行高 UI 档（1.4）。 */
+  line-height: var(--sd-leading-ui);
+  /* Issue #87 ⑤：chip 文本 UI 字重 500。 */
+  font-weight: var(--sd-font-medium);
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sd-space-xs);
+  background: var(--sd-chip-bg);
+  color: var(--sd-chip-fg);
+  border: 1px solid var(--sd-chip-border);
+  border-radius: 999px;
+  font-family: var(--sd-font);
+  font-size: var(--sd-font-sm);
+  padding: 1px var(--sd-space-sm);
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.steer-chip:hover {
+  background: var(--sd-hover-fill);
+}
+

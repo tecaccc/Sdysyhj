@@ -3,15 +3,22 @@
 //   · webview/main/settingsScreen.ts（原 main.ts :2332-2941）
 //   · webview/main/sessionsMenu.ts（原 main.ts :214-226 + :2942-3199）
 // 逐字节搬运零行为变更；台账/算术 = docs/tasks/TASK-066-batch113-refactor.md。
-// P-18 纪律：判据值 = 本文件字面 pin（不 import 被测实现任何常量）；三断言各自可独立红：
-//   ① 阈值线下守卫（R-65 判据字面 3000 行——main.ts 回涨越线即红）；
-//   ② 行数守恒算术（拆分后三文件行数之和 = 拆分前 main.ts 3488 + 接线/归因净增 40；锚值
-//      随拆分交付实测 pin，后续合法演化时随批刷新并留归因——静默漂移即红）；
-//   ③ 域单驻守卫（域函数恰驻一个文件——回拼/复制/误删任一形态即红）。
+// 【批 N 扩容（TASK-084-batchN-split，R-68/R-65 双拆处置）】①阈值守卫双面化：main.ts（R-65
+// 3000）+ styles.css 域模块（R-68 每模块 ≤800，TASK-082 批 L 前教训 = 3738 单文件越线）；
+// ②守恒算式六文件化：用量计量域新模块 webview/main/usageMeter.ts 入算（批 M1/M5 先例同构）
+// + styles.css 域模块族拼接守恒（拼接产物与拆分前原 styles.css 逐字节等价）；③域单驻扩锄
+// 用量计量域八锚。P-18 纪律：判据值 = 本文件字面 pin（不 import 被测实现任何常量）；
+// 断言各自可独立红：
+//   ① 阈值线下守卫（R-65 判据字面 3000 行 / R-68 判据字面 800 行——回涨越线即红）；
+//   ② 行数守恒算术（六文件行数之和 = 实测 pin；styles.css 拼接产物 = 域模块逐字节拼接）；
+//   ③ 域单驻守卫（域函数恰驻一个文件——回拼/复制/误删任一形态即红）；
+//   ④ 生成物新鲜度（styles.css 为 esbuild.mjs 构建期拼接生成物——改模块未重跑 build 即红）。
 // P-10 变异自证（/tmp 备份→变异→跑→还原，零仓库污染；演练结果留任务单）：
 //   变异 A「去模块 import」= main.ts 删 sessionsMenu import 行 → tsc 红 + 会话域运行时断链红；
 //   变异 B「回拼一个域」= sessionsMenu.ts 全量内容回拼进 main.ts → ③ 双驻红 + ② 守恒红；
 //   变异 C「模块内删域块」= settingsScreen.ts 删 applySettingsState 函数 → ② 守恒红 + 消费面红。
+// 【批 N 变异面】变异 D「摘除一个 CSS 模块」= 删 tokens.css 或 esbuild.mjs 列表项 → ④/② 拼接面红；
+//   变异 E「钩调用点摘除」= main.ts 删 snapUsageMeterOnRunEnd 调用 → smooth-counter 结构锚红 + ③ 接线红。
 
 import * as fs from "fs";
 import * as path from "path";
@@ -41,7 +48,7 @@ const SPLIT_THRESHOLD_LINES = 3000;
 //   refreshHeader/buildItem 接线（渲染/派生面独立成模块 webview/main/providerIconView.ts——
 //   与生成产物 providerIcons.ts 均为新模块非三文件域搬运，不入守恒算式）、#129 无 main.ts 面
 //   （render/messages.ts 域）；其余两文件零改动（625/280 不动）——三文件之和 3872 → 3897。
-const MAIN_TS_LINES = 2976; // 【#176 重锚（TASK-082-batchL-smoothcount）】2916 → 2976（净增 60：增值计数线性插值 usage 弧消费面——usageArcCounter 追赶器 + renderUsageArc/scheduleUsageArcChase/cancelUsageArcChase 三函数 + refreshUsage 插值分支重排 + setRunState 定格 snap 挂点 + import；共享工具新模块驻 webview/render/smoothCounter.ts 不入算式，#128 先例） // 【批 K 重锚（TASK-080）】2907 → 2916（净增 9：#173 跟随滚动增量补偿——applyFollowScroll 增长方向基线 + 决策改道 shouldAdvanceFollowOnRender，纯逻辑驻 followState.ts） // 【批 M5 重锚（TASK-079）】2882 → 2907（净增 25：#166~#172 输入面接线——撤销/缓动/光标/占位符/键位/粘贴路由/ghost 接线面 + 域搬迁净减） // 【批 M4 重锚】2826 → 2882（+56）：157/162 config 消费点 + 165 切换在途槽位 + 弹层编排接线 + 错误域 i18n // 拆分后 webview/main.ts 实测（原拆分前 = 3488；#113 拆分后 2623 →【#115/#116/#117】2764 →【#120~#124】2817 →【#125/#126】2967 →【#127/#128/#129 批 J】2992 →【批 M1 模型菜单域拆出】2698 →【批 M2 #135】2750 →【批 M3a #143/#144】2807 →【批 M3b #153/#151】2826：工作区路径点击委托（document 级一次挂载）+ KaTeX css 入包 import——main.ts 净增 19）
+const MAIN_TS_LINES = 2601; // 【批 N 重锚（TASK-084-batchN-split）】2976 → 2601（净减 375：用量计量域六段域体纯搬出（DOM 构造 89 / 域状态 15 / 压缩钮态 29 / 速度文本 4 / 域函数 234 / 压缩点击 5，另 5 段尾空行随段退役））；接线面净增 6（usageMeter import 块 13 + compactTokenCount 再导出 1 + currentThinkingLevelRef getter 4 + 域指针注记 4 − 钩化重写 16）
 const SETTINGS_SCREEN_LINES = 670; // 【批 M5 重锚（TASK-079）】625 → 670（+45：#168 光标两行 + #172 ghost 开关行——boolean 段选控件形态；既有行/分组/徽标逻辑零触碰） // 拆分后 webview/main/settingsScreen.ts 实测
 const SESSIONS_MENU_LINES = 292; // 【批 M5 重锚】零改动（批 M4 态保持） // 【批 M4 重锚】280 → 292（+12）：159 命中 flash + 158 开合编排 + 165 切换反馈接线 // 拆分后 webview/main/sessionsMenu.ts 实测
 // 【批 M1（TASK-074）拆分扩容】模型菜单域（#131~#134 增量 + 原域纯搬运）拆出第四模块
@@ -54,7 +61,10 @@ const COMPOSER_QUEUE_DRAFT_LINES = 370; // 批 M5 搬迁后实测（原驻 main.
 //   = import 块 11 + 双 seam 注记 6；settingsScreen.ts 头部块+撤销转发函数 +15；sessionsMenu.ts
 //   头部块 +9）− 1（原 :3200 分隔空行随拆分退役）+ 141（#115/#116/#117 合法演化净增）
 //   + 53（#120~#124 合法演化净增）+ 150（#125/#126 合法演化净增：#125 双通道去重段 + #126 alpha 地板纯函数/boot 段）= 3872；逐行算术 = 任务单 §等价性算术
-const EXPECTED_SPLIT_TOTAL_LINES = 5115; // 【#176 重锚（TASK-082-batchL-smoothcount）】5055 → 5115（#176 净增 60：main.ts +60——usage 弧插值消费面四函数/分支/挂点；smoothCounter 新模块驻 webview/render/ 不入算式，#128 先例） // 【批 L 重锚（TASK-081/#175）】5024 → 5055（批 L 净增 31：modelMenu.ts +31——#175 提示行挂/摘三函数 + 双挂点接线；i18n/styles 不入守恒算式（#128 先例）） // 【批 K 重锚（TASK-080）】5015 → 5024（批 K 净增 9：main.ts +9——#173 跟随滚动增量补偿接线；#174 动效编排改造在 webview/render/motion.ts，不入守恒算式（#128 先例）） // 【批 M5 重锚（TASK-079）】4575 → 5015（批 M5 净增 440：main.ts +25 / settingsScreen +45 / composerQueueDraft +370——【批 M1 同构扩容】队列/草稿域搬迁新模块 webview/main/composerQueueDraft.ts 入守恒算式（拆出即守恒）；webview/render/* 新模块（undoHistory/caret/richText/pasteRoute/ghostSuggestion/contextMenu/placeholder/composerPaste/composerContextMenu）与 i18n 不入算式（#128 先例） // 【批 M4 重锚】4482 → 4575（批 M4 净增 93：main.ts +56 / sessionsMenu +12 / modelMenu +25；webview/render/* 与 i18n/motion 新模块不入守恒算式（#128 先例）） // 3897（批 J 后三文件）+ 453（批 M1 净增）+ 56（批 M2 净增：#135 乐观更新/回滚双导出 + renderModelDisplay 提取 + 路由 case + modelMenu 乐观调用与双参消费——main.ts +52 含 R-79 链压缩段 / modelMenu.ts +4）+ 57（批 M3a #143 净增）+ 19（批 M3b #151/#153 净增：main.ts 工作区路径点击委托 +19——KaTeX css import 双行；webview/render/* 改造不入三文件守恒算式（#128 先例））
+/** 【批 N 域搬迁（TASK-084）】用量计量域模块（A-③ 计量表 + A-④ 速度 + #79 卡 + #116 压缩钮 +
+ *  #176 弧）——main.ts R-65 余量夵 24 行 → 按内聚域再抽（批 M1/M5 同构先例）。 */
+const USAGE_METER_LINES = 455; // 批 N 搬迁后实测（原驻 main.ts :171-259/:352-366/:633-661/:1093-1096/:1457-1690/:1747-1751）
+const EXPECTED_SPLIT_TOTAL_LINES = 5195; // 【批 N 重锚（TASK-084）】5115 → 5195（批 N 净增 80：usageMeter.ts 新模块 +455 入算式（拆出即守恒，批 M1/M5 先例同构）+ main.ts −375 域体出账） // 【#176 重锚（TASK-082-batchL-smoothcount）】5055 → 5115（#176 净增 60：main.ts +60——usage 弧插值消费面四函数/分支/挂点；smoothCounter 新模块驻 webview/render/ 不入算式，#128 先例） // 【批 L 重锚（TASK-081/#175）】5024 → 5055（批 L 净增 31：modelMenu.ts +31——#175 提示行挂/摘三函数 + 双挂点接线；i18n/styles 不入守恒算式（#128 先例）） // 【批 K 重锚（TASK-080）】5015 → 5024（批 K 净增 9：main.ts +9——#173 跟随滚动增量补偿接线；#174 动效编排改造在 webview/render/motion.ts，不入守恒算式（#128 先例）） // 【批 M5 重锚（TASK-079）】4575 → 5015（批 M5 净增 440：main.ts +25 / settingsScreen +45 / composerQueueDraft +370——【批 M1 同构扩容】队列/草稿域搬迁新模块 webview/main/composerQueueDraft.ts 入守恒算式（拆出即守恒）；webview/render/* 新模块（undoHistory/caret/richText/pasteRoute/ghostSuggestion/contextMenu/placeholder/composerPaste/composerContextMenu）与 i18n 不入算式（#128 先例） // 【批 M4 重锚】4482 → 4575（批 M4 净增 93：main.ts +56 / sessionsMenu +12 / modelMenu +25；webview/render/* 与 i18n/motion 新模块不入守恒算式（#128 先例）） // 3897（批 J 后三文件）+ 453（批 M1 净增）+ 56（批 M2 净增：#135 乐观更新/回滚双导出 + renderModelDisplay 提取 + 路由 case + modelMenu 乐观调用与双参消费——main.ts +52 含 R-79 链压缩段 / modelMenu.ts +4）+ 57（批 M3a #143 净增）+ 19（批 M3b #151/#153 净增：main.ts 工作区路径点击委托 +19——KaTeX css import 双行；webview/render/* 改造不入三文件守恒算式（#128 先例））
 const ORIGINAL_MAIN_TS_LINES = 3488; // 拆分前基线（wc -l 实测留档任务单；趋势基线 R-65 = 3469 为第 52 轮值，本批开工亲测 3488）
 
 describe("Issue #113 拆分等价性锚（main.ts 凝聚域拆分——R-65 阈值治理）", () => {
@@ -63,21 +73,24 @@ describe("Issue #113 拆分等价性锚（main.ts 凝聚域拆分——R-65 阈�
     expect(lines, `webview/main.ts ${lines} 行 ≥ 阈值 ${SPLIT_THRESHOLD_LINES}`).toBeLessThan(SPLIT_THRESHOLD_LINES);
   });
 
-  it("② 行数守恒：三文件之和 = 拆分前 main.ts + 接线/归因净增（静默搬运丢失/复制即红）", () => {
+  it("② 行数守恒：六文件之和 = 拆分前 main.ts + 接线/归因净增（静默搬运丢失/复制即红）", () => {
     // 【批 M1 重锚】守恒式扩为四文件之和（modelMenu.ts 入算——拆出即守恒，静默搬运丢失/复制即红）
     // 【批 M5 扩容】守恒式五文件之和（composerQueueDraft.ts 入算——批 M1 modelMenu 同构先例）
+    // 【批 N 扩容】守恒式六文件之和（usageMeter.ts 入算——批 M1/M5 先例同构）
     const total =
       lineCount("webview/main.ts") +
       lineCount("webview/main/settingsScreen.ts") +
       lineCount("webview/main/sessionsMenu.ts") +
       lineCount("webview/main/modelMenu.ts") +
-      lineCount("webview/main/composerQueueDraft.ts");
+      lineCount("webview/main/composerQueueDraft.ts") +
+      lineCount("webview/main/usageMeter.ts");
     expect(total).toBe(EXPECTED_SPLIT_TOTAL_LINES);
-    // 四文件各自在位非空（模块被整体误删即红）
+    // 五模块各自在位非空（模块被整体误删即红）
     expect(lineCount("webview/main/settingsScreen.ts")).toBe(SETTINGS_SCREEN_LINES);
     expect(lineCount("webview/main/sessionsMenu.ts")).toBe(SESSIONS_MENU_LINES);
     expect(lineCount("webview/main/modelMenu.ts")).toBe(MODEL_MENU_LINES);
     expect(lineCount("webview/main/composerQueueDraft.ts")).toBe(COMPOSER_QUEUE_DRAFT_LINES);
+    expect(lineCount("webview/main/usageMeter.ts")).toBe(USAGE_METER_LINES);
     expect(lineCount("webview/main.ts")).toBe(MAIN_TS_LINES);
   });
 
@@ -123,9 +136,98 @@ describe("Issue #113 拆分等价性锚（main.ts 凝聚域拆分——R-65 阈�
       expect(mainSrc, "模型菜单域锚不得驻留/回拼进 main.ts").not.toContain(anchor);
       expect(settingsSrc, "模型菜单域锚不得复制进 settingsScreen.ts").not.toContain(anchor);
     }
-    // 接线在位：main.ts 消费两模块导出（import 断链即红——变异 A 面向此断言）
+    // 接线在位：main.ts 消费各模块导出（import 断链即红——变异 A 面向此断言）
     expect(mainSrc).toContain('from "./main/settingsScreen"');
     expect(mainSrc).toContain('from "./main/sessionsMenu"');
-    expect(mainSrc).toContain("revokeSettingsPendingWriteKey();");
+    expect(mainSrc).toContain('revokeSettingsPendingWriteKey();');
+    // 【批 N】用量计量域驻留锚（usageMeter.ts；main.ts 零驻留 + 他模块零复制——回拼即红）
+    const usageMeterSrc = read("webview/main/usageMeter.ts");
+    for (const anchor of [
+      'const usageEl = document.createElement("div");',
+      'const compactBtn = document.createElement("button");',
+      "const usageArcCounter = createSmoothCounter({ maxRatePerMs: 0.5, maxChaseMs: 400 });",
+      "function usageTitleText(totalTokens: number | null): string {",
+      "function renderUsageCard(): void {",
+      "function setUsageCardOpen(open: boolean): void {",
+      "function handleUsageInfo(totalTokens: number | null, contextWindow: number | null, usage: UsageBreakdown | undefined): void {",
+      "function refreshCompactBtn(): void {",
+    ]) {
+      expect(usageMeterSrc, "用量计量域锚应驻 usageMeter.ts").toContain(anchor);
+      expect(mainSrc, "用量计量域锚不得驻留/回拼进 main.ts").not.toContain(anchor);
+      expect(settingsSrc, "用量计量域锚不得复制进 settingsScreen.ts").not.toContain(anchor);
+    }
+    // 接线在位：main.ts 消费 usageMeter 导出（import 断链即红；compactTokenCount 再导出链供 modelMenu）
+    expect(mainSrc).toContain('from "./main/usageMeter"');
+    expect(mainSrc).toContain('export { compactTokenCount } from "./main/usageMeter";');
+  });
+});
+
+// ---------- R-68：styles.css 域模块族拆分等价性锚（TASK-084-batchN-split 双拆处置面①） ----------
+
+// 【批 N 拆分形态留痕】styles.css 3738 行（R-68 越线 +21.6%）→ webview/styles/ 域模块 11 件
+// （按既有注释节边界切分——token 基础/消息面板/输入框面等；每模块 ≤~800）；拼接形态 = esbuild.mjs
+// 构建期 concat（STYLE_MODULES 数组单源）→ 生成 webview/styles/styles.css（消费面零重锚：
+// ~40 份单测直读该文件与 main.ts 副作用导入均零改动；@import 链方案被弃——将强制重锚全部直读面）。
+// 守恒口径：① 模块拼接 = 拆分前原 styles.css 逐字节（交付时 md5 = 2a08a4893c60c2ab69eaaef611d32f90）；
+// ② esbuild 输出 media/main.css 与拆分前逐字节等价（md5 = cda8007aae5aedb7f455a25fc4e3fecf，
+// 构建期自证留任务单）；③ 生成物新鲜度：styles.css（磁盘）≡ 模块拼接（改模块未重跑 build 即红）。
+// 拼接序 = 层叠序（后规则覆盖前规则）——模块次序重排即红（语义等价性由序保全）。
+const STYLE_MODULE_MAX_LINES = 800; // R-68 判据字面（每模块 ≤~800——零模块越线）
+const ORIGINAL_STYLES_CSS_LINES = 3738; // 拆分前基线（wc -l 实测留档任务单）
+const STYLE_MODULES_PINNED: Array<[string, number]> = [
+  // [模块名, 拆分交付实测行数]（合法演化随批重锚并留归因——静默漂移即红）
+  ["tokens.css", 250], // :1-250 文件头注 + --sd-* token 层（Issue #53 阶段一）
+  ["messages.css", 638], // :251-888 内容列/头部/消息流/thinking/工具卡阶段一/其他标记/错误提示
+  ["composer.css", 387], // :889-1275 输入区 + 宿主动效开关 + /命令补全菜单 + 底部行模型/用量
+  ["composerInteractions.css", 534], // :1276-1809 插话模式弹层 + Composer 交互深化
+  ["syntaxTheme.css", 146], // :1810-1955 hljs 语法高亮明暗双主题桥
+  ["toolcardsTyped.css", 263], // :1956-2218 工具卡类型化渲染 + 活动分组 + 耗时（阶段二）
+  ["headerMenus.css", 567], // :2219-2785 会话头部下拉 + 弹层家族动效 + 批 B 小增（压缩入口/选择器增强）
+  ["shellPassthrough.css", 183], // :2786-2968 ! Shell 直通（textarea 变身 + 输出卡 + 标记块）
+  ["settingsScreen.css", 352], // :2969-3320 内置设置屏 + 行控件形态升级
+  ["visualPolish.css", 173], // :3321-3493 悬停质感 + 批 M3b 渲染内容面
+  ["inputFace.css", 245], // :3494-3738 批 M5 输入框面七连
+];
+
+describe("R-68 styles.css 域模块族拆分等价性锚（双拆处置面①——守恒式零行为变化）", () => {
+  it("① 模块体量线下守卫：每模块 ≤ R-68 判据 800 行（单模块回涨越线即红）", () => {
+    for (const [name, pinned] of STYLE_MODULES_PINNED) {
+      const lines = lineCount(`webview/styles/${name}`);
+      expect(lines, `webview/styles/${name} ${lines} 行 ≥ 阈值 ${STYLE_MODULE_MAX_LINES}`).toBeLessThan(
+        STYLE_MODULE_MAX_LINES,
+      );
+      expect(lines, `${name} 行数漂移（合法演化随批重锚——静默漂移即红）`).toBe(pinned);
+    }
+  });
+
+  it("② 拼接守恒：域模块逐字节拼接 = 原单文件（行数和 = 3738；模块丢失/复制即红）", () => {
+    const concat = STYLE_MODULES_PINNED.map(([name]) => read(`webview/styles/${name}`)).join("");
+    const lineSum = STYLE_MODULES_PINNED.reduce((acc, [, pinned]) => acc + pinned, 0);
+    expect(lineSum, "模块行数之和应 = 拆分前 styles.css 行数（切分完备性）").toBe(ORIGINAL_STYLES_CSS_LINES);
+    expect(lineCount("webview/styles/styles.css")).toBe(ORIGINAL_STYLES_CSS_LINES);
+    expect(concat.split("\n").length - 1, "拼接产物行数 = 原行数（边界丢行即红）").toBe(ORIGINAL_STYLES_CSS_LINES);
+  });
+
+  it("③ 生成物新鲜度：styles.css（磁盘）≡ 域模块拼接（改模块未重跑 build 即红——双向锁）", () => {
+    const concat = STYLE_MODULES_PINNED.map(([name]) => read(`webview/styles/${name}`)).join("");
+    expect(read("webview/styles/styles.css"), "styles.css 为 esbuild.mjs 构建期拼接生成物（禁手改；改模块后 npm run build）").toBe(concat);
+  });
+
+  it("④ 拼接序单源与消费面：esbuild.mjs STYLE_MODULES 列表 = 本测试锚定序 + main.ts 副作用导入不变", () => {
+    const esbuildSrc = read("esbuild.mjs");
+    expect(esbuildSrc).toContain("const STYLE_MODULES = [");
+    let cursor = esbuildSrc.indexOf("const STYLE_MODULES = [");
+    for (const [name] of STYLE_MODULES_PINNED) {
+      // 列表项在列表体内按锚定序出现（次序重排 = 层叠序变化即红）
+      const at = esbuildSrc.indexOf(`"webview/styles/${name}"`, cursor);
+      expect(at, `esbuild.mjs STYLE_MODULES 应含模块 ${name}（列表项缺失即红）`).toBeGreaterThan(cursor);
+      cursor = at;
+    }
+    // 消费面不变：main.ts 副作用导入仍指向生成物 styles.css（零消费面重锚留痕）
+    expect(read("webview/main.ts")).toContain('import "./styles/styles.css";');
+    // 域模块零嵌套 import（单层拼接——嵌套 @import = 结构漂移即红）
+    for (const [name] of STYLE_MODULES_PINNED) {
+      expect(read(`webview/styles/${name}`), `${name} 应为纯节体（零 @import）`).not.toContain("@import");
+    }
   });
 });

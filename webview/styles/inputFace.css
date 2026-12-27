@@ -1,0 +1,245 @@
+/* ---------- 批 M5：输入框面七连（Issue 166~172——撤销历史/高度缓动/光标形态/
+   富占位符/键位配置/粘贴路由/ghost 提示的样式面） ---------- */
+
+/* Issue 169：富占位符 overlay（textarea 上叠占位 div——aria-hidden 装饰，
+   pointer-events 透传与输入零冲突；排版约束与 #input 同源（font/padding/行高），
+   强调段 .placeholder-strong 加粗（markdown 有限子集——粗体）。单行/两行形态随
+   实际宽度自适应（ResizeObserver 重渲染）；空态最小高度联动由 JS 消费
+   placeholderOverlay.floorHeightPx()（jsdom 零布局 → 0 兑底）。 */
+.placeholder-overlay {
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  margin: 0;
+  border: 0;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  color: var(--sd-fg-muted);
+  font-family: var(--sd-font);
+  font-size: var(--sd-font-size);
+  line-height: var(--sd-leading-ui);
+  padding: var(--sd-space-xs) var(--sd-space-xs);
+}
+
+.placeholder-overlay .placeholder-strong {
+  font-weight: var(--sd-font-semibold);
+  color: var(--sd-fg);
+}
+
+/* overlay 在位时熄原生 ::placeholder（防双显；原生属性保留为无 JS 兑底——
+   属性面文本 = stripEmphasis 纯文本）。ghost 在位时同理让位（.ghost-on）。 */
+.input-shell.ph-overlay-on #input::placeholder,
+.input-shell.ghost-on #input::placeholder {
+  color: transparent;
+}
+
+/* Issue 168：光标形态可配——caret-shape 原生优先（纯 CSS 消费零 JS；jsdom/
+   旧浏览器不支持 → .sd-caret-fallback 自绘路径）。data 属性 = main.ts config 消费面。 */
+#input[data-caret-style="line"] {
+  caret-shape: bar;
+}
+
+#input[data-caret-style="underline"] {
+  caret-shape: underscore;
+}
+
+#input[data-caret-style="block"] {
+  caret-shape: block;
+}
+
+/* Issue 168：自绘兜底（.sd-caret-fallback = 检测不支持时壳类）——原生光标熄灭
+   （caret-color:transparent——选区可见性不受影响），自绘 .sd-caret 三形态 +
+   镜像测量元素（.sd-caret-mirror 零视觉）。形态几何：line 1.5px 竖线 / underline
+   2px 基线宽条 / block 0.55em 方块（opacity 防全遮挡）。 */
+.input-shell.sd-caret-fallback #input {
+  caret-color: transparent;
+}
+
+.sd-caret-mirror {
+  position: absolute;
+  visibility: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  margin: 0;
+  border: 0;
+  pointer-events: none;
+  z-index: -1;
+  top: 0;
+  left: 0;
+}
+
+.sd-caret {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  background: var(--sd-input-fg);
+  border-radius: var(--sd-radius);
+}
+
+.sd-caret[data-shape="line"],
+#input[data-caret-style="line"] ~ .sd-caret {
+  width: 1.5px; /* 光标几何（非 space/radius 域——形态字面锚） */
+  height: 1.2em;
+}
+
+.sd-caret[data-shape="underline"],
+#input[data-caret-style="underline"] ~ .sd-caret {
+  width: 0.55em;
+  height: 2px; /* 下划线光标条厚（形态字面锚） */
+  transform: translateY(0.9em);
+}
+
+.sd-caret[data-shape="block"],
+#input[data-caret-style="block"] ~ .sd-caret {
+  width: 0.55em;
+  height: 1.2em;
+  opacity: 0.75;
+}
+
+/* Issue 168：shell 变身态自绘光标配色对齐 token 着色层基色（--sd-input-fg——
+   覆盖层基文字同源色；#input 变身态 caret-color 同色锚）。 */
+.input-shell.shell-active .sd-caret {
+  background: var(--sd-input-fg);
+}
+
+/* Issue 168：闪烁速度分档（none 静态零动画；动效关闭 = body.sd-motion-off 全熄 +
+   prefers-reduced-motion 正向包裹——CSS 面单源，与 157 门控同口径）。 */
+@media (prefers-reduced-motion: no-preference) {
+  .input-shell.sd-caret-fallback #input[data-caret-blink="slow"] ~ .sd-caret {
+    animation: sd-caret-blink var(--sd-motion-caret-blink-slow) steps(1) infinite;
+  }
+
+  .input-shell.sd-caret-fallback #input[data-caret-blink="medium"] ~ .sd-caret {
+    animation: sd-caret-blink var(--sd-motion-caret-blink-medium) steps(1) infinite;
+  }
+
+  .input-shell.sd-caret-fallback #input[data-caret-blink="fast"] ~ .sd-caret {
+    animation: sd-caret-blink var(--sd-motion-caret-blink-fast) steps(1) infinite;
+  }
+}
+
+@keyframes sd-caret-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* Issue 170：输入框右键上下文菜单（弹层家族规格复用——--sd-popover-bg 实色 +
+   --sd-shadow 投影 + 圆角；fixed 定位于 contextmenu 坐标（JS 钳制视口边缘）；
+   开合编排 = motionEnter/motionExit（render/contextMenu.ts）；[hidden] 守卫 #82）。 */
+.sd-context-menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 220px;
+  max-width: 320px;
+  background: var(--sd-popover-bg);
+  border: 1px solid var(--sd-border);
+  border-radius: var(--sd-radius);
+  box-shadow: var(--sd-shadow);
+  padding: var(--sd-space-xs);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sd-space-xs);
+  outline: none;
+}
+
+.sd-context-group-label {
+  font-size: var(--sd-font-sm);
+  color: var(--sd-fg-muted);
+  padding: var(--sd-space-xs) var(--sd-space-sm) var(--sd-space-xs);
+}
+
+.sd-context-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sd-space-sm);
+  border: none;
+  background: transparent;
+  color: var(--sd-fg);
+  border-radius: var(--sd-radius-sm);
+  padding: var(--sd-space-xs) var(--sd-space-sm);
+  font-size: var(--sd-font-sm);
+  cursor: pointer;
+  text-align: left;
+}
+
+.sd-context-item:hover,
+.sd-context-item:focus-visible {
+  background: var(--sd-surface-subtle);
+}
+
+.sd-context-item[aria-checked="true"] {
+  color: var(--sd-accent);
+}
+
+/* Issue 172：空态 ghost 后续提示（弱化样式 overlay + Tab 接受徽章 + 生成中态）。
+   aria 语义 = input aria-describedby 指向 #ghost-suggestion（建议文本可达）；本体
+   aria-hidden（视觉装饰）。高度与 textarea 行高对齐（leading-ui 同源）。 */
+.ghost-suggestion {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  margin: 0;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  color: var(--sd-fg-muted);
+  opacity: 0.75;
+  font-family: var(--sd-font);
+  font-size: var(--sd-font-size);
+  line-height: var(--sd-leading-ui);
+  padding: var(--sd-space-xs) var(--sd-space-xs);
+}
+
+.ghost-suggestion-text {
+  color: var(--sd-fg-muted);
+}
+
+.ghost-suggestion-badge {
+  display: inline-block;
+  margin-left: var(--sd-space-xs);
+  padding: 0 var(--sd-space-xs);
+  border: 1px solid var(--sd-border);
+  border-radius: var(--sd-radius-sm);
+  font-size: var(--sd-font-xs);
+  color: var(--sd-fg-muted);
+  background: var(--sd-surface-subtle);
+}
+
+.ghost-generating {
+  color: var(--sd-fg-muted);
+  font-style: italic;
+}
+
+/* Issue 171：图片附件 chip（缩略图 48×48 约束 + 名称标签；dataUrl 缺席 →
+   .att-chip-image-mark 占位标记零杜撰）。 */
+.att-chip-image {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sd-space-xs);
+}
+
+.att-chip-thumb {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: var(--sd-radius-sm);
+  border: 1px solid var(--sd-border);
+  flex-shrink: 0;
+}
+
+.att-chip-image-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--sd-ctl-h-sm);
+  height: var(--sd-ctl-h-sm);
+  border: 1px solid var(--sd-border);
+  border-radius: var(--sd-radius-sm);
+  font-size: var(--sd-font-xs);
+  color: var(--sd-fg-muted);
+  flex-shrink: 0;
+}
