@@ -275,12 +275,41 @@ function formatPricePair(costInput: number, costOutput: number): string {
   return `$${costInput.toFixed(2)}/$${costOutput.toFixed(2)}`;
 }
 
+/** Issue #175（信令重设计）：运行中显式提示行——B-⑨ 容器整体压暗（opacity .62）读作
+ *  「渲染坏了」退役，锁定信令改由「顶部提示行解释原因 + 行级压暗」组合承载；文案 d() 单源
+ *  （model.menu.lockedNote，zh-CN/en 两包）。功能面零触碰（selectModelItem/togglePinModel
+ *  守卫与 toast 保持）。挂/摘同源双挂点（勿第三挂点分叉）：renderModelMenu 渲染挂点 +
+ *  applyModelMenuLockState 翻转挂点（run_state 翻转在开菜单就地挂/摘，不重渲染防搜索框
+ *  焦点丢失）。挂载位 = #model-search 后一槽（.model-note 族同槽：loading/none/noMatch
+ *  注记行同位——原因解释紧贴其下被锁定的列表）。 */
+function buildModelMenuRunningNote(): HTMLElement {
+  const note = document.createElement("div");
+  note.className = "model-menu-locknote";
+  note.textContent = d("model.menu.lockedNote");
+  return note;
+}
+
+/** Issue #175：提示行挂载（幂等——running 态内翻转/重渲染零重复行）。 */
+function mountModelMenuRunningNote(): void {
+  if (modelMenuEl.querySelector(".model-menu-locknote") !== null) return;
+  const search = document.getElementById("model-search");
+  modelMenuEl.insertBefore(buildModelMenuRunningNote(), search === null ? modelMenuEl.firstChild : search.nextSibling);
+}
+
+/** Issue #175：提示行摘除（idle 零提示行——非运行态零变化回归口径）。 */
+function unmountModelMenuRunningNote(): void {
+  modelMenuEl.querySelector(".model-menu-locknote")?.remove();
+}
+
 /**
  * Issue #80：菜单内行可看不可选——运行态行锁定态就地同步（aria-disabled + 视觉 62% 类）。
  * 行构建（buildItem）与 setRunState 翻转（在开菜单）两挂点同源；点击拦截在 click 守卫
  * （运行时零 set_model 派发 + toast），本函数仅 a11y/视觉面。
  */
 function applyModelMenuLockState(running: boolean): void {
+  // Issue #175：提示行随行锁定态同源翻转挂/摘（翻转挂点——渲染挂点见 renderModelMenu）。
+  if (running) mountModelMenuRunningNote();
+  else unmountModelMenuRunningNote();
   for (const item of modelMenuEl.querySelectorAll<HTMLButtonElement>(".model-item")) {
     if (running) {
       item.setAttribute("aria-disabled", "true");
@@ -361,6 +390,8 @@ function renderModelMenu(models: ModelSummary[] | null): void {
     }
   });
   modelMenuEl.appendChild(search);
+  // Issue #175 渲染挂点：运行中开菜单/在开重渲染时提示行随渲染注入（翻转挂点 = applyModelMenuLockState）。
+  if (isRunning()) mountModelMenuRunningNote();
   if (models === null) {
     // Issue #165（批 M4）：列表型加载面骨架——占位行 shimmer 脉冲（关动效静态呈现结构）；
     // 文本注记保留为可访问语义（role=status——动效仅视觉层）；数据到达 renderModelMenu

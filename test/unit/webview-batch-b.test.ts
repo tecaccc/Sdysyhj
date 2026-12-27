@@ -428,7 +428,7 @@ describe("B-⑨ 预设 pin：置顶分组（config.pinnedModels 载荷透传）"
 });
 
 describe("B-⑨ 运行中菜单整体 wait 态（仅样式）", () => {
-  it(".running 类切换：starting/streaming 挂载；回 idle/aborted 摘除；CSS 契约同 A-② 口径", () => {
+  it(".running 类切换：starting/streaming 挂载；回 idle/aborted 摘除；CSS 契约 = cursor wait（【批 L 重锚 #175】容器压暗退役）", () => {
     setRunState("idle");
     expect(modelMenuEl().classList.contains("running")).toBe(false);
     setRunState("streaming");
@@ -441,6 +441,11 @@ describe("B-⑨ 运行中菜单整体 wait 态（仅样式）", () => {
     expect(modelMenuEl().classList.contains("running")).toBe(false);
     const css = read("webview/styles/styles.css");
     expect(cssRules(css, ".model-menu.running")).toMatch(/cursor:\s*wait/);
-    expect(cssRules(css, ".model-menu.running")).toMatch(/opacity:\s*0\.62/);
+    // 【批 L 重锚（Issue #175 信令重设计）】容器整体压暗（opacity .62）退役——运行中打开菜单
+    // 整体 62% 半透明被读作「渲染坏了」；锁定信令 = 顶部显式提示行 + 行级压暗组合承载
+    // （组合面详断言 = model-menu-running-note.test.ts）。判据剥注释口径：注块先剥离再提取
+    // 规则块——注释内提及 opacity 不构成命中/误判。
+    const exec = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(cssRules(exec, ".model-menu.running")).not.toMatch(/opacity/);
   });
 });

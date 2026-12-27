@@ -122,7 +122,7 @@ describe("Issue #69 ② 五档全量采用（71 处硬编码收敛）", () => {
     // 【#86 重锚】37 → 36：#session-sidebar-title（会话标题行）随侧栏形态整体退役；
     // 其余 sm 消费面零增减（.session-empty 等迁移面改名不改档）。
     // 【#107 重锚】36 → 35：.status-line（状态行 font-sm 消费）随状态行整行退役。
-    expect(count("--sd-font-sm")).toBe(39); // 【批 M5 重锚（TASK-079）】37→39：#170 右键菜单分组标签/条目 font-sm +2 // 【#125 重锚】35→36：.message-error-hint font-size sm +1；【批 M3b 重锚（TASK-077）】36→37：.md-img-omitted 图片省略占位字号 sm +1
+    expect(count("--sd-font-sm")).toBe(40); // 【批 L 重锚（TASK-081/#175）】39→40：.model-menu-locknote 提示行字号 sm +1（运行中锁定提示行——Issue #175 信令重设计） // 【批 M5 重锚（TASK-079）】37→39：#170 右键菜单分组标签/条目 font-sm +2 // 【#125 重锚】35→36：.message-error-hint font-size sm +1；【批 M3b 重锚（TASK-077）】36→37：.md-img-omitted 图片省略占位字号 sm +1
     // 【#86 重锚】22 → 21：#session-sidebar-toggle（折叠钮）随侧栏形态整体退役；
     // .session-item 迁移面改名不改档（md 消费保持）。
     // 【Issue #106 重锚】21 → 18：三处代码文本面 mono 载体（.md pre.code-block 组块/

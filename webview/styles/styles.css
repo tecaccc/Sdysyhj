@@ -1472,6 +1472,16 @@ body.sd-motion-off * {
   min-width: 0;
 }
 
+/* Issue 175（裸号书写——styles.css 三位 hex 误伤口径）：运行中显式提示行（.model-note 族参照——
+   同 padding/字号面；全不透明完整可读：族 0.7 压暗不入本类——容器压暗退役后本行 = 行级锁定的
+   唯一原因解释源，警示色承「有意状态」）。 */
+.model-menu-locknote {
+  padding: 6px var(--sd-space-sm);
+  opacity: 1;
+  font-size: var(--sd-font-sm);
+  color: var(--sd-warning);
+}
+
 .model-note {
   padding: 6px var(--sd-space-sm);
   opacity: 0.7;
@@ -2765,11 +2775,12 @@ pre code.hljs {
   white-space: nowrap;
 }
 
-/* B-⑨ 运行中菜单整体 wait 态（仅样式：cursor wait + opacity .62——A-② #model-selector.running 同口径，
-   点击路由不动，切换仍走既有 set_model）。 */
+/* B-⑨/Issue 175（裸号书写——同上 hex 误伤口径）运行中菜单整体 wait 态（仅样式：cursor wait——
+   点击路由不动，切换仍走既有 set_model）。【Issue 175 信令重设计】容器整体压暗（opacity .62）退役：
+   运行中打开菜单整体 62% 半透明被读作「渲染坏了」——锁定信令改由顶部显式提示行
+   （.model-menu-locknote）+ 行级压暗（.model-item-locked）组合承载，容器保持全不透明；功能守卫零变化。 */
 .model-menu.running {
   cursor: wait;
-  opacity: 0.62;
 }
 
 /* ---------- Issue #58 批次 C：! Shell 直通（textarea 变身 + 输出卡 + 标记块待发行） ---------- */

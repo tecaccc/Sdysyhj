@@ -27,6 +27,7 @@ import { createComposerPasteRouter, type ImageChipData } from "./render/composer
 import { createGhostScheduler, createGhostSuggestion } from "./render/ghostSuggestion";
 import { createComposerContextMenu, type SendKeybinding, type SteerKeybinding } from "./render/composerContextMenu";
 import { createRenderPump, type RenderPumpAction } from "./render/renderPump";
+import { createSmoothCounter } from "./render/smoothCounter";
 import {
   applySettingsPathPicked,
   applySettingsState,
@@ -1116,6 +1117,9 @@ function setRunState(state: RunState): void {
     liveSpeed = null;
     // 批 M5（#172）：回复结束后 N 秒去抖调度 ghost 建议（条件面在调度内重验：空输入 + 开关）
     ghostScheduler.schedule();
+    // Issue #176（批 L）定格 snap：运行结束（idle/aborted/error 终态）usage 弧立即落权威终值
+    // （零漂移——追赶中途值不滞留；经 refreshUsage 单源重渲染：非运行态分支即 snap 路径）。
+    refreshUsage(lastUsageTokens, lastUsageContextWindow);
   }
   // A-②/B-⑨/#80：模型钮 wait 态 + 菜单 wait 态 + 在开菜单行锁定（含 #132 pin 钮）——【M1 拆分】
   // 模型菜单域面统一由 ./main/modelMenu.ts 承接（applyModelMenuRunState 单源）。
@@ -1576,12 +1580,56 @@ function handleUsageCardDismiss(target: EventTarget | null): void {
   setUsageCardOpen(false);
 }
 
+/** Issue #176（批 L）：usage 弧显示值追赶器（目标 = 权威整数百分比；弧视觉面插值）。
+ *  研发定夺留痕（追赶档）：速率 0.5 百分点/ms 高于弧值域（0..100 → |Δ|/rate ≤ 200ms 恒落
+ *  SMOOTH_CHASE_MIN_MS 400ms 档之下）= 固定追赶时长档 ~400ms（Issue 方案节字面锚；rAF
+ *  60fps ≈ 24 步线性逼近）；maxChaseMs = 400 = 界内恒 400ms（回落/定格走 snap 路径不经此界）。 */
+const usageArcCounter = createSmoothCounter({ maxRatePerMs: 0.5, maxChaseMs: 400 });
+
+/** Issue #176：usage 弧显示值自续 rAF 句柄（caret.ts pending+rAF 同构先例；静止即自停）。 */
+let usageArcRaf: number | null = null;
+
+/** Issue #176：弧视觉面单源渲染（dashoffset/aria-valuenow/tier 随显示值驱动——#176 方案 2②；
+ *  定格/回落路径传入整数权威值时与既有计算式逐字节一致：valuenow = String(round(v))、
+ *  dashoffset = 100-clamp(v)、tier = usageTier(v)）。 */
+function renderUsageArc(displayPercent: number): void {
+  usageRingEl.setAttribute("aria-valuenow", String(Math.round(displayPercent)));
+  usageRingFillEl.setAttribute("class", usageTier(displayPercent));
+  // Issue #109 dashoffset 计算式保持：(1-percent)*100 ≡ 100-percent（裁 0..100——超窗满环不外溢；
+  // #176 追赶中传显示浮点值——弧长连续线性增长）
+  usageRingFillEl.setAttribute("stroke-dashoffset", String(100 - Math.min(100, Math.max(0, displayPercent))));
+}
+
+/** Issue #176：usage 弧追赶驱动（rAF 帧设施自续环——非 setInterval/timeout 定时器；每计数面
+ *  零新开定时器，#155 共乘先例同族）。帧内 advance 线性推进显示值并重渲染弧；已达权威值
+ *  即停（静止零开销）；隐藏窗 rAF 停摆时显示值冻结于中途，显形恢复后 elapsed 超窗 → p=1
+ *  精确落值权威目标（无无限追赶）。 */
+function scheduleUsageArcChase(): void {
+  if (usageArcRaf !== null) return;
+  usageArcRaf = requestAnimationFrame(() => {
+    usageArcRaf = null;
+    if (usageArcCounter.isSettled()) return; // 已定格/已返达：挂起帧零动作（权威渲染已在位）
+    renderUsageArc(usageArcCounter.advance(Date.now()));
+    if (!usageArcCounter.isSettled()) scheduleUsageArcChase(); // 追赶在途：帧自续
+  });
+}
+
+/** Issue #176：空态撤销在途追赶（无数据不杜撞 0——挂起帧不再渲染中途值）。 */
+function cancelUsageArcChase(): void {
+  if (usageArcRaf !== null) {
+    cancelAnimationFrame(usageArcRaf);
+    usageArcRaf = null;
+  }
+}
+
 function refreshUsage(totalTokens: number | null, contextWindow: number | null): void {
   // Issue #109：常驻微文本对退役（可见文本面 = 环形进度弧；数值收进 hover title +
   // aria-valuetext + #79 信息卡三口）。空态 = 底环 muted 满环零进度弧（不闪 0 不杜撰）。
   const tokensKnown = totalTokens !== null && typeof totalTokens === "number";
   const windowKnown = contextWindow !== null && typeof contextWindow === "number" && contextWindow > 0;
   if (!tokensKnown || !windowKnown) {
+    usageArcCounter.reset(); // Issue #176：空态重置（下一已知值按首值 snap——不杜撞 0 起点）
+    cancelUsageArcChase(); // Issue #176：在途追赶帧撤销（空态面不被中途值覆盖）
     usageRingEl.removeAttribute("aria-valuetext"); // Issue #122（U-14）：valuetext 迁环本体后的空态撤除面
     usageRingEl.removeAttribute("aria-valuenow"); // 空数据态不杜擒值（不闪 0）
     usageRingFillEl.setAttribute("class", "usage-ring-fill");
@@ -1592,17 +1640,29 @@ function refreshUsage(totalTokens: number | null, contextWindow: number | null):
   const percent = Math.round((totalTokens / contextWindow) * 100);
   const remaining = Math.max(0, contextWindow - totalTokens);
   const remainingText = `剩 ${compactTokenCount(remaining)}`;
-  usageRingEl.setAttribute("aria-valuenow", String(percent)); // Issue #98（U-07）：量值语义归环本体（#109 形态迁移）
   // Issue #81：余量/百分比收敛入 aria-valuetext（无障碍面保留全量描述；#109 可见文本退役后唯一全量文本口）
   // Issue #122（U-14）：valuetext 自可交互元素（button）迁环本体——ARIA 1.2 aria-valuetext
   // 支持角色不含 button（仅 meter/progressbar/scrollbar/separator/slider/spinbutton），
   // 挂 button = AT 宣告链失效风险；meter ∈ 支持角色且环在位（valuemin/max/now 族同载体，
   // 环为钮内容子树——AT 达钮时依序宣告环 meter 值语义，全量描述不丢）。
+  // 【批 L/#176 定夺留痕】aria-valuetext 与 hover title 恒权威口径：悬停/AT 读值通道呈真实数
+  // （插值仅为弧视觉面，不模糊数据事实——#81/#122 全量描述语义零改动）；仅弧视觉三属性
+  // （dashoffset/aria-valuenow/tier）随显示值驱动（#176 方案 2② 字面）。
   usageRingEl.setAttribute("aria-valuetext", `${formatContextUsage(totalTokens, contextWindow)} · ${remainingText}`);
-  usageRingFillEl.setAttribute("class", usageTier(percent));
-  // Issue #109 dashoffset 计算式：(1-percent)*100 ≡ 100-percent（percent 为整数百分比；
-  // 裁 0..100——超窗用量弧满环不外溢）
-  usageRingFillEl.setAttribute("stroke-dashoffset", String(100 - Math.min(100, Math.max(0, percent))));
+  // Issue #176（批 L）数值插值消费面 ②：增值面（running 且权威值增长）走显示值线性追赶
+  // （rAF 帧驱动 + 首值/在途起点即刻上屏）；回落（压缩后回落/会话切换）、非运行态、同值幂等
+  // → 立即 snap 权威值（零漂移——回落/上下文重置为权威切换非增值流，插值域 = 增长面留痕；
+  // 定格路径：run_state 离开 running 时经本函数单源重渲染，见 setRunState）。数值插值属信息
+  // 可读性域非装饰动效——#157 三层门控不适用（门控关数值仍线性追赶，#176 方案 4 留痕）。
+  if (isRunning() && percent > usageArcCounter.display) {
+    usageArcCounter.setTarget(percent);
+    renderUsageArc(usageArcCounter.display); // 首值即达/在途起点即刻上屏（追赶帧续推）
+    scheduleUsageArcChase();
+  } else {
+    usageArcCounter.setTarget(percent);
+    usageArcCounter.snap();
+    renderUsageArc(usageArcCounter.display);
+  }
   // Issue #81/#107：hover title 三行聚合（tokens / 模型+thinking / 会话名 [+ 实时 tok/s]）
   usageEl.title = usageTitleText(totalTokens);
 }

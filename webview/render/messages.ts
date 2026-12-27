@@ -27,10 +27,13 @@ import {
   REVEAL_STAGGER_CAP_MS,
   REVEAL_STAGGER_STEP_MS,
   REVEAL_ZONE_WORDS,
+  THINKING_CHARS_SMOOTH_MAX_MS,
+  THINKING_CHARS_SMOOTH_RATE_PER_MS,
   THINKING_COUNT_REFRESH_MS,
   THINKING_TICK_MS,
 } from "./motion";
 import { armPendingHighlightFromDom, escapeText, renderMarkdown } from "./markdown";
+import { createSmoothCounter, type SmoothCounter } from "./smoothCounter";
 import { StreamTextRenderer, type StreamTextHost } from "./streamText";
 
 /** Issue #162（批 M4）：工具卡状态文案经 d() 单源（未知 status 回退原值——旧
@@ -499,6 +502,13 @@ class ThinkingBlockView extends BlockView implements StreamTextHost {
   private timing: ThinkingTimingState = { startAt: null, frozenMs: null };
   /** Issue #164：流式增量字符计数（appendDelta 累加——不重扫全量）。 */
   private charCount = 0;
+  /** Issue #176（批 L）：字符计数显示值追赶器（目标 = charCount 权威突发；驱动 = 共乘下述
+   *  #164 500ms 节流自续——零新增定时器，#155 共乘先例；速率/上限口径见 motion.ts
+   *  THINKING_CHARS_SMOOTH_* 注）。 */
+  private readonly charSmooth: SmoothCounter = createSmoothCounter({
+    maxRatePerMs: THINKING_CHARS_SMOOTH_RATE_PER_MS,
+    maxChaseMs: THINKING_CHARS_SMOOTH_MAX_MS,
+  });
   /** Issue #164：字符计数节流刷新句柄（trailing 节流：计数面不进 R37 渲染热路径）。 */
   private countRefreshHandle: ReturnType<typeof setTimeout> | null = null;
   /** Issue #164：进行态 1s 定时刷新句柄。 */
@@ -560,13 +570,18 @@ class ThinkingBlockView extends BlockView implements StreamTextHost {
   }
 
   /** Issue #164：字符计数节流刷新（增量口径：appendDelta 累加不重扫全量；
-   *  终稿随摘要覆盖——定格后不再刷计数）。 */
+   *  终稿随摘要覆盖——定格后不再刷计数）。
+   *  【批 L/#176 重锚】刷新体 = 显示值线性追赶渲染（插值层叠在节流机制之上，节流口径
+   *  零改动）；追赶未达权威值即重挂同一节流句柄自续（共乘 #164 500ms 节流单源——零新增
+   *  定时器，#155 共乘先例）：采样步长 500ms，追赶窗内分多步线性逼近而非一步跳达。 */
   private scheduleCountRefresh(): void {
     if (this.countRefreshHandle !== null) return; // 节流在途：trailing 一次兑底
     this.countRefreshHandle = setTimeout(() => {
       this.countRefreshHandle = null;
       if (this.timing.frozenMs !== null) return; // 已定格：snippet = 首行摘要面
-      this.snippetEl.textContent = d("thinking.chars", { n: this.charCount, count: this.charCount });
+      const shown = Math.floor(this.charSmooth.advance()); // #176：显示值（floor——字符计数整数语义，不超前权威值）
+      this.snippetEl.textContent = d("thinking.chars", { n: shown, count: shown });
+      if (!this.charSmooth.isSettled()) this.scheduleCountRefresh(); // 追赶在途：同节流自续
     }, THINKING_COUNT_REFRESH_MS);
   }
 
@@ -583,9 +598,12 @@ class ThinkingBlockView extends BlockView implements StreamTextHost {
   }
 
   /** Issue #163/#164：完成定格——有计时源冻结「思考了 N 秒」常驻（随终稿重建交接不丢）；
-   *  无时源（历史重放）零耗时显示不杜撞。 */
+   *  无时源（历史重放）零耗时显示不杜撞。【批 L/#176】定格 snap：计数器显示值立即 =
+   *  权威 charCount（零漂移——定格后任何读取面不经追赶中途值）。 */
   private freezeTiming(): void {
     this.stopTiming();
+    this.charSmooth.setTarget(this.charCount);
+    this.charSmooth.snap(); // #176 定格 snap（freezeTiming 族单源：finalize/收养/采集三路径共源）
     if (this.timing.frozenMs === null && this.timing.startAt !== null) {
       this.timing.frozenMs = Date.now() - this.timing.startAt;
     }
@@ -607,6 +625,7 @@ class ThinkingBlockView extends BlockView implements StreamTextHost {
 
   appendDelta(delta: string): void {
     this.charCount += delta.length; // Issue #164：流式增量计数（不重扫全量）
+    this.charSmooth.setTarget(this.charCount); // Issue #176：权威目标到达（突发增量——显示值分窝追赶）
     this.scheduleCountRefresh();
     this.stream.appendDelta(delta);
   }

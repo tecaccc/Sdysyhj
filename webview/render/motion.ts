@@ -31,6 +31,16 @@ export const THINKING_TICK_MS = 1000;
 /** Issue #164：thinking 头部字符计数节流刷新粒度（增量计数不重扫全量；节流面）。 */
 export const THINKING_COUNT_REFRESH_MS = 500;
 
+/** Issue #176（批 L）：thinking 字符计数显示值追赶速率封顶（0.2 字符/ms = 200 字符/s）。
+ *  研发定夺留痕：速率档与 #164 500ms 节流采样面耦合取值——+230 突发（Issue 正文诊断形态）
+ *  ≈ 1.15s 追赶窗 = 节流采样 2~3 步线性逼近；小增量（≤80 字符）落 SMOOTH_CHASE_MIN_MS
+ *  400ms 档、首个 500ms 采样点即达（节流窗内零感知——既有终值回归零回退）。 */
+export const THINKING_CHARS_SMOOTH_RATE_PER_MS = 0.2;
+
+/** Issue #176（批 L）：thinking 字符计数追赶时长上限（特大单批增量追赶窗有界——显示值滞后
+ *  不随增量无限拉长；thinking 长批常见数千字符，无界窗会累计成秒级滞后）。 */
+export const THINKING_CHARS_SMOOTH_MAX_MS = 2400;
+
 // ---------- Issue #157 三层动效门控（单源判据） ----------
 
 /** 第二层：宿主动效开关（config 载荷 reduceMotion——旧宿主不发 → false = OS 层单独生效）。 */
