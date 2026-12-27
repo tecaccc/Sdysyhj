@@ -226,6 +226,7 @@ describe("Issue #176 ② thinking.chars 突发增量插值（500ms 节流采样�
 describe("Issue #176 ③ usage 弧插值（running 增值面 rAF 帧追赶 + 定格 snap 权威零漂移）", () => {
   let panel: ChatPanel | null = null;
 
+  let workDir = "";
   beforeAll(async () => {
     const fakeWebview = {
       cspSource: "https://test.vscode-cdn.net",
@@ -236,7 +237,7 @@ describe("Issue #176 ③ usage 弧插值（running 增值面 rAF 帧追赶 + 定
       onDidReceiveMessage: (): { dispose(): void } => ({ dispose(): void {} }),
     };
     const bridge = { onAny: (): (() => void) => () => {} } as unknown as PiBridge;
-    const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "sdysyhj-smoothcount-"));
+    workDir = fs.mkdtempSync(path.join(os.tmpdir(), "sdysyhj-smoothcount-"));
     panel = new ChatPanel(
       { extensionUri: { fsPath: workDir, path: workDir } } as never,
       bridge,
@@ -263,6 +264,13 @@ describe("Issue #176 ③ usage 弧插值（running 增值面 rAF 帧追赶 + 定
   });
   afterAll(() => {
     panel?.dispose();
+    // R-84 处置（第 58 轮）：mkdtemp 工作目录清理（R-57 同族——/tmp sdysyhj-smoothcount
+    // ×47 泄漏;P-41 卫生条款先于人类裁决先行兑现）
+    try {
+      fs.rmSync(workDir, { recursive: true, force: true });
+    } catch {
+      /* 清理失败不影响测试结果（Windows 文件锁等场景兜底） */
+    }
   });
   beforeEach(() => {
     vi.useFakeTimers();

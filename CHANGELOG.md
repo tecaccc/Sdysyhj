@@ -67,7 +67,7 @@
 - **工具卡输出富渲染**(#154):markdown 全管线(复用正文渲染器零分叉;已知七工具类型化保持)
 - **工具卡卡顿诚实标记**(#155):30s 无输出 stalled 态(恢复自清)
 - 协议扩容:WebviewToHost 26→28(render_diagnostics+open_workspace_file)
-- 追溯:任务单 TASK-076/077;核验 report-batchM3-t143-155 PASS(r28 干净检出;11 轮变异 66 断言;KaTeX 安全面深验——mathml 28 标签/21 属性白名单+60 空 url() 零字体入库+advisory 双口径 0)
+- 追溯:任务单 TASK-076/077;核验 report-batchM3-t143-155 PASS(r28 干净检出;11 轮变异 66 断言;KaTeX 安全面深验——mathml 28 标签/21 属性白名单+60 空 url() 零字体入库+advisory 双口径 0)【勘误 2026-12-28:白名单实数 26 标签/19 属性(R-82/R-83 处置;安全性质本体不受影响)】
 
 ## 0.1.44 — 模型UX+品牌解析链批 M2(#135~#142)
 
