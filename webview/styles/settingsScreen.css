@@ -47,8 +47,11 @@
 }
 
 .settings-head-btn {
-  background: var(--sd-btn-secondary);
-  color: var(--sd-btn-secondary-fg);
+  /* Issue 186（批 P1）次级钮 ghost 化：--sd-btn-secondary 实底退役 → 透明底 + fg
+     图标/文字（hover --sd-hover-fill，#68 单色阶梯；--sd-btn-secondary token 随消费
+     归零退役，tokens.css 退役注记留痕）。 */
+  background: transparent;
+  color: var(--sd-fg);
   border: none;
   border-radius: var(--sd-radius-sm);
   font-size: var(--sd-font-sm);
@@ -57,7 +60,7 @@
 }
 
 .settings-head-btn:hover {
-  background: var(--sd-btn-secondary-hover);
+  background: var(--sd-hover-fill);
 }
 
 .settings-scope-row {
@@ -73,10 +76,13 @@
 }
 
 .settings-scope-btn {
-  background: var(--sd-chip-bg);
+  /* Issue 186（批 P1）文字 chips 细描边形态：--sd-chip-bg 实底退役 → 透明底 +
+     1px --sd-border-subtle 细描边维持识别（人类确认口径）；胶囊 999px → --sd-radius-sm
+     （形状统一）；hover 单色阶梯保持（#68 既有面）。 */
+  background: transparent;
   color: var(--sd-chip-fg);
-  border: 1px solid var(--sd-chip-border);
-  border-radius: 999px;
+  border: 1px solid var(--sd-border-subtle);
+  border-radius: var(--sd-radius-sm);
   font-size: var(--sd-font-sm);
   padding: 1px 10px;
   cursor: pointer;
@@ -150,7 +156,10 @@
   letter-spacing: var(--sd-letter-spacing);
   color: var(--sd-fg-muted);
   border: 1px solid var(--sd-border-subtle);
-  border-radius: 999px;
+  /* Issue 186（批 P1）：胶囊 999px → --sd-radius-sm（形状统一方案 1——非交互徽标
+     但属 chip 形态面，同口径统一；186 唯二例外仅状态点/徽标 6/8px 圆点，本徽标为
+     文字徽标非圆点故统一）。 */
+  border-radius: var(--sd-radius-sm);
   padding: 0 6px;
   flex-shrink: 0;
 }
@@ -224,19 +233,26 @@
 
 /* ---------- Issue #60：设置屏行控件形态升级（分段/步进器/路径行；零裸色） ---------- */
 
-/* 分段按钮组：行内相连段（首尾圆角，中间直角）——选中态 accent（作用域选择器同色系） */
+/* 分段按钮组：行内相连段（首尾圆角，中间直角）——选中态 accent（作用域选择器同色系）
+   【Issue 186（批 P1）重锚】文字 chips 细描边 token 统一：容器描边 chip-border →
+   --sd-border-subtle（细描边形态 token 字面——分段组为复合 chips 面整体描边；
+   段间分隔线同步 border-subtle）。 */
 .settings-segmented {
   display: inline-flex;
   flex: 0 0 auto;
-  border: 1px solid var(--sd-chip-border);
+  border: 1px solid var(--sd-border-subtle);
   border-radius: var(--sd-radius-sm);
   overflow: hidden;
 }
 
 .settings-segment {
-  background: var(--sd-chip-bg);
+  /* Issue 186（批 P1）修向 ②文字 chips 细描边形态 + ③零圆角补圆角：--sd-chip-bg
+     实底退役 → 透明底（描边由容器 .settings-segmented 整体承载——分段组为复合 chips
+     面非独立 chip）；零圆角面补 --sd-radius-sm（形状统一方案 1；hover 单色阶梯保持）。 */
+  background: transparent;
   color: var(--sd-chip-fg);
   border: none;
+  border-radius: var(--sd-radius-sm);
   font-family: var(--sd-font);
   font-size: var(--sd-font-sm);
   padding: var(--sd-space-xs) 10px;
@@ -245,7 +261,7 @@
 }
 
 .settings-segment + .settings-segment {
-  border-left: 1px solid var(--sd-chip-border);
+  border-left: 1px solid var(--sd-border-subtle);
 }
 
 .settings-segment:hover {
@@ -270,9 +286,13 @@
 }
 
 .settings-stepper-btn {
-  background: var(--sd-btn-secondary);
-  color: var(--sd-btn-secondary-fg);
+  /* Issue 186（批 P1）次级钮 ghost 化 + ③零圆角补圆角：--sd-btn-secondary 实底退役
+     → 透明底 + fg 图标/文字（hover --sd-hover-fill，#68 单色阶梯）；零圆角面补
+     --sd-radius-sm（形状统一方案 1）。 */
+  background: transparent;
+  color: var(--sd-fg);
   border: none;
+  border-radius: var(--sd-radius-sm);
   font-family: var(--sd-font-mono);
   font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
   font-size: var(--sd-font-md);
@@ -283,7 +303,7 @@
 }
 
 .settings-stepper-btn:hover {
-  background: var(--sd-btn-secondary-hover);
+  background: var(--sd-hover-fill);
 }
 
 .settings-stepper-input {
@@ -329,8 +349,11 @@
 }
 
 .settings-browse-btn {
-  background: var(--sd-btn-secondary);
-  color: var(--sd-btn-secondary-fg);
+  /* Issue 186（批 P1）次级钮 ghost 化：--sd-btn-secondary 实底退役 → 透明底 + fg
+     文字（hover --sd-hover-fill，#68 单色阶梯）；路径行拼接圆角形态保持（输入框右侧
+     补块——首尾 0/尾 sm 拼接，非独立交互面）。 */
+  background: transparent;
+  color: var(--sd-fg);
   border: 1px solid var(--sd-input-border);
   border-left: none;
   border-top-left-radius: 0;
@@ -345,7 +368,7 @@
 }
 
 .settings-browse-btn:hover {
-  background: var(--sd-btn-secondary-hover);
+  background: var(--sd-hover-fill);
 }
 
 /* combobox（thinkingDefault）：输入面复用 .settings-control 原生形态，datalist 建议面 UA 承接 */

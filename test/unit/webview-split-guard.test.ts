@@ -173,18 +173,18 @@ describe("Issue #113 拆分等价性锚（main.ts 凝聚域拆分——R-65 阈�
 // 构建期自证留任务单）；③ 生成物新鲜度：styles.css（磁盘）≡ 模块拼接（改模块未重跑 build 即红）。
 // 拼接序 = 层叠序（后规则覆盖前规则）——模块次序重排即红（语义等价性由序保全）。
 const STYLE_MODULE_MAX_LINES = 800; // R-68 判据字面（每模块 ≤~800——零模块越线）
-const ORIGINAL_STYLES_CSS_LINES = 3765; // 拆分前基线（wc -l 实测留档任务单）【批 O3 重锚（TASK-087-batchO3-meter）】3757 → 3765（#185 .message.flow-aggregated 收隐规则 +8，messages 模块内合法演化，拼接序不变）【批 O2 重锚（TASK-086）】3756 → 3757（#179 .model-item-desc 规则退役 −10 + #183 display:contents wrapper 族 +11，composerInteractions 模块内合法演化，拼接序不变） // 【批 O1 重锚】3738 → 3756（#181 tokens/messages 双模块合法演化 +18，拼接序不变）
+const ORIGINAL_STYLES_CSS_LINES = 3874; // 拆分前基线（wc -l 实测留档任务单）【批 P1 重锚（TASK-088-batchP1-cssnorm）】3765 → 3874（#186/#187/#192 批 P1 合法演化 +109：disc 退役/ghost 化/chips 细描边/胶囊→sm/菜单行补圆角/#187 输入面/#192 断行+壳层守卫——八模块合法演化，拼接序不变） // 【批 O3 重锚（TASK-087-batchO3-meter）】3757 → 3765（#185 .message.flow-aggregated 收隐规则 +8，messages 模块内合法演化，拼接序不变）【批 O2 重锚（TASK-086）】3756 → 3757（#179 .model-item-desc 规则退役 −10 + #183 display:contents wrapper 族 +11，composerInteractions 模块内合法演化，拼接序不变）
 const STYLE_MODULES_PINNED: Array<[string, number]> = [
   // [模块名, 拆分交付实测行数]（合法演化随批重锚并留归因——静默漂移即红）
-  ["tokens.css", 259], // :1-250 文件头注 + --sd-* token 层（Issue #53 阶段一）【批 O1 重锚】250 → 259（#181 双 token：--sd-motion-thinking-height-duration / --sd-thinking-max-height + 注记节）
-  ["messages.css", 655], // :251-888 内容列/头部/消息流/thinking/工具卡阶段一/其他标记/错误提示【批 O3 重锚（TASK-087）】647 → 655（#185 .message.flow-aggregated 收隐规则 +8） //【批 O1 重锚】638 → 647（#181 sd-thinking-anim 过渡规则 + max-height token 化注记）
-  ["composer.css", 387], // :889-1275 输入区 + 宿主动效开关 + /命令补全菜单 + 底部行模型/用量
-  ["composerInteractions.css", 535], // :1276-1809 插话模式弹层 + Composer 交互深化【批 O2 重锚（TASK-086）】534 → 535（#179 desc 规则退役 −10 + #183 display:contents wrapper 族 +11）
+  ["tokens.css", 281], // :1-250 文件头注 + --sd-* token 层（Issue #53 阶段一）【批 O1 重锚】250 → 259（#181 双 token：--sd-motion-thinking-height-duration / --sd-thinking-max-height + 注记节）
+  ["messages.css", 677], // :251-888 内容列/头部/消息流/thinking/工具卡阶段一/其他标记/错误提示【批 O3 重锚（TASK-087）】647 → 655（#185 .message.flow-aggregated 收隐规则 +8） //【批 O1 重锚】638 → 647（#181 sd-thinking-anim 过渡规则 + max-height token 化注记）
+  ["composer.css", 389], // :889-1275 输入区 + 宿主动效开关 + /命令补全菜单 + 底部行模型/用量
+  ["composerInteractions.css", 548], // :1276-1809 插话模式弹层 + Composer 交互深化【批 O2 重锚（TASK-086）】534 → 535（#179 desc 规则退役 −10 + #183 display:contents wrapper 族 +11）
   ["syntaxTheme.css", 146], // :1810-1955 hljs 语法高亮明暗双主题桥
-  ["toolcardsTyped.css", 263], // :1956-2218 工具卡类型化渲染 + 活动分组 + 耗时（阶段二）
-  ["headerMenus.css", 567], // :2219-2785 会话头部下拉 + 弹层家族动效 + 批 B 小增（压缩入口/选择器增强）
-  ["shellPassthrough.css", 183], // :2786-2968 ! Shell 直通（textarea 变身 + 输出卡 + 标记块）
-  ["settingsScreen.css", 352], // :2969-3320 内置设置屏 + 行控件形态升级
+  ["toolcardsTyped.css", 271], // :1956-2218 工具卡类型化渲染 + 活动分组 + 耗时（阶段二）
+  ["headerMenus.css", 583], // :2219-2785 会话头部下拉 + 弹层家族动效 + 批 B 小增（压缩入口/选择器增强）
+  ["shellPassthrough.css", 186], // :2786-2968 ! Shell 直通（textarea 变身 + 输出卡 + 标记块）
+  ["settingsScreen.css", 375], // :2969-3320 内置设置屏 + 行控件形态升级
   ["visualPolish.css", 173], // :3321-3493 悬停质感 + 批 M3b 渲染内容面
   ["inputFace.css", 245], // :3494-3738 批 M5 输入框面七连
 ];

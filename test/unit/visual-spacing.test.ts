@@ -155,22 +155,23 @@ describe("Issue #70 ② space/radius 全量采用（清零哨兵 + 算术自洽�
     expect(cssRule(".att-chip")).toMatch(/padding:\s*1px var\(--sd-space-sm\)/);
   });
 
-  it("圆角清零哨兵：组件规则域 border-radius 裸 px 仅剩 999px 药 pill（验收锚「零残留」）", () => {
+  it("圆角清零哨兵【Issue #186 重锚】：全 UI border-radius 值域 = 仅 --sd-radius-sm/--sd-radius/--sd-radius-lg/50% 圆点四种合法值（999px 药 pill 全退役——验收标准 ① 值域断言）", () => {
     expect(componentRules).not.toMatch(
-      /border(?:-(?:top|right|bottom|left))?-radius:\s*(?!999px)\d+px/,
+      /border(?:-(?:top|right|bottom|left))?-radius:\s*\d+px/,
     );
-    // 50% 圆（.sidebar-dot 状态点）为形状原语非档值，天然在哨兵外。
     // Issue #74 三钮 24×24 化：#btn-send/#btn-stop/#btn-aside 由 50% 圆改 --sd-radius-sm 档
     // （#77 合并单钮：#btn-stop 退役，其 radius-sm 消费随规则整体删除）。
     expect(componentRules).not.toMatch(/border-radius:\s*\d+px(?!)/);
+    // 【Issue #186（批 P1）重锚】999px 药 pill 全量退役（值域断言：药 pill 非合法值）：
+    // 胶囊面（model-selector/steer-chip/att-chip/paste-badge/queue-item/draft-item-text/
+    // settings-scope-btn/settings-scope-badge/shell-include-toggle/toolcard-path-chip/
+    // toolcard-line-badge/.sd-progress-indeterminate×2）→ --sd-radius-sm。
     const pills = componentRules.match(/border-radius:\s*999px/g) ?? [];
-    const circles = componentRules.match(/border-radius:\s*50%/g) ?? [];
-    // TASK-056（#89）：组头计数徽标 .toolcard-group-count 新增 999px pill +1（13→14）。
-    // 【#109/#110 重锚】14→11：线性条 .usage-bar/.usage-bar-fill 双 pill + 计数徽标
-    // .toolcard-group-count pill 随形态升级退役（圆环零圆角需求/chips 平文本零 pill）。
-    expect(pills.length).toBe(13); // 【批 M4/165 重锚】11→13：不确定进度细条 .sd-progress-indeterminate 主体+滑块双 pill（药 pill 形状原语，同 .toast 族口径非档值）
+    expect(pills.length).toBe(0); // 999px 全灭（回归即红）
     // 【#86 重锚】1 → 2：.session-dot（.sidebar-dot 随迁改名）+ .session-badge（会话钮
     // 徽标点——Issue #86 状态点可见性补偿新增 50% 圆）。
+    // 【Issue #186 唯二例外口径】状态点/徽标 6/8px 圆点保留 50%（非按钮，人类确认保留）。
+    const circles = componentRules.match(/border-radius:\s*50%/g) ?? [];
     expect(circles.length).toBe(2);
   });
 
@@ -179,7 +180,7 @@ describe("Issue #70 ② space/radius 全量采用（清零哨兵 + 算术自洽�
     expect(consumption("--sd-space-sm")).toBe(42); // 【批 L 重锚（TASK-081/#175）】41→42：.model-menu-locknote 提示行 padding sm +1（运行中锁定提示行——Issue #175 信令重设计） // 【批 M5 重锚（TASK-079）】38→41：#170 右键菜单条目/分组标签 sm 消费 +3 // 【批 M4/165 重锚】37→38：骨架行 margin sm +1 // 【批 M1 重锚】35→37：132 警示行 gap + padding 双消费
     expect(consumption("--sd-space-md")).toBe(1);
     expect(consumption("--sd-space-lg")).toBe(1);
-    expect(consumption("--sd-radius-sm")).toBe(40); // 【批 M5 重锚（TASK-079）】36→40：#170 菜单条目 + #171 缩略图/占位标记 radius-sm +4 // 【批 M4/165 重锚】35→36：骨架行圆角 sm +1 // 【批 M3b 重锚（TASK-077）】34→35：.md-img-omitted 图片省略占位圆角 sm +1；【批 M1 重锚】33→34：133 命中高亮段 .model-item-name-hl
+    expect(consumption("--sd-radius-sm")).toBe(60); // 【Issue #186（批 P1）重锚】40→60：胶囊→sm 族 +12（model-selector/steer-chip/att-chip/paste-badge/queue-item/draft-item-text/settings-scope-btn/settings-scope-badge/shell-include-toggle/toolcard-path-chip/toolcard-line-badge）+ 零圆角行补 +5（usage-line/cmd-item/model-item/send-mode-item/session-item 四类菜单行+usage-line）+ .sd-progress-indeterminate 双 pill→sm +2 + settings-stepper-btn 补 +1 // 【批 M5 重锚（TASK-079）】36→40：#170 菜单条目 + #171 缩略图/占位标记 radius-sm +4
     expect(consumption("--sd-radius")).toBe(3); // 【批 M5 重锚（TASK-079）】1→3：#170 右键菜单容器 + #168 自绘光标 radius +2
     expect(consumption("--sd-radius-lg")).toBe(3);
     // 总量对读：109 处 spacing 档值引用 + 37 处圆角档值引用（xl 0 处完备面另计）；
@@ -269,8 +270,9 @@ describe("Issue #70 ④ FR-CHAT-10② 冻结值收编 + 既有几何耦合面对
     );
   });
 
-  it("形态值白名单原值在位：999px 药 pill / 50% 圆（.session-dot + 【#86 新增】.session-badge）/ stop-gutter 让位几何随 #77 退役（非档系域）", () => {
-    expect(cssRule(".steer-chip")).toMatch(/border-radius:\s*999px/);
+  it("形态值白名单原值在位【#186 重锚】：50% 圆（.session-dot + 【#86 新增】.session-badge）唯二例外 / .steer-chip 圆角矩形化 / stop-gutter 让位几何随 #77 退役（非档系域）", () => {
+    // 【Issue #186（批 P1）重锚】999px 药 pill 退役 → --sd-radius-sm（形状统一方案 1）。
+    expect(cssRule(".steer-chip")).toMatch(/border-radius:\s*var\(--sd-radius-sm\)/);
     // Issue #74 三钮 24×24 --sd-radius-sm 化：50% 圆 = 状态点（.sidebar-dot 随 #86 迁头部
     // 下拉改名 .session-dot）+ 会话钮徽标点（.session-badge，#86 可见性补偿新增）。
     expect(cssRule(".session-dot")).toMatch(/border-radius:\s*50%/);

@@ -35,6 +35,9 @@
   padding: 6px 10px;
   font-size: var(--sd-font-md);
   font-family: var(--sd-font);
+  /* Issue 186（批 P1）修向 ③菜单行补圆角：四类行（模型/命令/会话/发送模式）hover
+     直角块消除——零圆角面补 --sd-radius-sm（形状统一方案 1；hover/键盘高亮保持）。 */
+  border-radius: var(--sd-radius-sm);
 }
 
 .send-mode-item:hover,
@@ -100,6 +103,9 @@
   cursor: pointer;
   padding: var(--sd-space-xs) var(--sd-space-sm);
   font-size: var(--sd-font-md);
+  /* Issue 186（批 P1）修向 ③菜单行补圆角：四类行（模型/命令/会话/发送模式）hover
+     直角块消除——零圆角面补 --sd-radius-sm（形状统一方案 1；hover/键盘高亮保持）。 */
+  border-radius: var(--sd-radius-sm);
 }
 
 .model-item:hover {
@@ -167,9 +173,11 @@
 .model-item-chip {
   /* Issue #87 ③：小字号标签面字距收紧（元信息徽标面）。 */
   letter-spacing: var(--sd-letter-spacing);
-  background: var(--sd-chip-bg);
+  /* Issue 186（批 P1）文字 chips 细描边形态：--sd-chip-bg 实底退役 → 透明底 +
+     1px --sd-border-subtle 细描边维持识别（人类确认口径）；mono 徽标 xs 面保持。 */
+  background: transparent;
   color: var(--sd-chip-fg);
-  border: 1px solid var(--sd-chip-border);
+  border: 1px solid var(--sd-border-subtle);
   border-radius: var(--sd-radius-sm);
   font-size: var(--sd-font-xs);
   font-family: var(--sd-font-mono);
@@ -393,7 +401,9 @@
   align-items: center;
   gap: var(--sd-space-xs);
   padding: 1px var(--sd-space-sm);
-  border-radius: 999px;
+  /* Issue 186（批 P1）：胶囊 999px → --sd-radius-sm（形状统一方案 1；hover-fill
+     单色阶梯保持）。 */
+  border-radius: var(--sd-radius-sm);
   font-size: var(--sd-font-sm);
   background: var(--sd-hover-fill);
   border: 1px solid var(--sd-border-subtle);
@@ -474,7 +484,8 @@
   color: var(--sd-fg);
   background: var(--sd-hover-fill);
   border: 1px solid var(--sd-border-subtle);
-  border-radius: 999px;
+  /* Issue 186（批 P1）：胶囊 999px → --sd-radius-sm（形状统一方案 1）。 */
+  border-radius: var(--sd-radius-sm);
   padding: 1px var(--sd-space-sm);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -509,14 +520,16 @@
   border-radius: var(--sd-radius-sm);
   padding: var(--sd-space-xs) 10px;
   cursor: pointer;
-  background: var(--sd-btn-secondary);
-  color: var(--sd-btn-secondary-fg);
+  /* Issue 186（批 P1）次级钮 ghost 化：--sd-btn-secondary 实底退役 → 透明底 + fg
+     文字（hover --sd-hover-fill，#68 单色阶梯；--sd-btn-secondary token 随消费归零退役）。 */
+  background: transparent;
+  color: var(--sd-fg);
   font-size: var(--sd-font-sm);
   flex-shrink: 0;
 }
 
 .undo-toast-btn:hover {
-  background: var(--sd-btn-secondary-hover);
+  background: var(--sd-hover-fill);
 }
 
 /* A-⑦：恢复自草稿的 chip（含长粘贴原文）以 ellipsis 收口，防长文撑破 chip 行。 */

@@ -26,15 +26,25 @@
   display: flex;
   align-items: flex-end;
   gap: var(--sd-space-sm);
-  /* Issue #68 ①色彩重量级：输入壳重定向 --sd-input-bg → 派生层 --sd-surface-subtle（fg 6% 轻底） */
-  background: var(--sd-surface-subtle);
+  /* Issue 187（批 P1）：中性纸面底——--sd-surface-subtle（fg 6% 灰底）→ --sd-input-surface
+     （vscode-input-background 主值 + popover 实色链兜底；token 派生零字面色值——暗色主题
+     = 主题 elevated 输入面实底不炸白，浅色 ≈ 纯白，人类确认「纯白」按主题中性解）。 */
+  background: var(--sd-input-surface);
   border: 1px solid var(--sd-input-border);
   border-radius: var(--sd-radius-lg);
   padding: var(--sd-space-sm);
 }
 
+/* Issue 187（批 P1）：焦点表述——蓝 outline → 灰阶描边 + 阴影焦点环（「主要是阴影表述」
+   人类口径）：描边换 --sd-border-strong（灰阶派生）+ box-shadow 0 0 0 3px fg 低透明柔焦环
+   （--sd-focus-ring token 单源，color-mix 派生）；蓝 --sd-focus-border 输入壳消费面退役
+   （token 定义保留归设置屏/拖拽面既有消费——187 方案 2 字面）。范围声明（方案 4）：
+   输入壳为唯一消费面；! Shell 变身态同壳焦点（#input 同元素）自然继承；设置屏输入控件
+   （stepper/browse 域）归 186 ghost 域不重复（边界注记）。 */
 .input-shell:focus-within {
-  outline: 1px solid var(--sd-focus-border);
+  border-color: var(--sd-border-strong);
+  box-shadow: var(--sd-focus-ring);
+  outline: none;
 }
 
 /* Issue #76 ⑥：拖拽投放高亮——input-shell 作为 drop 目标（dragover 挂类 / drop 或离场撤）。
@@ -98,14 +108,14 @@ body.input-resizing {
   cursor: ns-resize;
 }
 
-/* Issue #74 发送钮单色反转盘（人类确认照搬口径）：24×24 圆角 --sd-radius-sm；
-   :before 盘层 inset 2px、盘底 --sd-disc-bg(=fg)、盘上图标 --sd-disc-fg(=bg)——
-   弃 accent 蓝圆（#58 双钮拆分后主钮抢视觉权重诊断项）；hover 盘底 color-mix(fg 88%,bg)、
-   pressed 78%；disabled 盘消隐 + 图标 muted（空输入无物可发不抢焦点）。
-   FR-CHAT-10③ 图标钮无文字（aria-label 承载语义）零变更；#46/#48/#58-A⑤ 发送/隐藏/禁用
-   语义零触碰（仅位置迁 #input-bottom 右端）。 */
+/* Issue 186（批 P1）：发送钮静态填充退役（盘层退役）——#74 反转盘形态终结（Issue 字面
+   「本 Issue 终结盘面形态」）。idle = 透明底 + fg 图标（盘层 ::before 全套退役：
+   --sd-disc-* token 同步退役见 tokens.css 退役注记）；hover/pressed = 既有单色阶梯
+   （--sd-hover-fill / --sd-pressed-fill，#68 交互族同档——盘底 color-mix 分档随盘层退役）；
+   running 停止态 = 图标 error 红无盘 + 呼吸保留（#77 双态语义零变化）；disabled = 图标
+   muted（现状口径）。FR-CHAT-10③ 图标钮无文字（aria-label 承载语义）零变更；
+   #46/#48/#58-A⑤/#77 发送/隐藏/禁用/双态语义零触碰（纯视觉层手术——186 回归红线）。 */
 #btn-send {
-  position: relative;
   border: none;
   border-radius: var(--sd-radius-sm);
   /* 【批 M4/161 重锚】小钮命中区从字号派生：24×24 字面 → --sd-ctl-h-sm（13px 基号零漂移）。 */
@@ -117,29 +127,19 @@ body.input-resizing {
   padding: 0;
   cursor: pointer;
   background: transparent;
-  color: var(--sd-disc-fg);
-}
-
-#btn-send::before {
-  content: "";
-  position: absolute;
-  inset: 2px;
-  border-radius: inherit;
-  background: var(--sd-disc-bg);
+  color: var(--sd-fg);
 }
 
 #btn-send svg {
   grid-area: 1 / 1;
-  /* 图标层压盘层：::before 为定位元素（树序在前）抬升同层；svg 同为定位元素（树序在后）居上 */
-  position: relative;
 }
 
-#btn-send:not(:disabled):hover::before {
-  background: color-mix(in srgb, var(--sd-fg) 88%, var(--sd-bg));
+#btn-send:not(:disabled):hover {
+  background: var(--sd-hover-fill);
 }
 
-#btn-send:not(:disabled):active::before {
-  background: color-mix(in srgb, var(--sd-fg) 78%, var(--sd-bg));
+#btn-send:not(:disabled):active {
+  background: var(--sd-pressed-fill);
 }
 
 #btn-send:disabled {
@@ -147,35 +147,26 @@ body.input-resizing {
   color: var(--sd-fg-muted);
 }
 
-#btn-send:disabled::before {
-  background: transparent;
+/* Issue #77 合并单钮双态（running=停止恒态）：盘层退役后停止态 = 图标 error 红无盘
+   （186 口径：running 停止态图标 error 红 + 呼吸保留——盘上反色机制随盘层退役，
+   图标直接染 error）；在途 disabled = 45% 压暗（A-⑤ 停止钮在途口径保持）；
+   图标 .running 单源切换（同格叠放 grid-area 1/1，display 二选一；停止图标 12px 为
+   Issue #77 字面规格，模板 15px 由 main.ts 手术覆写）；crossfade 不回归
+   （零 transition 面，#58 A-⑤ 口径维持）。 */
+#btn-send.running {
+  color: var(--sd-error);
 }
 
-/* Issue #77 合并单钮双态（#74 勘误增量）：running=停止恒态——盘层换装 --sd-error（反转机制
-   维持：盘上图标仍 --sd-disc-fg 反色），hover/pressed error 档 color-mix（idle fg 档对称面）；
-   在途 disabled = error 盘 45% 压暗 + 图标维持盘上反色（A-⑤ 停止钮在途口径迁移；disabled
-   停止呼吸见下）；图标 .running 单源切换（同格叠放 grid-area 1/1，display 二选一；停止图标
-   12px 为 Issue #77 字面规格，模板 15px 由 main.ts 手术覆写）。idle 发送态上六规则域零改动
-   ——#74 反转盘交付面零回退；crossfade 不回归（零 transition 面，#58 A-⑤ 口径维持）。 */
-#btn-send.running::before {
-  background: var(--sd-error);
+#btn-send.running:not(:disabled):hover {
+  background: var(--sd-hover-fill);
 }
 
-#btn-send.running:not(:disabled):hover::before {
-  background: color-mix(in srgb, var(--sd-error) 88%, var(--sd-bg));
-}
-
-#btn-send.running:not(:disabled):active::before {
-  background: color-mix(in srgb, var(--sd-error) 78%, var(--sd-bg));
+#btn-send.running:not(:disabled):active {
+  background: var(--sd-pressed-fill);
 }
 
 #btn-send.running:disabled {
   opacity: 0.45;
-  color: var(--sd-disc-fg);
-}
-
-#btn-send.running:disabled::before {
-  background: var(--sd-error);
 }
 
 #btn-send .btn-send-icon-stop {
@@ -243,6 +234,9 @@ body.sd-motion-off * {
   cursor: pointer;
   padding: var(--sd-space-xs) var(--sd-space-sm);
   font-size: var(--sd-font-md);
+  /* Issue 186（批 P1）修向 ③菜单行补圆角：四类行（模型/命令/会话/发送模式）hover 直角块
+     消除——零圆角面补 --sd-radius-sm（形状统一方案 1；hover/键盘高亮 selection 态保持）。 */
+  border-radius: var(--sd-radius-sm);
 }
 
 .cmd-item:hover,
@@ -292,7 +286,9 @@ body.sd-motion-off * {
   cursor: pointer;
   font-size: var(--sd-font-sm);
   padding: 1px var(--sd-space-sm);
-  border-radius: 999px;
+  /* Issue 186（批 P1）：胶囊 999px → --sd-radius-sm（全交互面圆角矩形化——形状统一
+     方案 1；hover 单色阶梯保持 #68 既有面）。 */
+  border-radius: var(--sd-radius-sm);
   max-width: 60%;
   min-width: 0;
 }
@@ -345,6 +341,9 @@ body.sd-motion-off * {
   align-items: center;
   flex-shrink: 0;
   padding: var(--sd-space-xs);
+  /* Issue 186（批 P1）修向 ③菜单行补圆角：hover 直角块消除——零圆角面补 --sd-radius-sm
+     （形状统一方案 1；hover/焦点单色阶梯保持 #68/#100 既有面）。 */
+  border-radius: var(--sd-radius-sm);
 }
 
 .input-bottom-spacer {
@@ -370,10 +369,13 @@ body.sd-motion-off * {
   display: inline-flex;
   align-items: center;
   gap: var(--sd-space-xs);
-  background: var(--sd-chip-bg);
+  /* Issue 186（批 P1）文字 chips 细描边形态：--sd-chip-bg 实底退役 → 透明底 +
+     1px --sd-border-subtle 细描边维持识别（人类确认口径）；胶囊 999px → --sd-radius-sm
+     （形状统一）；hover 单色阶梯保持（#68 既有面）。 */
+  background: transparent;
   color: var(--sd-chip-fg);
-  border: 1px solid var(--sd-chip-border);
-  border-radius: 999px;
+  border: 1px solid var(--sd-border-subtle);
+  border-radius: var(--sd-radius-sm);
   font-family: var(--sd-font);
   font-size: var(--sd-font-sm);
   padding: 1px var(--sd-space-sm);

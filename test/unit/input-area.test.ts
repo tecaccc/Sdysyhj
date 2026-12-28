@@ -400,37 +400,36 @@ describe("Issue #48 ③ textarea 自动增高接线（【#117 重锚】静止高
 describe("Issue #48 ④ CSS 契约：主操作钮现代化", () => {
   const css = read("webview/styles/styles.css");
 
-  it("A-⑤/#74 发送钮单色反转盘：24×24 + --sd-radius-sm + 盘层 inset 2px（--sd-disc-bg=fg、图标=--sd-disc-fg）", () => {
+  it("A-⑤/#74 发送钮：【#186 重锚】静态填充退役（盘层全灭）：24×24 + --sd-radius-sm + 透明底 + fg 图标（--sd-disc-* 退役）", () => {
     const rule = cssRule(css, "#btn-send");
     expect(rule).not.toBe("");
     expect(rule).toMatch(/width:\s*var\(--sd-ctl-h-sm\)/); // 【批 M4/#161 重锚】24px 字面 → 小钮派生档 --sd-ctl-h-sm（round(13px × 1.85) = 24px 零漂移）
     expect(rule).toMatch(/height:\s*var\(--sd-ctl-h-sm\)/);
     expect(rule).toMatch(/border-radius:\s*var\(--sd-radius-sm\)/);
-    expect(rule).toMatch(/display:\s*grid/); // 盘层/图标同格叠放机制
-    // 反转色对：盘底 = fg、盘上图标 = bg（新 token；弃 accent 蓝圆）
+    expect(rule).toMatch(/display:\s*grid/); // 双图标同格叠放机制（盘层退役后保留——双态切换载体）
+    // 【Issue #186（批 P1）重锚】#74 盘层形态退役：idle = 透明底 + fg 图标（人类确认口径）。
+    // 盘层 ::before 全套退役（去注释可执行规则域零命中——退役注记提及不计）。
     expect(rule).toMatch(/background:\s*transparent/);
-    expect(rule).toMatch(/color:\s*var\(--sd-disc-fg\)/);
-    const disc = cssRule(css, "#btn-send::before");
-    expect(disc).toMatch(/content:\s*""/);
-    expect(disc).toMatch(/inset:\s*2px/);
-    expect(disc).toMatch(/background:\s*var\(--sd-disc-bg\)/);
+    expect(rule).toMatch(/color:\s*var\(--sd-fg\)/);
+    const execCss = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(execCss).not.toMatch(/#btn-send::before\s*\{/); // 盘层规则本体退役（回退即红）
+    expect(execCss).not.toMatch(/var\(--sd-disc-(bg|fg)\)/); // --sd-disc-* token 消费归零（退役镄）
     // token 收敛回归锚：组件规则零裸 --vscode-*（去 token 定义变异的独立红点，同锚 message ⑤ 口径）
     expect(cssRule(css, "#btn-send")).not.toMatch(/--vscode-/);
   });
 
-  it("#74 反转盘三态：hover 盘底 color-mix(fg 88%,bg) + pressed 78% + disabled 盘消隐图标 muted", () => {
-    expect(cssRule(css, "#btn-send:not(:disabled):hover::before")).toMatch(
-      /background:\s*color-mix\(in srgb, var\(--sd-fg\) 88%, var\(--sd-bg\)\)/,
+  it("#74 三态【#186 重锚】：hover/pressed 单色阶梯（--sd-hover-fill/--sd-pressed-fill）+ disabled 图标 muted（盘消隐面随盘层退役）", () => {
+    expect(cssRule(css, "#btn-send:not(:disabled):hover")).toMatch(
+      /background:\s*var\(--sd-hover-fill\)/,
     );
-    expect(cssRule(css, "#btn-send:not(:disabled):active::before")).toMatch(
-      /background:\s*color-mix\(in srgb, var\(--sd-fg\) 78%, var\(--sd-bg\)\)/,
+    expect(cssRule(css, "#btn-send:not(:disabled):active")).toMatch(
+      /background:\s*var\(--sd-pressed-fill\)/,
     );
     const disabled = cssRule(css, "#btn-send:disabled");
-    expect(disabled).not.toMatch(/opacity/); // 40% 透明退役 → 盘消隐（无整钮淡化面）
+    expect(disabled).not.toMatch(/opacity/); // 40% 透明退役 → 图标 muted（无整钮淡化面）
     expect(disabled).toMatch(/color:\s*var\(--sd-fg-muted\)/); // 图标 muted
-    expect(cssRule(css, "#btn-send:disabled::before")).toMatch(/background:\s*transparent/);
     // 弃 accent 面：accent/accent-hover 引用清零（#48 实底圆形退役）
-    for (const sel of ["#btn-send", "#btn-send::before", "#btn-send:disabled"]) {
+    for (const sel of ["#btn-send", "#btn-send:disabled"]) {
       expect(cssRule(css, sel)).not.toMatch(/--sd-accent/);
     }
   });
@@ -445,26 +444,27 @@ describe("Issue #48 ④ CSS 契约：主操作钮现代化", () => {
     expect(css).not.toMatch(/#btn-send\.running\s+\.btn-send-icon-(up|stop)\s*\{[^}]*transition/);
   });
 
-  it("Issue #77 停止态盘色换装：#btn-send.running 盘 --sd-error + hover/pressed error 档 + 在途 disabled 压暗 45%（图标维持盘上反色）", () => {
+  it("Issue #77 停止态【#186 重锚】盘层退役：#btn-send.running 图标 error 红（无盘）+ hover/pressed 单色阶梯 + 在途 disabled 压暗 45%", () => {
     // 独立 #btn-stop 规则域整体退役（负锚；去注释规则域——退役注记中的提及不计）
     const cssExec = css.replace(/\/\*[\s\S]*?\*\//g, "");
     expect(css.match(/#btn-stop\s*\{/g) ?? []).toHaveLength(0);
     expect(cssExec).not.toContain(".input-shell.stop-active");
     expect(cssExec).not.toContain("data-stop-alignment");
-    // 停止态主规则：盘层 --sd-error（反转机制维持）
-    expect(cssRule(css, "#btn-send.running::before")).toMatch(/background:\s*var\(--sd-error\)/);
-    // hover/pressed error 档（与 idle fg 档对称：88%/78%）
-    expect(cssRule(css, "#btn-send.running:not(:disabled):hover::before")).toMatch(
-      /background:\s*color-mix\(in srgb, var\(--sd-error\) 88%, var\(--sd-bg\)\)/,
+    // 【Issue #186（批 P1）重锚】停止态 = 图标 error 红无盘（盘上反色机制随盘层退役，
+    // 图标直接染 error）。
+    expect(cssRule(css, "#btn-send.running")).toMatch(/color:\s*var\(--sd-error\)/);
+    // hover/pressed 单色阶梯（与 idle 对称：--sd-hover-fill/--sd-pressed-fill）
+    expect(cssRule(css, "#btn-send.running:not(:disabled):hover")).toMatch(
+      /background:\s*var\(--sd-hover-fill\)/,
     );
-    expect(cssRule(css, "#btn-send.running:not(:disabled):active::before")).toMatch(
-      /background:\s*color-mix\(in srgb, var\(--sd-error\) 78%, var\(--sd-bg\)\)/,
+    expect(cssRule(css, "#btn-send.running:not(:disabled):active")).toMatch(
+      /background:\s*var\(--sd-pressed-fill\)/,
     );
-    // 在途 disabled：error 盘维持 + 45% 压暗（A-⑤ 停止钮在途口径迁移）；盘上图标维持反色
+    // 在途 disabled：45% 压暗（A-⑤ 停止钮在途口径迁移）保持
     const inflight = cssRule(css, "#btn-send.running:disabled");
     expect(inflight).toMatch(/opacity:\s*0\.45/);
-    expect(inflight).toMatch(/color:\s*var\(--sd-disc-fg\)/);
-    expect(cssRule(css, "#btn-send.running:disabled::before")).toMatch(/background:\s*var\(--sd-error\)/);
+    // 盘层规则域全灭（去注释可执行域——#186 退役镄）
+    expect(cssExec).not.toMatch(/#btn-send\.(running)?(::before|:disabled::before|\.running::before)/);
   });
 
   it("Issue #77 呼吸迁移：btn-stop-pulse 启用面迁至 #btn-send.running（disabled 停止呼吸）+ 门控（【批 M4/#156/#157 重锚】1.6s 收敛 token + reduce 块退役改正向包裹）", () => {
@@ -512,9 +512,13 @@ describe("Issue #48 ④ CSS 契约：输入壳 / textarea / chip / 溢出守卫"
     expect(rule).toMatch(/overflow-y:\s*auto/); // 内滚语义保持（内容超当前高即滚，拖高即释放）
   });
 
-  it("chip 药丸化：.steer-chip 999px + hover + inline-flex 触发钮排布（Issue #85 载体替换）；hidden 语义经 #82 全局守卫保持", () => {
+  it("chip 细描边形态【#186 重锚】：.steer-chip --sd-radius-sm + 透明底 + 1px border-subtle + hover + inline-flex 触发钮排布（Issue #85 载体替换）；hidden 语义经 #82 全局守卫保持", () => {
     const rule = cssRule(css, ".steer-chip");
-    expect(rule).toMatch(/border-radius:\s*999px/);
+    // 【Issue #186（批 P1）重锚】胶囊 999px → --sd-radius-sm（形状统一）；chip 实底
+    // --sd-chip-bg → 透明底 + 1px --sd-border-subtle 细描边维持识别（人类确认口径）。
+    expect(rule).toMatch(/border-radius:\s*var\(--sd-radius-sm\)/);
+    expect(rule).toMatch(/background:\s*transparent/);
+    expect(rule).toMatch(/border:\s*1px solid var\(--sd-border-subtle\)/);
     // 【Issue #85 重锄归因】原「零 display 覆盖」断言随载体替换失效：button 触发钮需
     // display:inline-flex（label/caret 行向排布）；hidden 语义由 #82 全局守卫承接
     // （[hidden]{display:none!important}——作者域 UA display 覆盖面的制度化解，hidden-guard.test.ts 锚），
@@ -526,9 +530,10 @@ describe("Issue #48 ④ CSS 契约：输入壳 / textarea / chip / 溢出守卫"
     expect(hover).toMatch(/background:\s*var\(--sd-hover-fill\)/);
   });
 
-  it("model-selector 药丸化 + 弹性上限（max-width 60% + min-width 0 收缩面，名称段 ellipsis）", () => {
+  it("model-selector 圆角矩形化【#186 重锚】+ 弹性上限（max-width 60% + min-width 0 收缩面，名称段 ellipsis）", () => {
     const rule = cssRule(css, ".model-selector");
-    expect(rule).toMatch(/border-radius:\s*999px/);
+    // 【Issue #186（批 P1）重锚】胶囊 999px → --sd-radius-sm（形状统一方案 1）。
+    expect(rule).toMatch(/border-radius:\s*var\(--sd-radius-sm\)/);
     expect(rule).toMatch(/max-width:\s*60%/);
     expect(rule).toMatch(/min-width:\s*0/);
     const name = cssRule(css, "#model-selector-name");

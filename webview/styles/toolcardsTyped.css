@@ -61,10 +61,13 @@
 }
 
 .toolcard-path-chip {
-  background: var(--sd-chip-bg);
+  /* Issue 186（批 P1）文字 chips 细描边形态：--sd-chip-bg 实底退役 → 透明底 +
+     1px --sd-border-subtle 细描边维持识别（人类确认口径）；胶囊 999px → --sd-radius-sm
+     （形状统一）；ellipsis 截断面保持。 */
+  background: transparent;
   color: var(--sd-chip-fg);
-  border: 1px solid var(--sd-chip-border);
-  border-radius: 999px;
+  border: 1px solid var(--sd-border-subtle);
+  border-radius: var(--sd-radius-sm);
   font-family: var(--sd-font-mono);
   font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
   font-size: var(--sd-font-sm);
@@ -80,7 +83,9 @@
   flex-shrink: 0;
   background: var(--sd-code-bg);
   color: var(--sd-fg-muted);
-  border-radius: 999px;
+  /* Issue 186（批 P1）：胶囊 999px → --sd-radius-sm（形状统一方案 1——文字徽标面，
+     非状态点/徽标 6/8px 圆点例外）。 */
+  border-radius: var(--sd-radius-sm);
   font-size: var(--sd-font-xs);
   padding: 1px var(--sd-space-sm);
   white-space: nowrap;
@@ -90,8 +95,11 @@
 .toolcard-fold-toggle {
   display: block;
   width: 100%;
-  background: var(--sd-btn-secondary);
-  color: var(--sd-btn-secondary-fg);
+  /* Issue 186（批 P1）次级钮 ghost 化：--sd-btn-secondary 实底退役 → 透明底 + fg
+     图标/文字（hover --sd-hover-fill，#68 单色阶梯；--sd-btn-secondary token 随消费
+     归零退役）。 */
+  background: transparent;
+  color: var(--sd-fg);
   border: none;
   border-radius: var(--sd-radius-sm);
   cursor: pointer;
@@ -101,7 +109,7 @@
 }
 
 .toolcard-fold-toggle:hover {
-  background: var(--sd-btn-secondary-hover);
+  background: var(--sd-hover-fill);
 }
 
 /* read 输出预览（首尾行 + 中缝展开钮；pre 基底样式由 .toolcard-output 共享规则承担） */

@@ -303,10 +303,12 @@ describe("Issue #71 ④ 悬停质感：交互态梯度消费（hover→pressed�
     );
   });
 
-  it("fill 三档梯度自洽：pressed/focus fill 组件消费各恰一处规则块（:active/:focus-visible 合并块）", () => {
+  it("fill 三档梯度自洽【#186 重锚】：pressed 3 处（:active 合并块 + #btn-send 双态 :active×2）/ focus 1 处（:focus-visible 合并块）", () => {
     const pressed = componentRules.match(/background:\s*var\(--sd-pressed-fill\)/g) ?? [];
     const focus = componentRules.match(/background:\s*var\(--sd-focus-fill\)/g) ?? [];
-    expect(pressed.length).toBe(1);
+    // 【Issue #186（批 P1）重锚】pressed 1→3：#btn-send 盘层退役后 :active 单色阶梯
+    // 入族（idle + running 双态两规则——盘底 color-mix 78% 面退役，同族同档）。
+    expect(pressed.length).toBe(3);
     expect(focus.length).toBe(1);
   });
 });

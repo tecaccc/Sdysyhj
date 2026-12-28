@@ -226,11 +226,13 @@ describe("B-⑧ 一键压缩：【#116 重锚】卡尾动作行形态（全功�
     expect(compactBtn().title).toBe("压缩上下文（生成前情摘要释放窗口）");
   });
 
-  it("【#116 重锚】CSS 契约：次级钮族形态（--sd-btn-secondary 实底 + hover secondary-hover + busy 提示色 + 禁用降权；--sd-* 引用零裸色）", () => {
+  it("【#116/#186 重锚】CSS 契约：次级钮族 ghost 化形态（透明底 + fg 图标/文字 + hover hover-fill + busy 提示色 + 禁用降权；--sd-* 引用零裸色）", () => {
     const css = read("webview/styles/styles.css");
-    expect(cssRules(css, "#btn-compact")).toMatch(/background:\s*var\(--sd-btn-secondary\)/); // 次级钮族（.settings-head-btn 同源）
-    expect(cssRules(css, "#btn-compact")).toMatch(/color:\s*var\(--sd-btn-secondary-fg\)/);
-    expect(cssRules(css, "#btn-compact:hover:not(:disabled)")).toMatch(/background:\s*var\(--sd-btn-secondary-hover\)/); // hover 面随族（hover-fill 退役）
+    // 【Issue #186（批 P1）重锚】次级钮族实底退役：--sd-btn-secondary(-fg/-hover) →
+    // 透明底 + fg 图标/文字 + hover --sd-hover-fill（#68 单色阶梯；token 随消费归零退役）。
+    expect(cssRules(css, "#btn-compact")).toMatch(/background:\s*transparent/); // 次级钮族 ghost 化（.settings-head-btn 同源）
+    expect(cssRules(css, "#btn-compact")).toMatch(/color:\s*var\(--sd-fg\)/);
+    expect(cssRules(css, "#btn-compact:hover:not(:disabled)")).toMatch(/background:\s*var\(--sd-hover-fill\)/); // hover 面随族回归单色阶梯
     expect(cssRules(css, ".usage-card-actions")).toMatch(/border-top:\s*1px solid var\(--sd-border-subtle\)/); // 动作行分隔线
     expect(cssRules(css, "#btn-compact.compacting")).toMatch(/color:\s*var\(--sd-accent\)/); // busy 提示色保持
     expect(cssRules(css, "#btn-compact:disabled")).toMatch(/opacity:\s*0\.45/); // 禁用降权保持

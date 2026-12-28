@@ -56,10 +56,13 @@
 
 /* C-⑩ 「不发送给模型」开关（shell 模式或已用 shell 后常驻；aria-pressed 承载态）。 */
 .shell-include-toggle {
-  background: var(--sd-chip-bg);
+  /* Issue 186（批 P1）文字 chips 细描边形态：--sd-chip-bg 实底退役 → 透明底 +
+     1px --sd-border-subtle 细描边维持识别（人类确认口径）；胶囊 999px → --sd-radius-sm
+     （形状统一）；hover 单色阶梯保持（#68 既有面）。pressed 态 warning 域保持。 */
+  background: transparent;
   color: var(--sd-chip-fg);
-  border: 1px solid var(--sd-chip-border);
-  border-radius: 999px;
+  border: 1px solid var(--sd-border-subtle);
+  border-radius: var(--sd-radius-sm);
   font-size: var(--sd-font-sm);
   padding: 1px 10px;
   flex-shrink: 0;

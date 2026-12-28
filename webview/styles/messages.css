@@ -234,12 +234,21 @@
   margin: var(--sd-space-xs) 0;
 }
 
+/* .md code 内联代码：Issue 192（BUG 修向 ① 断行防护，批 P1）——内联 code 天然 inline
+   元素，长无断点串（字段名清单/长 URL 片段/长标识符）不可断行直接撑破壳层（现场取证：
+   壳宽 580px vs 溢出 823px，肇事 = 内联 code 692px 字段名串 id/name/provider/…）。
+   修法：overflow-wrap:anywhere（域内定夺留痕：anywhere 优于 word-break:break-all——
+   允许任意字符间断行但优先整词断点，短 code 观感零变化；break-all 无条件逐字符断行，
+   正常短 code 观感受损）+ max-width:100% 兜底（inline 元素盒宽受限，行内不超容纳宽）；
+   既有 .md pre.code-block 防护（pre-wrap/break-word，上行组块）零改动。 */
 .md code {
   font-family: var(--sd-font-mono);
   font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
   background: var(--sd-code-bg);
   border-radius: var(--sd-radius-sm);
   padding: 1px var(--sd-space-xs);
+  overflow-wrap: anywhere;
+  max-width: 100%;
 }
 
 .md pre.code-block code {
@@ -424,8 +433,11 @@
 }
 
 .toolcard-copy {
-  background: var(--sd-btn-secondary);
-  color: var(--sd-btn-secondary-fg);
+  /* Issue 186（批 P1）次级钮 ghost 化：--sd-btn-secondary 实底退役 → 透明底 + fg
+     图标/文字（hover --sd-hover-fill，#68 单色阶梯；--sd-btn-secondary token 随消费
+     归零退役）。 */
+  background: transparent;
+  color: var(--sd-fg);
   border: none;
   border-radius: var(--sd-radius-sm);
   padding: var(--sd-space-xs) 10px;
@@ -435,7 +447,7 @@
 }
 
 .toolcard-copy:hover {
-  background: var(--sd-btn-secondary-hover);
+  background: var(--sd-hover-fill);
 }
 
 /* ---------- 其他标记 ---------- */
@@ -513,7 +525,9 @@
   align-items: center;
   gap: var(--sd-space-xs);
   padding: 1px var(--sd-space-sm);
-  border-radius: 999px;
+  /* Issue 186（批 P1）：胶囊 999px → --sd-radius-sm（形状统一方案 1；hover-fill 单色
+     阶梯保持——非交互 chip 实体但属 chip 形态面，同口径统一）。 */
+  border-radius: var(--sd-radius-sm);
   font-size: var(--sd-font-sm);
   color: var(--sd-fg);
   background: var(--sd-hover-fill);
@@ -538,7 +552,9 @@
   align-items: center;
   gap: var(--sd-space-xs);
   padding: var(--sd-space-xs) 10px;
-  border-radius: 999px;
+  /* Issue 186（批 P1）：胶囊 999px → --sd-radius-sm（形状统一方案 1；交互面 hover-fill
+     单色阶梯保持）。 */
+  border-radius: var(--sd-radius-sm);
   font-size: var(--sd-font-sm);
   color: var(--sd-fg-muted);
   background: var(--sd-hover-fill);
@@ -649,7 +665,13 @@
   border-radius: var(--sd-radius-sm);
   padding: var(--sd-space-xs) 10px;
   cursor: pointer;
-  background: var(--sd-btn-secondary);
-  color: var(--sd-btn-secondary-fg);
+  /* Issue 186（批 P1）次级钮 ghost 化：--sd-btn-secondary 实底退役 → 透明底 + fg
+     文字（hover 单色阶梯 #68 既有面）。 */
+  background: transparent;
+  color: var(--sd-fg);
+}
+
+.banner button:hover {
+  background: var(--sd-hover-fill);
 }
 

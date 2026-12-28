@@ -18,6 +18,12 @@
      输入列有效宽恒等且居中基准一致——人类双题报障一解交付）。 */
   overflow-y: auto;
   scrollbar-gutter: stable;
+  /* Issue 192（BUG 修向 ②防线守卫，批 P1）：横轴隐藏兜底——103「唯一滚动容器」的
+     横轴防护缺口补齐（溢出内容结构上不可能再显形为横向滚动条/拖动空白）。双保险机制：
+     修向 ①（.md code overflow-wrap:anywhere）治本断行；本层为防线——流内任何未断行长串
+     （内联 code 同族 nowrap 面）溢出裁切不显形。纵轴唯一滚动语义零变化（overflow-y:auto
+     原值在位）。注：overflow-x:hidden 与 overflow-y:auto 合法共存，裁切不产生滚动条。 */
+  overflow-x: hidden;
 }
 
 /* 面板根从列容器改为壳内块：body 直接子节点的旧列布局（#header/#messages/#errors/#footer）
@@ -107,6 +113,9 @@
   font-size: var(--sd-font-md);
   /* Issue #87 ④：列表条目紧凑档行高（1.45——列表面分档）。 */
   line-height: var(--sd-leading-compact);
+  /* Issue 186（批 P1）修向 ③菜单行补圆角：四类行（模型/命令/会话/发送模式）hover
+     直角块消除——零圆角面补 --sd-radius-sm（形状统一方案 1；hover/键盘高亮保持）。 */
+  border-radius: var(--sd-radius-sm);
 }
 
 /* Issue 108 条目间分隔线（border-subtle）：两行卡式结构的视觉分层（分组标签/新建入口
@@ -349,12 +358,15 @@
   }
 }
 
-/* 不确定进度细条基底（同上静态面独立于媒体包裹）。 */
+/* 不确定进度细条基底（同上静态面独立于媒体包裹）。
+   【Issue 186（批 P1）重锚】999px 药 pill → --sd-radius-sm（全 UI border-radius 值域
+   断言：仅 --sd-radius-sm / --sd-radius / --sd-radius-lg / 50% 圆点四种合法值——2px 高
+   细条 sm 档渲染仍为近全圆端帽，视觉零漂移）。 */
 .sd-progress-indeterminate {
   position: relative;
   height: 2px;
   margin: var(--sd-space-xs) 0;
-  border-radius: 999px;
+  border-radius: var(--sd-radius-sm);
   overflow: hidden;
   background: var(--sd-border-subtle);
 }
@@ -366,7 +378,7 @@
   bottom: 0;
   left: 0;
   width: 40%;
-  border-radius: 999px;
+  border-radius: var(--sd-radius-sm);
   transform: translateX(-100%);
   background: var(--sd-accent);
 }
@@ -418,8 +430,9 @@
 
 /* B-⑧ 一键压缩 → Issue 116 迁卡改版（人类裁决「重新设计符合 UI 且移入用量信息页」）：钮从底部行
    usage-line 旁挂迁入 #usage-card 卡尾动作行（renderUsageCard 每次重建后重挂本单例节点）；
-   形态对齐 .settings-head-btn 次级钮族（--sd-btn-secondary 实底 + hover secondary-hover +
-   radius-sm），整宽动作行 + 图标 12px + 文字标签（旁挂时代行内空间紧故图标单源，卡内整宽
+   形态对齐 .settings-head-btn 次级钮族（【Issue 186（批 P1）重锚】次级钮族实底退役 ghost 化
+   ——透明底 + fg 图标/文字 + hover --sd-hover-fill + radius-sm，--sd-btn-secondary 族随消费
+   归零退役），整宽动作行 + 图标 12px + 文字标签（旁挂时代行内空间紧故图标单源，卡内整宽
    动作行恢复文字面——aria/title 语义链保持）；busy 态 .compacting 承载提示色；running 禁用
    降权（pi compact 先 abort 当前轮）。动作行 .usage-card-actions：border-subtle 分隔线与明细域
    分层（卡内密度 6px 字面域同口径——.usage-card/.session-item 先例）。注：本段位于零裸色值
@@ -437,8 +450,11 @@
   justify-content: center;
   gap: var(--sd-space-xs);
   flex: 1;
-  background: var(--sd-btn-secondary);
-  color: var(--sd-btn-secondary-fg);
+  /* Issue 186（批 P1）次级钮 ghost 化：--sd-btn-secondary 实底退役 → 透明底 + fg
+     图标/文字（hover --sd-hover-fill，#68 单色阶梯；--sd-btn-secondary token 随消费归零
+     退役，tokens.css 退役注记留痕）。 */
+  background: transparent;
+  color: var(--sd-fg);
   border: none;
   border-radius: var(--sd-radius-sm);
   font-weight: var(--sd-font-medium);
@@ -447,7 +463,7 @@
 }
 
 #btn-compact:hover:not(:disabled) {
-  background: var(--sd-btn-secondary-hover);
+  background: var(--sd-hover-fill);
 }
 
 #btn-compact.compacting {

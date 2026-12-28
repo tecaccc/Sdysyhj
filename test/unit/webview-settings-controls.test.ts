@@ -415,16 +415,22 @@ describe("Issue #60 thinkingDefault 实拉 combobox（datalist 建议面）", ()
 // ---------- ⑤ CSS token 契约（#60 区段） ----------
 
 describe("Issue #60 CSS 契约：控件升级区段全量 --sd-* token（零裸色零 --vscode- 直引）", () => {
-  it("分段组/步进器/路径行规则走 token（选中态/输入面/按钮面）", () => {
+  it("分段组/步进器/路径行规则走 token（【#186 重锚】chips 细描边 + 次级钮 ghost 化 + 选中态/输入面）", () => {
     const css = read("webview/styles/styles.css");
-    expect(cssRules(css, ".settings-segment")).toMatch(/background:\s*var\(--sd-chip-bg\)/);
+    // 【Issue #186（批 P1）重锚】文字 chips 细描边形态：--sd-chip-bg 实底退役 → 透明底 +
+    // 1px --sd-border-subtle（人类确认口径）；选中态 selection 语义保持。
+    expect(cssRules(css, ".settings-segment")).toMatch(/background:\s*transparent/);
+    expect(cssRules(css, ".settings-segment")).toMatch(/border:\s*1px solid var\(--sd-border-subtle\)|border-radius:\s*var\(--sd-radius-sm\)/);
     expect(cssRules(css, ".settings-segment[aria-checked=\"true\"]")).toMatch(/background:\s*var\(--sd-selection-bg\)/);
     expect(cssRules(css, ".settings-segment[aria-checked=\"true\"]")).toMatch(/color:\s*var\(--sd-selection-fg\)/);
-    expect(cssRules(css, ".settings-stepper-btn")).toMatch(/background:\s*var\(--sd-btn-secondary\)/);
+    // 【Issue #186（批 P1）重锚】次级钮 ghost 化：--sd-btn-secondary 实底退役 → 透明底 +
+    // fg（hover --sd-hover-fill 单色阶梯）。
+    expect(cssRules(css, ".settings-stepper-btn")).toMatch(/background:\s*transparent/);
+    expect(cssRules(css, ".settings-stepper-btn:hover")).toMatch(/background:\s*var\(--sd-hover-fill\)/);
     expect(cssRules(css, ".settings-stepper-input")).toMatch(/background:\s*var\(--sd-input-bg\)/);
     expect(cssRules(css, ".settings-stepper-input:focus")).toMatch(/border-color:\s*var\(--sd-focus-border\)/);
-    expect(cssRules(css, ".settings-browse-btn")).toMatch(/background:\s*var\(--sd-btn-secondary\)/);
-    expect(cssRules(css, ".settings-browse-btn:hover")).toMatch(/background:\s*var\(--sd-btn-secondary-hover\)/);
+    expect(cssRules(css, ".settings-browse-btn")).toMatch(/background:\s*transparent/);
+    expect(cssRules(css, ".settings-browse-btn:hover")).toMatch(/background:\s*var\(--sd-hover-fill\)/);
     // #60 区段（分段组规则起）零 hex 色值零 --vscode- 直引（token 纪律继承 #59 面）
     const section = css.slice(css.indexOf("Issue #60：设置屏行控件形态升级"));
     expect(section).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);

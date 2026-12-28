@@ -207,12 +207,14 @@ describe("Issue #78 ①② 模型行三区结构 + 元信息 chip 渲染", () =>
     document.body.click();
   });
 
-  it("CSS 契约：chip 药丸 token 色（--sd-chip-*）+ 勾选标记主题色（【批 O2/#179 重锚】desc 次行规则退役）", () => {
+  it("CSS 契约【#186 重锚】：chip 细描边形态（透明底 + 1px border-subtle）+ 勾选标记主题色（【批 O2/#179 重锚】desc 次行规则退役）", () => {
     const css = read("webview/styles/styles.css");
     const chipRule = (css.match(/\.model-item-chip\s*\{[^}]*\}/) ?? [""])[0];
-    expect(chipRule).toMatch(/background:\s*var\(--sd-chip-bg\)/);
+    // 【Issue #186（批 P1）重锚】文字 chips 细描边形态：--sd-chip-bg 实底退役 → 透明底 +
+    // 1px --sd-border-subtle 细描边（人类确认口径）；文字色 --sd-chip-fg 保持。
+    expect(chipRule).toMatch(/background:\s*transparent/);
     expect(chipRule).toMatch(/color:\s*var\(--sd-chip-fg\)/);
-    expect(chipRule).toMatch(/border:\s*1px solid var\(--sd-chip-border\)/);
+    expect(chipRule).toMatch(/border:\s*1px solid var\(--sd-border-subtle\)/);
     expect(chipRule).toMatch(/font-size:\s*var\(--sd-font-xs\)/);
     expect((css.match(/\.model-item-check\s*\{[^}]*\}/) ?? [""])[0]).toMatch(/color:\s*var\(--sd-accent\)/);
     // 主行布局基座保持；desc 次行规则退役完备性（#179——选择器零命中即退役到位）

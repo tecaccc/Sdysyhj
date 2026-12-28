@@ -152,7 +152,7 @@ describe("Issue #77 ① #btn-stop 整体退役", () => {
 // ---------- ② 单钮双态语义（idle=发送 / running=停止恒态） ----------
 
 describe("Issue #77 ② 单钮双态语义", () => {
-  it("idle=发送：#74 反转盘规格零回退（24×24/disabled 盘消隐）+ aria/title「发送」+ 空输入禁用", () => {
+  it("idle=发送：【#186 重锚】盘层退役规格零回退（透明底+fg 图标/disabled muted）+ aria/title「发送」+ 空输入禁用", () => {
     setRunState("idle");
     typeText("");
     expect(sendBtn().getAttribute("aria-label")).toBe("发送");
@@ -161,16 +161,16 @@ describe("Issue #77 ② 单钮双态语义", () => {
     expect(sendBtn().classList.contains("running")).toBe(false);
     typeText("x");
     expect(sendBtn().disabled).toBe(false);
-    // 反转盘几何零回退（#74 交付面——hover/pressed/disabled 三态规则原值）。
+    // 【Issue #186（批 P1）重锚】盘层退役：透明底 + fg 图标（hover/pressed 单色阶梯/disabled muted）。
     // 【批 M4/#161 重锚】24×24 字面 → 小钮派生档 --sd-ctl-h-sm（round(13px × 1.85) = 24px 零漂移）。
     expect(cssRule("#btn-send")).toMatch(/width:\s*var\(--sd-ctl-h-sm\)/);
-    expect(cssRule("#btn-send:not(:disabled):hover::before")).toMatch(/color-mix\(in srgb, var\(--sd-fg\) 88%/);
-    expect(cssRule("#btn-send:disabled::before")).toMatch(/background:\s*transparent/);
+    expect(cssRule("#btn-send:not(:disabled):hover")).toMatch(/background:\s*var\(--sd-hover-fill\)/);
+    expect(cssRule("#btn-send:disabled")).toMatch(/color:\s*var\(--sd-fg-muted\)/);
     expect(cssRule("#btn-send")).not.toMatch(/--sd-accent/);
     typeText("");
   });
 
-  it("running=停止恒态：盘色 --sd-error + 停止图标 12px + aria/title「停止」+ 恒显（空输入不隐藏）", () => {
+  it("running=停止恒态：【#186 重锚】图标 error 红无盘 + 停止图标 12px + aria/title「停止」+ 恒显（空输入不隐藏）", () => {
     setRunState("streaming");
     typeText("");
     expect(sendBtn().hidden).toBe(false); // 停止恒态恒显
@@ -178,8 +178,8 @@ describe("Issue #77 ② 单钮双态语义", () => {
     expect(sendBtn().classList.contains("running")).toBe(true); // 双态单源类
     expect(sendBtn().getAttribute("aria-label")).toBe("停止");
     expect(sendBtn().title).toBe("停止");
-    // 盘色换装：--sd-error（反转机制维持：盘上图标 --sd-disc-fg 反色）
-    expect(cssRule("#btn-send.running::before")).toMatch(/background:\s*var\(--sd-error\)/);
+    // 【Issue #186（批 P1）重锚】盘层退役：停止态 = 图标 error 红（color 面，无盘）
+    expect(cssRule("#btn-send.running")).toMatch(/color:\s*var\(--sd-error\)/);
     // 停止图标 12px（Issue #77 字面规格；模板 15px 经 main.ts 手术覆写）
     const stopIcon = sendBtn().querySelector("svg.btn-send-icon-stop")!;
     expect(stopIcon.getAttribute("width")).toBe("12");

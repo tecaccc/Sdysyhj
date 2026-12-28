@@ -2,9 +2,9 @@
 // 双题拆分②，与 #73（TASK-046 头部入口收敛）同批不互阻塞）：
 //   ① 布局重排：#btn-send/#btn-aside 迁 #input-bottom 右端（DOM 序 spacer→steer-chip→aside→send）——
 //     三处让位魔法数全灭（right 46 / margin 38 / padding 44→34）；
-//   ② 发送钮单色反转盘：24×24 + --sd-radius-sm + :before 盘层 inset 2px + --sd-disc-bg=fg /
-//     图标=--sd-disc-fg 反转 token 新增 + hover color-mix(fg 88%,bg) / pressed 78% /
-//     disabled 盘消隐 + 图标 muted（弃 accent——#48 同槽蓝圆退役）；
+//   ② 发送钮：【Issue #186（批 P1）重锚】静态填充退役（盘层全灭）——24×24 + --sd-radius-sm +
+//     透明底 + fg 图标（--sd-disc-* token 退役）+ hover/pressed 单色阶梯（--sd-hover-fill /
+//     --sd-pressed-fill）/ disabled 图标 muted（弃 accent——#48 同槽蓝圆退役）；
 //   ④ 搁置钮 ghost 归队：底部行右端 24×24 ghost + 空输入 disabled 语义保留（A-⑦ 零语义变更）；
 //   ⑤ 既有语义零触碰回归锚：FR-CHAT-10② 壳层 lg 圆角 / ③ 图标钮无文字（aria）+ #48 空输入禁用。
 // 【TASK-048（Issue #77）演进注记】合并单钮双态（#74 勘误增量）：停止并入 #btn-send
@@ -163,50 +163,45 @@ describe("Issue #74 ① 布局重排：两行分置（textarea 行 + 底部行�
   });
 });
 
-// ---------- ② 发送钮单色反转盘 ----------
+// ---------- ② 发送钮（【Issue #186（批 P1）重锚】盘层退役：静态填充归零） ----------
 
-describe("Issue #74 ② 发送钮单色反转盘（弃 accent）", () => {
-  it("反转色对 token 新增：--sd-disc-bg=fg / --sd-disc-fg=bg，各恰一处定义于 :root", () => {
-    expect(rootBlock).toMatch(/--sd-disc-bg:\s*var\(--sd-fg\)/);
-    expect(rootBlock).toMatch(/--sd-disc-fg:\s*var\(--sd-bg\)/);
+describe("Issue #74 ② 发送钮（【#186 重锚】盘层退役——弃 accent 且弃盘）", () => {
+  it("【#186 重锚】--sd-disc-bg / --sd-disc-fg token 退役：:root 零定义（盘层消费面归零后退役，Issue 方案 4 字面）", () => {
     for (const token of ["--sd-disc-bg", "--sd-disc-fg"]) {
       const defs = css.match(new RegExp(`\\n\\s*${token}:`, "g")) ?? [];
-      expect(defs.length, `${token} 定义 ${defs.length} 处`).toBe(1);
+      expect(defs.length, `${token} 应已退役（定义 ${defs.length} 处）`).toBe(0);
     }
+    // 退役注记在位（token 治理留痕——tokens.css 退役注记节）
+    expect(rootBlock).not.toMatch(/--sd-disc-bg:\s*var\(--sd-fg\)/);
   });
 
-  it("几何与层压：24×24 + --sd-radius-sm + :before 盘层 inset 2px + 图标层定位居上（svg 同格）", () => {
+  it("几何：【#186 重锚】24×24 + --sd-radius-sm + 透明底 + fg 图标（盘层 ::before 全灭；svg 同格双态叠放保持）", () => {
     const rule = cssRule("#btn-send");
     expect(rule).toMatch(/width:\s*var\(--sd-ctl-h-sm\)/); // 【批 M4/#161 重锚】24px 字面 → 小钮派生档 --sd-ctl-h-sm（round(13px × 1.85) = 24px 零漂移）
     expect(rule).toMatch(/height:\s*var\(--sd-ctl-h-sm\)/);
     expect(rule).toMatch(/border-radius:\s*var\(--sd-radius-sm\)/);
-    expect(rule).toMatch(/position:\s*relative/); // 盘层定位锚（::before 含块）
     expect(rule).toMatch(/display:\s*grid/);
-    expect(rule).toMatch(/background:\s*transparent/); // 透明钮身——盘由 ::before 承载
-    expect(rule).toMatch(/color:\s*var\(--sd-disc-fg\)/);
-    const disc = cssRule("#btn-send::before");
-    expect(disc).toMatch(/content:\s*""/);
-    expect(disc).toMatch(/position:\s*absolute/);
-    expect(disc).toMatch(/inset:\s*2px/);
-    expect(disc).toMatch(/background:\s*var\(--sd-disc-bg\)/);
-    // 图标层压盘层：::before 定位元素树序在前，svg 同为定位元素（树序在后）居上
+    expect(rule).toMatch(/background:\s*transparent/); // 【#186】透明钮身（盘层退役）
+    expect(rule).toMatch(/color:\s*var\(--sd-fg\)/); // fg 图标（idle 口径）
+    // 盘层规则本体退役（去注释可执行域——退役注记提及不计）
+    const cssExec = css.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(cssExec).not.toMatch(/#btn-send::before\s*\{/);
+    // 双图标同格叠放保持（双态切换载体）
     const svgRule = cssRule("#btn-send svg");
-    expect(svgRule).toMatch(/position:\s*relative/);
     expect(svgRule).toMatch(/grid-area:\s*1\s*\/\s*1/);
   });
 
-  it("三态：hover 盘底 color-mix(fg 88%,bg) / pressed 78% / disabled 盘消隐 + 图标 muted", () => {
-    expect(cssRule("#btn-send:not(:disabled):hover::before")).toMatch(
-      /background:\s*color-mix\(in srgb, var\(--sd-fg\) 88%, var\(--sd-bg\)\)/,
+  it("三态【#186 重锚】：hover/pressed 单色阶梯（--sd-hover-fill/--sd-pressed-fill）/ disabled 图标 muted", () => {
+    expect(cssRule("#btn-send:not(:disabled):hover")).toMatch(
+      /background:\s*var\(--sd-hover-fill\)/,
     );
-    expect(cssRule("#btn-send:not(:disabled):active::before")).toMatch(
-      /background:\s*color-mix\(in srgb, var\(--sd-fg\) 78%, var\(--sd-bg\)\)/,
+    expect(cssRule("#btn-send:not(:disabled):active")).toMatch(
+      /background:\s*var\(--sd-pressed-fill\)/,
     );
     expect(cssRule("#btn-send:disabled")).toMatch(/color:\s*var\(--sd-fg-muted\)/);
-    expect(cssRule("#btn-send:disabled::before")).toMatch(/background:\s*transparent/);
   });
 
-  it("弃 accent 亲证：#btn-send 规则域（主/盘/三态）零 accent 系引用（#48 实底蓝圆全退役）", () => {
+  it("弃 accent 亲证：#btn-send 规则域（主/三态）零 accent 系引用（#48 实底蓝圆全退役）", () => {
     const sendDomain = (css.match(/#btn-send[^{]*\{[^}]*\}/g) ?? []).join("\n");
     expect(sendDomain).not.toMatch(/--sd-accent/);
   });

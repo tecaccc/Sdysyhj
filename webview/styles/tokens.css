@@ -52,7 +52,9 @@
      --sd-gap 8px 为既有基础映射别名（原引用消费不动，sm 档同值并立）；xl 档为五档完备面
      定义、本期暂无消费（#68 pressed/focus-fill 同款铺路先例）。圆角三档：sm 4px（chip/小钮/
      代码块）/ 默认 6px（卡片）/ lg 8px（8px 档——输入壳 FR-CHAT-10② 冻结值收编为引用
-     不改值，用户气泡/shell 输出卡同档）；999px 药 pill 与 50% 圆为形态值白名单，不进档系。 */
+     不改值，用户气泡/shell 输出卡同档）；【Issue 186（批 P1）重锚】999px 药 pill 随形状
+     统一退役（全 UI 值域 = sm/默认/lg/50% 圆点四种合法值）；50% 圆（状态点/徽标 6/8px
+     圆点——非按钮人类确认保留例外）为形态值白名单，不进档系。 */
   --sd-space-xs: 4px;
   --sd-space-sm: 8px;
   --sd-space-md: 12px;
@@ -108,12 +110,23 @@
   --sd-user-tint: color-mix(in srgb, var(--sd-accent) 6%, var(--sd-bg));
   --sd-tool-surface: var(--sd-code-bg);
 
-  /* ---------- Issue #74 发送钮单色反转盘：反转色对 token（新增） ----------
-     盘底 = 前景、盘上图标 = 背景（单色反转，主题自适应；弃 accent 蓝圆——抢视觉权重诊断项）；
-     hover/pressed 分档为组件域内联 color-mix（fg 88%/78% + bg，不入 token 层——同 hover-fill 
-     单色分级语义但反转盘专有分档，后续复用方出现再升格 token）。 */
-  --sd-disc-bg: var(--sd-fg);
-  --sd-disc-fg: var(--sd-bg);
+  /* ---------- Issue 187（批 P1）：输入面状态规范 token（token 派生零字面色值——暗色主题不炸白） ----------
+     中性纸面底 --sd-input-surface：主值 = --vscode-input-background（VS Code 输入控件实底——
+     浅色主题通常近白、暗色主题为编辑器输入面深色实底；两主题均由宿主主题变量派生，零字面
+     色值，暗色主题天然不炸白——「纯白」按主题中性解的人类确认口径）；兜底链 = --sd-popover-bg
+     （editorWidget → --sd-bg 实色链 → #1e1e1e 链尾硬兜底，#126 成因 A 同构——保证非报错态
+     全宿主变量缺席下仍有终端实底，transparent 兜底缺口不回潮）。焦点柔光环 --sd-focus-ring：
+     box-shadow 0 0 0 3px fg 18% 低透明派生（color-mix 一处定义）——「主要是阴影表述」人类
+     口径的柔焦环本体；描边灰阶换 --sd-border-strong（187 方案 2：弃蓝 --sd-focus-border
+     输入壳消费面，token 定义保留归设置屏/拖拽面既有消费）。 */
+  --sd-input-surface: var(--vscode-input-background, var(--sd-popover-bg));
+  --sd-focus-ring: 0 0 0 3px color-mix(in srgb, var(--sd-fg) 18%, transparent);
+
+  /* ---------- Issue #74 发送钮单色反转盘：反转色对 token（【Issue 186 退役注记，批 P1】 ----------
+     盘层形态随 186「静态填充退役」整体退役：#btn-send::before 盘层删除（idle 透明底 +
+     fg 图标 / hover/pressed 单色阶梯 / running 图标 error 红无盘 / disabled muted）——
+     --sd-disc-bg / --sd-disc-fg 两 token 随唯一消费面归零同步退役（token 治理：
+     Issue 186 方案 4 字面）；复活须走新 Issue。 */
 
   /* ---------- Issue #71 ④动效体系：缓动与过渡时长 token（字面值锚定 = 断言面 ① 唯一被测源） ----------
      token：--sd-ease-out 单一缓动（swift-out，控制点 .22/1/.36/1 字面锚定，后调须走新 Issue）；
@@ -192,14 +205,23 @@
   --sd-warning-bg: var(--vscode-inputValidation-warningBackground, rgba(204, 167, 0, 0.15));
   --sd-selection-bg: var(--vscode-list-activeSelectionBackground, rgba(9, 71, 113, 0.55));
   --sd-selection-fg: var(--vscode-list-activeSelectionForeground, var(--sd-fg));
-  --sd-chip-bg: var(--vscode-dropdown-background);
   --sd-chip-fg: var(--vscode-dropdown-foreground);
-  --sd-chip-border: var(--vscode-dropdown-border, rgba(128, 128, 128, 0.35));
+  /* ---------- Issue 186（批 P1）token 治理退役注记 ----------
+     四 token 随「静态填充退役/细描边 token 统一」消费面归零同步退役（方案 4 字面：
+     消费面归零后退役，豁免留痕）：
+     · --sd-chip-bg：文字 chips 细描边形态化（透明底 + 1px --sd-border-subtle）——chip 实底归零；
+     · --sd-chip-border：细描边形态 token 统一为 --sd-border-subtle（既有消费面
+       settings-segmented/settings-scope-btn/shell-include-toggle/toolcard-path-chip 随批
+       全量迁移）——消费面归零同步退役；
+     · --sd-btn-secondary / -fg / -hover：次级钮 ghost 化（透明底 + fg 图标/文字，hover
+       --sd-hover-fill）——实底族归零（消费面 = toolcard-fold-toggle / toolcard-copy /
+       settings-stepper-btn / settings-browse-btn / settings-head-btn / #btn-compact /
+       .banner button / .undo-toast-btn）。
+     --sd-chip-fg 保留（文字 chips 文字色——消费 6 面在位，chip fg 与正文 fg 同源可
+     独立调优，豁免留痕）。描边形态最小集 = --sd-border-subtle 单 token（方案 4
+     「描边形态所需 token 最小集」字面）。复活须走新 Issue。 */
   --sd-accent-fg: var(--vscode-button-foreground);
   --sd-accent-hover: var(--vscode-button-hoverBackground);
-  --sd-btn-secondary: var(--vscode-button-secondaryBackground, rgba(128, 128, 128, 0.25));
-  --sd-btn-secondary-fg: var(--vscode-button-secondaryForeground, var(--sd-fg));
-  --sd-btn-secondary-hover: var(--vscode-button-secondaryHoverBackground, rgba(128, 128, 128, 0.35));
 
   /* ---------- hljs 语法高亮调色板（浅色板；深色/高对比度板见下方 body.vscode-* 区） ----------
      浅色板 = 无 body 主题类时的默认板（兜底等价旧 github.css 固定亮色行为）；
