@@ -301,9 +301,12 @@ describe("Issue #159 状态「活着」动效族", () => {
     expect(messagesSrc).toContain('classList.remove("thinking-live")');
   });
 
-  it("完成收束：is-settling 仅实时完成路径挂（assistant + 非重放）——历史批量零动画风暴", () => {
+  it("完成收束：is-settling 仅实时完成路径挂（assistant + 非重放 + 非工具中间轮）——历史批量零动画风暴", () => {
     expect(css).toMatch(/\.message-assistant\.is-settling \.message-body::after\s*\{[^}]*animation:\s*sd-settle-line var\(--sd-motion-settle\)/);
-    expect(messagesSrc).toContain('if (!wasFinal && message.role === "assistant" && this.liveStreamed) this.root.classList.add("is-settling")');
+    // 【批 O1/#184 重锚】轮位豁免：stopReason=toolUse 工具中间轮不挂（翻译单点 =
+    // PiBridge.buildUiMessage toolTurn）——agent 循环一消息一工具形态下每消息 finalize
+    // 曾误挂「会话结束」线（#159 run 粒度语义的消息粒度落点修正）。
+    expect(messagesSrc).toContain('if (!wasFinal && message.role === "assistant" && this.liveStreamed && !message.toolTurn) this.root.classList.add("is-settling")');
     // 流式块工厂路径置位（fromUiMessage 静态构造不经此——历史重放零动画风暴）
     expect(messagesSrc).toContain("this.liveStreamed = true;");
     // 静态构造（历史重放）不挂：fromUiMessage 路径零 is-settling 挂载
@@ -312,6 +315,18 @@ describe("Issue #159 状态「活着」动效族", () => {
       () => {},
     );
     expect(view.root.classList.contains("is-settling")).toBe(false);
+  });
+
+  it("【批 O1/#184】工具中间轮（toolTurn）豁免 is-settling；终轮照挂（#159 消息粒度→轮位化修正）", () => {
+    // 流式块工厂路径（liveStreamed 置位）——消息粒度判据的轮位豁免面
+    const liveTurn = new MessageView("tt1", "assistant", () => {});
+    liveTurn.textDelta(0, "中间轮正文");
+    liveTurn.finalize({ id: "tt1", role: "assistant", blocks: [{ type: "text", text: "中间轮正文" }], timestamp: 1, toolTurn: true });
+    expect(liveTurn.root.classList.contains("is-settling")).toBe(false); // 工具中间轮零收束线
+    const finalTurn = new MessageView("tt2", "assistant", () => {});
+    finalTurn.textDelta(0, "终轮正文");
+    finalTurn.finalize({ id: "tt2", role: "assistant", blocks: [{ type: "text", text: "终轮正文" }], timestamp: 2 });
+    expect(finalTurn.root.classList.contains("is-settling")).toBe(true); // 终轮（零 toolTurn 携带）照挂
   });
 
   it("跳转命中 flash：命中背景 0.9s 淡出（fake timers 时序——类挂载/消隐 + 重挂零叠加）", () => {

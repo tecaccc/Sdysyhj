@@ -161,6 +161,15 @@
   --sd-motion-caret-blink-medium: 900ms;
   --sd-motion-caret-blink-fast: 500ms;
 
+  /* ---------- 批 O1（Issue 181）：thinking 展开正文高度动画 token ----------
+     时长与开启上限两 token（消费面 = messages.css .thinking-text + render/motion.ts
+     animateThinkingHeight——JS inline max-height 引用同 var 零双字面；时长 JS 镜像常量 =
+     THINKING_HEIGHT_ANIM_MS 同值互锚（#168 CARET_BLINK_CYCLE_MS 先例，判据测试侧字面量
+     独立锚定 P-18）。上限 = 原 .thinking-text max-height:320px 字面收敛 token（视觉档值
+     零变化——「min(内容高, 320px 封顶)」承载本体，Issue #181 方案 4 目标值单源）。 */
+  --sd-motion-thinking-height-duration: 200ms;
+  --sd-thinking-max-height: 320px;
+
   /* ---------- Issue 161（批 M4）：控件密度从字号派生（基号一动密度等比） ----------
      控件高/行高 = 字号 × 系数：标准档 2.15（13px 基号 = 28px 零漂移，#83 交付面等比锚）；
      小钮档 1.85（13px = 24px 零漂移——底部行双小钮命中区）；菜单行密度本就随
@@ -545,8 +554,17 @@ body {
 
 .thinking-text {
   opacity: 0.8;
-  max-height: 320px;
+  /* Issue #181（批 O1）：max-height 字面收敛 --sd-thinking-max-height token（tokens.css 批 O1
+     注记节——JS 动画目标引用同 var 零双字面；视觉档值零变化）。 */
+  max-height: var(--sd-thinking-max-height);
   overflow-y: auto;
+}
+/* Issue #181（批 O1）：展开/收回高度插值动画（render/motion.ts animateThinkingHeight 挂类
+   驱动）；过渡属性 max-height 双端 = 0 ↔ 开启上限 token——视觉高度 = min(内容高, 上限)
+   （Issue 方案 4 封顶口径），目标值单源 tokens.css；门控关 = JS 直调 done 瞬间到位零挂类；
+   overflow 由 JS 动画期 inline 承载（hidden），完成回调摘除还原本规则 overflow-y。 */
+.thinking-text.sd-thinking-anim {
+  transition: max-height var(--sd-motion-thinking-height-duration) var(--sd-ease-out);
 }
 
 /* ---------- 工具调用卡片（FR-CHAT-04） ---------- */

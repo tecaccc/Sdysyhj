@@ -161,6 +161,15 @@
   --sd-motion-caret-blink-medium: 900ms;
   --sd-motion-caret-blink-fast: 500ms;
 
+  /* ---------- 批 O1（Issue 181）：thinking 展开正文高度动画 token ----------
+     时长与开启上限两 token（消费面 = messages.css .thinking-text + render/motion.ts
+     animateThinkingHeight——JS inline max-height 引用同 var 零双字面；时长 JS 镜像常量 =
+     THINKING_HEIGHT_ANIM_MS 同值互锚（#168 CARET_BLINK_CYCLE_MS 先例，判据测试侧字面量
+     独立锚定 P-18）。上限 = 原 .thinking-text max-height:320px 字面收敛 token（视觉档值
+     零变化——「min(内容高, 320px 封顶)」承载本体，Issue #181 方案 4 目标值单源）。 */
+  --sd-motion-thinking-height-duration: 200ms;
+  --sd-thinking-max-height: 320px;
+
   /* ---------- Issue 161（批 M4）：控件密度从字号派生（基号一动密度等比） ----------
      控件高/行高 = 字号 × 系数：标准档 2.15（13px 基号 = 28px 零漂移，#83 交付面等比锚）；
      小钮档 1.85（13px = 24px 零漂移——底部行双小钮命中区）；菜单行密度本就随

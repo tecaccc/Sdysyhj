@@ -631,6 +631,51 @@ describe("PiBridge 状态机与事件翻译", () => {
   });
 });
 
+describe("Issue #184 轮位翻译（buildUiMessage 翻译单点 toolTurn，批 O1）", () => {
+  it("stopReason=toolUse 工具中间轮 → message_final.toolTurn=true；终轮 stop 零携带（挂载判据消费面 = webview is-settling）", async () => {
+    const { bridge, fakes, events } = makeBridge();
+    await bridge.start();
+    const fake = fakes[0];
+    await bridge.sendPrompt("do it");
+    // agent 循环形态（会话 JSONL 亲证锚点）：每个工具轮是一条独立 assistant 消息，
+    // 中间轮常带 text 块（「blocks 含 text 判终轮」不可靠——Issue 正文判据）；
+    // 终轮唯一 stopReason=stop。
+    fake.emit({ type: "agent_start" });
+    const turnReasons: Array<"toolUse" | "toolUse" | "stop"> = ["toolUse", "toolUse", "stop"];
+    for (const [i, stopReason] of turnReasons.entries()) {
+      fake.emit({ type: "message_start", message: { role: "assistant", content: [], stopReason: "pending" } });
+      fake.emit({
+        type: "message_end",
+        message: { role: "assistant", content: [{ type: "text", text: `turn${i + 1}` }], stopReason, timestamp: i + 1 },
+      });
+    }
+    fake.emit({ type: "agent_settled", aborted: false });
+    const finals = events.filter((e) => e.kind === "message_final") as Array<{ message: { toolTurn?: boolean } }>;
+    expect(finals).toHaveLength(3);
+    expect(finals[0]!.message.toolTurn).toBe(true); // 工具中间轮（不挂收束线）
+    expect(finals[1]!.message.toolTurn).toBe(true);
+    expect(finals[2]!.message.toolTurn).toBeUndefined(); // 终轮零携带（is-settling 照挂）
+  });
+
+  it("aborted/error 终态轮零携带 toolTurn（终态语义保留——收束线照挂面）", async () => {
+    const { bridge, fakes, events } = makeBridge();
+    await bridge.start();
+    const fake = fakes[0];
+    await bridge.sendPrompt("do it");
+    fake.emit({ type: "agent_start" });
+    fake.emit({ type: "message_start", message: { role: "assistant", content: [], stopReason: "pending" } });
+    fake.emit({
+      type: "message_end",
+      message: { role: "assistant", content: [{ type: "text", text: "中断轮" }], stopReason: "aborted", timestamp: 1 },
+    });
+    fake.emit({ type: "agent_settled", aborted: true });
+    const finals = events.filter((e) => e.kind === "message_final") as Array<{ message: { toolTurn?: boolean; aborted?: boolean } }>;
+    expect(finals).toHaveLength(1);
+    expect(finals[0]!.message.toolTurn).toBeUndefined(); // aborted ≠ toolUse——终轮收束语义保留
+    expect(finals[0]!.message.aborted).toBe(true); // 既有中止标记零回退
+  });
+});
+
 describe("Issue #1 回归（#D-01/#D-02，FR-SESS-07）", () => {
   let tmpDir: string;
 

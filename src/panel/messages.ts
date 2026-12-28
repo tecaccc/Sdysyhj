@@ -32,6 +32,14 @@ export interface UiMessage {
   /** 中止标记（中止后历史保留） */
   aborted?: boolean;
   errorMessage?: string;
+  /** Issue #184（批 O1）：工具中间轮标记（agent 循环 stopReason=toolUse——pi-ai StopReason
+   *  枚举，翻译单点 = PiBridge.buildUiMessage）。消费面 = MessageView.finalize 的 is-settling
+   *  完成收束线挂载判据：工具中间轮不挂收束线（#159「回复完成收束」run 粒度语义的消息粒度
+   *  落点修正——agent 循环一消息一工具形态下每消息 finalize 曾误挂「会话结束」线）；终轮
+   *  （stop/length/error/aborted）照挂。可选字段缺省 = 终轮/历史旧宿主零携带（挂载判据不受
+   *  影响）。协议成员扩字段先例 = config.locale/reduceMotion/prompt.imagePaths——非新 union
+   *  成员（批 O1 写域扩容裁决 2026-12-28 supervisor 会话在案，仅服务 #184 交付面）。 */
+  toolTurn?: boolean;
 }
 
 /**

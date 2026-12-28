@@ -16,6 +16,12 @@ export const REVEAL_STAGGER_CAP_MS = 48;
 /** Issue #158：出场超时兜底（+80ms——transitionend 未达时的移除兑底）。 */
 export const MOTION_EXIT_FALLBACK_MS = 80;
 
+/** Issue #181（批 O1）：思考块展开/收回高度插值动画时长（200ms——Issue 正文「~200ms」字面档）。
+ *  CSS 同值 token = --sd-motion-thinking-height-duration（tokens.css 批 O1 注记节）——双面互锚
+ *  防漂移（#168 CARET_BLINK_CYCLE_MS 先例）；门禁判据一律测试侧字面量独立锚定
+ *  （P-18 判据/驱动分离——本常量仅驱动兑底定时器）。 */
+export const THINKING_HEIGHT_ANIM_MS = 200;
+
 /** Issue #174（批 K）：入场类清除兜底（animationend 未达时的摘类兜底）。动画 fill-mode
  *  none 自管终态（类滞留 ≠ 透明态）——本兜底仅收敛类残留面（重触发就绪）；值 = 入场时长
  *  120ms + 80ms 余量（与出场兜底同档口径）。jsdom/隐藏窗等无动画推进环境下即本路径生效。 */
@@ -188,6 +194,59 @@ export function motionExit(el: HTMLElement, done: () => void, property = "opacit
  * Issue #159 方案 4：跳转命中 flash（0.9s 背景淡出——「闪你一下」定向反馈）。
  * 门控关 = 零动作；动画一次即收尾（类随定时器摘除，重复命中重挂零叠加）。
  */
+/**
+ * Issue #181 方案 4（批 O1）：思考块展开/收回高度插值动画（max-height 0 ↔ 开启上限 var）。
+ * 高度载体 = .thinking-text 的 max-height 本体——其 CSS 语义即「min(内容高, 320px 封顶)」：
+ * transition 驱动 max-height，视觉高度 = min(内容高, 上限)，目标值常驻 CSS token
+ * （--sd-thinking-max-height）零 JS 双字面；open 端自 0 起步、closed 端归 0，双端值均可计算。
+ * #158 编排协议消费：门控关 = 瞬间到位直调 done（#158 方案 3 口径）；transitionend 校验
+ * target/property（冒泡误判防，motionExit 同构）+ 兑底定时器（jsdom/无渲染机会环境收敛——
+ * THINKING_HEIGHT_ANIM_MS + MOTION_EXIT_FALLBACK_MS）；切换瞬间在播动效直跳终态 =
+ * pendingExits 登记（applyHostMotionConfig 关开关即时收敛——半截高度动画不留痕）。
+ * 调用契约：open = 调用方先置 open=true（内容在位）再调；closed = done() 内置 open=false。
+ * 在途幂等：sd-thinking-anim 类在位直接忽略（调用方拦截重复触发——半截反转防叠加）。
+ */
+export function animateThinkingHeight(
+  content: HTMLElement,
+  direction: "open" | "closed",
+  done: () => void
+): void {
+  if (!motionEnabled()) {
+    done();
+    return;
+  }
+  if (content.classList.contains("sd-thinking-anim")) return; // 在途幂等
+  content.classList.add("sd-thinking-anim");
+  content.style.setProperty("overflow", "hidden"); // 动画期内容不外溢（完成回调摘除还原 CSS overflow-y）
+  // 起始态确定性（motionEnter 强制布局同构）：先落起始值 → reflow → 过渡至目标值。
+  content.style.setProperty("max-height", direction === "open" ? "0px" : "var(--sd-thinking-max-height)");
+  void content.getBoundingClientRect();
+  content.style.setProperty("max-height", direction === "open" ? "var(--sd-thinking-max-height)" : "0px");
+  let finished = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const pending: PendingExit = {
+    finish: () => {
+      if (finished) return;
+      finished = true;
+      if (timer !== undefined) clearTimeout(timer);
+      content.removeEventListener("transitionend", onEnd);
+      content.classList.remove("sd-thinking-anim");
+      content.style.removeProperty("max-height");
+      content.style.removeProperty("overflow");
+      pendingExits.delete(pending);
+      done();
+    },
+  };
+  const onEnd = (event: TransitionEvent): void => {
+    // 校验 target 与属性名（冒泡自子元素的无关过渡不误判收尾——motionExit 同构）
+    if (event.target !== content || event.propertyName !== "max-height") return;
+    pending.finish();
+  };
+  content.addEventListener("transitionend", onEnd);
+  pendingExits.add(pending);
+  timer = setTimeout(() => pending.finish(), THINKING_HEIGHT_ANIM_MS + MOTION_EXIT_FALLBACK_MS);
+}
+
 export function flashHit(el: HTMLElement): void {
   if (!motionEnabled()) return;
   el.classList.remove("sd-hit-flash");

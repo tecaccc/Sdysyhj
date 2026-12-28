@@ -295,8 +295,17 @@
 
 .thinking-text {
   opacity: 0.8;
-  max-height: 320px;
+  /* Issue #181（批 O1）：max-height 字面收敛 --sd-thinking-max-height token（tokens.css 批 O1
+     注记节——JS 动画目标引用同 var 零双字面；视觉档值零变化）。 */
+  max-height: var(--sd-thinking-max-height);
   overflow-y: auto;
+}
+/* Issue #181（批 O1）：展开/收回高度插值动画（render/motion.ts animateThinkingHeight 挂类
+   驱动）；过渡属性 max-height 双端 = 0 ↔ 开启上限 token——视觉高度 = min(内容高, 上限)
+   （Issue 方案 4 封顶口径），目标值单源 tokens.css；门控关 = JS 直调 done 瞬间到位零挂类；
+   overflow 由 JS 动画期 inline 承载（hidden），完成回调摘除还原本规则 overflow-y。 */
+.thinking-text.sd-thinking-anim {
+  transition: max-height var(--sd-motion-thinking-height-duration) var(--sd-ease-out);
 }
 
 /* ---------- 工具调用卡片（FR-CHAT-04） ---------- */

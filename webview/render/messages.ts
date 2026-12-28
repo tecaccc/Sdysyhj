@@ -26,6 +26,7 @@ import { d } from "../i18n";
 import { openFenceMarkerOf } from "./blockSplitter";
 import { formatHHmm } from "./format";
 import {
+  animateThinkingHeight,
   countWords,
   ELAPSED_FLOW_TICK_MS,
   REVEAL_STAGGER_CAP_MS,
@@ -35,6 +36,7 @@ import {
   THINKING_CHARS_SMOOTH_RATE_PER_MS,
   THINKING_COUNT_REFRESH_MS,
 } from "./motion";
+import { FOLLOW_THRESHOLD_PX } from "./followState";
 import { armPendingHighlightFromDom, escapeText, renderMarkdown } from "./markdown";
 import { createSmoothCounter, type SmoothCounter } from "./smoothCounter";
 import { StreamTextRenderer, type StreamTextHost } from "./streamText";
@@ -564,6 +566,20 @@ class ThinkingBlockView extends BlockView implements StreamTextHost, FlowTickSub
   });
   /** Issue #164：字符计数节流刷新句柄（trailing 节流：计数面不进 R37 渲染热路径）。 */
   private countRefreshHandle: ReturnType<typeof setTimeout> | null = null;
+  /** Issue #181（批 O1）：details 元素引用（展开/收回编排 + 完成自动收回消费面）。 */
+  private readonly detailsEl: HTMLDetailsElement;
+  /** Issue #181：userExpandedLive 标记（流式在位 × 手动展开——ToolCardView userExpanded
+   *  #53 先例同构）：finalize/收养路径标记在位 → 完成自动收回（带动画；无条件——人类定夺
+   *  不加块内阅读守卫）；历史块零置位零收回；用户完成前自收即清（已收态零动作）。 */
+  private userExpandedLive = false;
+  /** Issue #181：块内 mini-follow 跟随态（流式在位期展开语义——判据与外层 FR-CHAT-09 同构：
+   *  ≤40px 恢复 / >40px 打断，阈值单源 FOLLOW_THRESHOLD_PX；只属「展开 + 流式在位」期）。 */
+  private blockFollow = false;
+  /** Issue #181：块内程序滚动自标记（块内滚动事件区分跟随发起/用户操作——外层
+   *  selfScrollPending 同构；块内 scroll 事件不冒泡，与外层视口跟随天然正交）。 */
+  private blockSelfScrollPending = false;
+  /** Issue #181：高度动画在途标记（在途幂等 + 动画期 mini-follow 暂停——落位归动画完成回调）。 */
+  private heightAnimInFlight = false;
 
   constructor() {
     super("blk blk-thinking");
@@ -589,6 +605,24 @@ class ThinkingBlockView extends BlockView implements StreamTextHost, FlowTickSub
     details.appendChild(summary);
     details.appendChild(pre);
     this.root.appendChild(details);
+    this.detailsEl = details;
+    // Issue #181：块内 mini-follow 滚动监听（scroll 事件不冒泡——与外层视口跟随正交的天然
+    // 屏障：块内滚动零外层打断、外层视口滚动零块内打断；距底判据与外层 FR-CHAT-09 同构）。
+    pre.addEventListener("scroll", () => {
+      if (this.blockSelfScrollPending) {
+        this.blockSelfScrollPending = false; // 跟随发起的滚动非用户操作（外层 selfScrollPending 同构）
+        return;
+      }
+      const distance = Math.max(0, pre.scrollHeight - pre.clientHeight - pre.scrollTop);
+      this.blockFollow = distance <= FOLLOW_THRESHOLD_PX; // ≤40px 恢复（③） / >40px 打断（②）判据同构
+    });
+    // Issue #181：summary 点击拦截 → preventDefault（取消原生瞬时切换）→ 高度插值动画
+    // （门控关瞬间到位）→ 完成后置 open。真实浏览器 summary 键盘激活（聚焦 Enter/Space）
+    // 同为 summary click 派发，同被本拦截覆盖——ARIA disclosure 语义保持（open 仍程序化切换）。
+    summary.addEventListener("click", (e) => {
+      e.preventDefault();
+      this.toggleWithMotion();
+    });
     this.stream = new StreamTextRenderer(this);
   }
 
@@ -668,6 +702,76 @@ class ThinkingBlockView extends BlockView implements StreamTextHost, FlowTickSub
     }
   }
 
+  // ---------- Issue #181（批 O1）：思考块窗口体验三连（块内 mini-follow / 完成自动收回 / 展开收回动画） ----------
+
+  /** 流式在位判定（Issue #181）：计时源在位且未定格 = 流式进行中；finalize/收养定格后、
+   *  历史重放（无时源）均为否——块内跟随/置位/自动收回语义只属流式在位期（Issue 正文口径）。 */
+  private isLive(): boolean {
+    return this.timing.startAt !== null && this.timing.frozenMs === null;
+  }
+
+  /** Issue #181：展开/收回编排入口（summary 点击拦截路径——preventDefault 已取消原生切换）。
+   *  在途幂等（heightAnimInFlight——半截反转防叠加）；门控关 = 动画函数直调 done 瞬间到位
+   *  （#158 方案 3 口径，三层门控消费）。 */
+  private toggleWithMotion(): void {
+    if (this.heightAnimInFlight) return;
+    if (this.detailsEl.open) this.collapseWithMotion();
+    else this.expandWithMotion();
+  }
+
+  /** Issue #181：展开（带高度动画）——先置 open（内容在位）再动画；流式在位期手动展开置
+   *  userExpandedLive（完成自动收回判据源）；落位滚动延迟到动画完成回调（Issue 正文
+   *  「动画完成后按 1/3 滚动语义落位」）。 */
+  private expandWithMotion(): void {
+    const details = this.detailsEl;
+    if (details.open || this.heightAnimInFlight) return;
+    details.open = true;
+    if (this.isLive()) this.userExpandedLive = true;
+    this.heightAnimInFlight = true;
+    animateThinkingHeight(this.preEl, "open", () => {
+      this.heightAnimInFlight = false;
+      this.applyExpandScrollPlacement();
+    });
+  }
+
+  /** Issue #181：收回（带高度动画）——动画完成后置 open=false；手动收回即清块内跟随与
+   *  userExpandedLive（「展开在位」前提不再成立）；完成自动收回共用本路径（无条件收回）。 */
+  private collapseWithMotion(): void {
+    const details = this.detailsEl;
+    if (!details.open || this.heightAnimInFlight) return;
+    this.blockFollow = false;
+    this.userExpandedLive = false;
+    this.heightAnimInFlight = true;
+    animateThinkingHeight(this.preEl, "closed", () => {
+      this.heightAnimInFlight = false;
+      details.open = false;
+    });
+  }
+
+  /** Issue #181：展开落位滚动语义（动画完成后执行）——流式在位 = 锚块底 + 块内跟随置位
+   *  （mini-follow 起点）；已完成/历史块 = scrollTop 置 0（从头读——人类定夺「重展开置顶」）。 */
+  private applyExpandScrollPlacement(): void {
+    if (this.isLive()) {
+      this.blockFollow = true;
+      this.scrollBlockToBottom();
+    } else {
+      this.preEl.scrollTop = 0;
+    }
+  }
+
+  /** Issue #181：块内滚底（程序滚动自标记先行——块内 scroll 监听不误判用户打断）。 */
+  private scrollBlockToBottom(): void {
+    this.blockSelfScrollPending = true;
+    this.preEl.scrollTop = this.preEl.scrollHeight;
+  }
+
+  /** Issue #181：流式增量渲染后的块内 mini-follow 决策（展开在位 × 跟随在位 × 非动画期）。
+   *  与外层 applyFollowScroll 正交：本方法只动 pre.scrollTop，零外层滚动位置触碰。 */
+  private afterBlockRender(): void {
+    if (!this.detailsEl.open || !this.blockFollow || this.heightAnimInFlight) return;
+    this.scrollBlockToBottom();
+  }
+
   /** Issue #164：计时态采集（跨终稿重建交接——MessageView.finalize 重放路径消费；采集即冻结）。 */
   captureTiming(): ThinkingTimingState {
     this.freezeTiming();
@@ -692,19 +796,23 @@ class ThinkingBlockView extends BlockView implements StreamTextHost, FlowTickSub
   /** 纯文本稳定前缀：一次进 DOM 永不重触（thinking 无解析成本，实例族同构共享调度/隐藏/降档基座）。 */
   commitStable(chunk: string): void {
     this.preEl.insertBefore(document.createTextNode(chunk), this.tailNode);
+    this.afterBlockRender(); // Issue #181：块内 mini-follow（增量渲染点决策，外层 applyFollowScroll 同构位）
   }
 
   renderTailText(tail: string, _closesFence: boolean): void {
     this.tailNode.textContent = tail; // 展开后流式显示（按帧合批）
+    this.afterBlockRender(); // Issue #181：块内 mini-follow
   }
 
   /** 二档/三档同构（纯文本无解析：全量即整体 textContent，链上永不抛错）。 */
   renderFullFallback(text: string): void {
     this.preEl.textContent = text;
+    this.afterBlockRender(); // Issue #181：块内 mini-follow（降档路径同判据）
   }
 
   renderPlainText(text: string): void {
     this.preEl.textContent = text;
+    this.afterBlockRender(); // Issue #181：块内 mini-follow（降档路径同判据）
   }
 
   finalize(block: UiBlock): void {
@@ -739,6 +847,13 @@ class ThinkingBlockView extends BlockView implements StreamTextHost, FlowTickSub
     this.labelEl.classList.remove("status-running");
     this.root.querySelector("summary")?.classList.remove("thinking-live"); // #159 呼吸完成即停
     this.snippetEl.textContent = thinkingSnippet(text);
+    // Issue #181（批 O1）：完成自动收回——userExpandedLive（流式在位 × 手动展开）在位 →
+    // 无条件收回（人类定夺：不加块内上翻阅读守卫；用户完成前自收 → 已收态零动作）；带动画
+    // （门控关瞬间到位）；标记消费即清——完成后重展开 = 历史语义（scrollTop 置 0）。
+    // 历史重放/已完成块零置位（isLive 恒否）零动作——「已完成思考的窗口无这个动作」。
+    // 终稿重放路径（finalize 全量重建）旧视图整体替换为新视图（closed 默认折叠），零动作等价。
+    if (this.userExpandedLive && this.detailsEl.open) this.collapseWithMotion();
+    this.userExpandedLive = false;
   }
 }
 
@@ -1357,8 +1472,12 @@ export class MessageView {
     this.finalized = true;
     // Issue #159（批 M4）：完成收束——实时完成的 assistant 回复挂 is-settling（末段分隔线
     // scaleX 展开 0.9s 定格）；历史重放零动画风暴——fromUiMessage 静态构造不经流式块工厂
-    // （liveStreamed 恒 false），#71 验收①口径同构。
-    if (!wasFinal && message.role === "assistant" && this.liveStreamed) this.root.classList.add("is-settling");
+    // （liveStreamed 恒 false），#71 验收①口径同构。【批 O1/#184 重锚】轮位豁免：
+    // stopReason=toolUse 工具中间轮不挂（agent 循环一消息一工具形态下原判据每消息误挂
+    // 「会话结束」线——#159「回复完成收束」run 粒度语义的消息粒度落点修正；翻译单点 =
+    // PiBridge.buildUiMessage toolTurn；终轮 stop/length/error/aborted 照挂——自然完成/
+    // 截断/异常中止均保留收束语义；#149 收养路径同判据统一生效）。
+    if (!wasFinal && message.role === "assistant" && this.liveStreamed && !message.toolTurn) this.root.classList.add("is-settling");
     // Issue #53 阶段三:终态清除流式指示(stream-cursor + pulse dots)
     if (this.cursorEl) { this.cursorEl.remove(); this.cursorEl = null; }
     if (this.pulseDotsEl) { this.pulseDotsEl.remove(); this.pulseDotsEl = null; }

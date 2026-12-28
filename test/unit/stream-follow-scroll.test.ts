@@ -182,3 +182,88 @@ describe("Issue #173：流式跟随滚动增量补偿（增长推进 / 收缩保
     expect(shellEl.scrollTop).toBe(before); // 增长在位仍零推进——idle 门控（④ 既有语义零回退）
   });
 });
+
+// ---------- Issue #180（批 O1）：直发锚底（FR-CHAT-09 ④ 例外条款，requirements v0.13/澄清 #24） ----------
+// 人类确认口径四条：① idle 直发 = 发送瞬间滚底 + 跟随态置位 + 一次性回声滚动标记；
+// ② 回声消费标记（无标记回声不滚）；③ 排队/插话发送零打扰（running 态）；④ stream_start
+// 既有行为保持。回归义务：FR-CHAT-09 ①②③ 既有用例零触碰（同文件上方既有 describe 全保留），
+// selfScrollPending 不误判回归 = 上方 ④ 例既有锚。
+describe("Issue #180：直发锚底（发送即时回底 / 回声标记消费 / 插话排队零打扰）", () => {
+  it("① idle 直发：视口不在底部发送 → 发送瞬间回底；回声保底滚底（标记消费）+ 回声可见；stream_start 零跳变", async () => {
+    // 前置归一：兑底丢弃历史用例残留的程序滚动自标记 + 模拟「上翻阅读历史」态（非底部）
+    layout.scrollHeight = 1500;
+    shellEl.dispatchEvent(new Event("scroll"));
+    shellEl.scrollTop = 100;
+    shellEl.dispatchEvent(new Event("scroll")); // 用户滚动（距底 1200 >40 → 非跟随态）
+    const input = document.getElementById("input") as HTMLTextAreaElement;
+    input.value = "帮我看看这段代码";
+    input.dispatchEvent(new Event("input", { bubbles: true })); // refreshSendEnabled 单读面（boot 禁用态解锁）
+    (document.getElementById("btn-send") as HTMLButtonElement).click();
+    await settle();
+    expect(shellEl.scrollTop).toBe(1500 - FAKE_VIEWPORT); // 发送动作瞬间回底（④ 例外条款）
+    expect((sent[sent.length - 1] as { kind: string; mode: string }).mode).toBe("auto"); // idle 直发分支
+    // 回声追加推底仿真 → 一次性回声滚动标记保底（回声可见性兑底）
+    layout.scrollHeight = 1540;
+    hostMessage({ kind: "user_message", id: "echo-o1", text: "帮我看看这段代码" });
+    await settle();
+    expect(shellEl.scrollTop).toBe(1540 - FAKE_VIEWPORT); // 标记保底滚底（idle 门控不拦标记路径）
+    expect(document.querySelectorAll(".message-user").length).toBeGreaterThanOrEqual(1); // 回声可见
+    // 流式开始零跳变：已在底，增量自然跟随（报障「突然跳」消失）
+    hostMessage({ kind: "run_state", state: "starting" });
+    await settle();
+    layout.scrollHeight = 1600;
+    hostMessage({ kind: "stream_start", messageId: "m-o1" });
+    await settle();
+    expect(shellEl.scrollTop).toBe(1600 - FAKE_VIEWPORT); // 跟随推进（增量补偿，零远处跳变）
+  });
+
+  it("② running 态插话（steer）零打扰：发送与回声均零视口位移（阅读完全保持）", async () => {
+    // 运行态 + 跟随在位（承接上例末态：跟随推进至 1600 新底）
+    hostMessage({ kind: "run_state", state: "streaming" });
+    hostMessage({ kind: "stream_start", messageId: "m-o1b" });
+    await settle();
+    expect(shellEl.scrollTop).toBe(1600 - FAKE_VIEWPORT);
+    // 用户上翻打断（模拟阅读历史；先兑底丢弃程序滚动标记再报告用户滚动）
+    shellEl.dispatchEvent(new Event("scroll"));
+    shellEl.scrollTop = 900;
+    shellEl.dispatchEvent(new Event("scroll")); // 距底 500 >40 → 打断
+    // running 态 #btn-send = 停止恒态（#77 合并单钮双态）——插话发送由 Enter 承载（FR-CHAT-06）
+    const input = document.getElementById("input") as HTMLTextAreaElement;
+    input.value = "插一句话";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    await settle();
+    expect(shellEl.scrollTop).toBe(900); // 插话发送零视口位移（不滚/不置标记）
+    expect((sent[sent.length - 1] as { kind: string; mode: string }).mode).toBe("steer"); // running 直发分支
+    // steer 回声（无标记路径）：零位移
+    hostMessage({ kind: "user_message", id: "steer-echo-o1", text: "插一句话" });
+    await settle();
+    expect(shellEl.scrollTop).toBe(900); // 插话回声不滚
+  });
+
+  it("③ running 态排队（followUp）零打扰：入列零视口位移；无标记回声不滚（队列投递回声同判）", async () => {
+    // 承接上例：打断态 + running；切 followUp 模式入列
+    const sendMode = document.getElementById("send-mode") as HTMLButtonElement;
+    sendMode.value = "followUp";
+    const input = document.getElementById("input") as HTMLTextAreaElement;
+    input.value = "排队一句话";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    const sentCountBefore = sent.length;
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); // running 发送 = Enter 承载
+    await settle();
+    expect(shellEl.scrollTop).toBe(900); // 排队发送零视口位移
+    expect(sent.length).toBe(sentCountBefore); // 本地入列零派发（A-⑥ followUp 即时入列不 post）
+    expect(document.getElementById("queue-row")?.hidden).toBe(false); // 队列行在位
+    // 运行结束回 idle + 无标记回声（队列投递回声形态）：零滚动
+    hostMessage({ kind: "run_state", state: "idle" });
+    await settle();
+    layout.scrollHeight = 1700;
+    shellEl.dispatchEvent(new Event("scroll"));
+    shellEl.scrollTop = 700;
+    shellEl.dispatchEvent(new Event("scroll"));
+    hostMessage({ kind: "user_message", id: "queue-echo-o1", text: "排队一句话" });
+    await settle();
+    expect(shellEl.scrollTop).toBe(700); // 无标记回声零滚动（直发标记未在位）
+    sendMode.value = "steer"; // 归一还原（后续用例/文件内其他 describe 零残留）
+  });
+});

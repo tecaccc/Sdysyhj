@@ -1486,6 +1486,11 @@ export class PiBridge extends TypedEmitter<BridgeEventMap> {
         timestamp,
       };
       if (message.stopReason === "aborted") ui.aborted = true;
+      // Issue #184（批 O1）：轮位翻译单点——stopReason=toolUse = agent 循环工具中间轮
+      //（pi-ai StopReason 枚举；终轮唯一 stop/length/error/aborted）。翻译层单点 = 本函数
+      //（handleMessageEnd 流式终稿与 refreshHistory 权威重建两消费路径同源）；消费面 =
+      // webview/render/messages.ts finalize 的 is-settling 挂载判据（工具中间轮不挂收束线）。
+      if (message.stopReason === "toolUse") ui.toolTurn = true;
       return ui;
     }
     return null;

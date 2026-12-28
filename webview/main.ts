@@ -572,6 +572,12 @@ const follow = new FollowState();
  *  且内容增长瞬间距底可能短暂 >40px，不能仅凭距底值判定打断。 */
 let selfScrollPending = false;
 
+/** Issue #180（批 O1）：直发锚底一次性回声滚动标记（idle 态直发挂，回声消费即清）。
+ *  ④ 例外条款：发送点滚底后回声追加仍会推底（视口距底 = 回声高度 >40px）——标记在位时
+ *  user_message 回声追加保底滚底 + 即清（回声可见性兑底）；无标记回声（队列投递/steer/
+ *  其他来源）不滚（发送点未挂标记）；会话权威重建点随 clearMessages 撤销（跨会话不残留）。 */
+let directSendEchoScrollPending = false;
+
 /** 视口底缘距滚动底端的像素距离（≥0；容器锄点 = #app-shell，Issue #103 唯一滚动容器——
  *  距底判定自然含输入区高度，跟随 = 滚到流底 = 输入框完整可见）。 */
 function distanceFromBottom(): number {
@@ -602,6 +608,15 @@ function applyFollowScroll(): void {
   if (follow.shouldAdvanceFollowOnRender(grew)) scrollMessagesToBottom();
 }
 
+/** Issue #180（批 O1）直发锚底（FR-CHAT-09 ④ 例外条款）：发送动作瞬间滚底 + 跟随态置位 +
+ *  挂一次性回声滚动标记。仅 idle 态直发进入本路径（sendInput 直发分支判定隔离）——running
+ *  态插话/排队发送与队列投递不滚不置标记（阅读零打扰，Issue 人类确认口径 ③）。 */
+function anchorBottomForDirectSend(): void {
+  follow.onDirectSendAnchor();
+  directSendEchoScrollPending = true;
+  scrollMessagesToBottom();
+}
+
 // 增量渲染点 = 消息区 DOM 实际变化点（增量合并渲染：正文稳定前缀+尾段增量，三档节流
 // ≤8KB rAF / 8–32KB 50ms / >32KB 100ms，Issue #146；delta 事件经渲染事件泵合批，Issue #143）。
 // 在渲染点而非 delta 事件到达时做跟随决策：合批渲染真正改 DOM 后立刻回底，
@@ -629,6 +644,9 @@ function clearMessages(): void {
   messageViews.clear();
   streamingViews.clear();
   messagesEl.innerHTML = "";
+  // Issue #180（批 O1）：会话权威重建点撤销直发回声滚动标记（一次性标记不跨会话残留——
+  // 回声未达即切会话时，下一条无标记回声不得被误消费为直发回声滚底）。
+  directSendEchoScrollPending = false;
   // Issue #143：会话权威重建点同步清泵——丢弃旧会话陈旧渲染条目（迟至 final 不得落入新会话消息流），
   // 悬挂排干调度一并撤销；同目标合并保证队列深度有界，丢弃零丢失面（新会话终稿由 history 回放权威重建）。
   renderPump.reset();
@@ -1275,8 +1293,13 @@ function sendInput(): void {
   }
   const promptMsg: WebviewToHost = { kind: "prompt", text: fullText, mode: isRunning() ? (sendModeEl.value as "steer" | "followUp") : "auto" };
   if (imagePaths.length > 0) promptMsg.imagePaths = imagePaths; // 成员扩字段（§0 声明面）
+  // Issue #180（批 O1）：直发锚底判定先于 post（isRunning 判定与发送动作同拍——回声先到的
+  // 竞态窗由一次性回声滚动标记兑底）。idle 态直发 = ④ 例外条款路径（发送瞬间滚底 + 跟随态
+  // 置位 + 回声标记）；running 态插话（steer）/排队（followUp）零打扰不进入。
+  const idleDirectSend = !isRunning();
   post(promptMsg);
   clearComposerAfterSend();
+  if (idleDirectSend) anchorBottomForDirectSend();
 }
 
 /** Issue #171：当前模型 vision 判定（models_list.inputs 含 image；未知模型/未拉取 → true
@@ -2239,6 +2262,12 @@ function dispatchRenderAction(action: RenderPumpAction): void {
         timestamp: Date.now(),
       });
       appendMessageView(view);
+      // Issue #180（批 O1）：直发回声消费一次性滚动标记 → 保底滚底（回声可见性兑底）+ 即清；
+      // 无标记 user_message（队列投递回声/steer 回声/其他来源）不滚——发送点未挂标记。
+      if (directSendEchoScrollPending) {
+        directSendEchoScrollPending = false;
+        scrollMessagesToBottom();
+      }
       // A-⑥ 队列状态机：消息流对应 user_message 出列（已投递条目按回声文本 FIFO）
       dequeueByUserEcho(action.text);
       break;

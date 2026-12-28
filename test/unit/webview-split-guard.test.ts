@@ -48,7 +48,7 @@ const SPLIT_THRESHOLD_LINES = 3000;
 //   refreshHeader/buildItem 接线（渲染/派生面独立成模块 webview/main/providerIconView.ts——
 //   与生成产物 providerIcons.ts 均为新模块非三文件域搬运，不入守恒算式）、#129 无 main.ts 面
 //   （render/messages.ts 域）；其余两文件零改动（625/280 不动）——三文件之和 3872 → 3897。
-const MAIN_TS_LINES = 2601; // 【批 N 重锚（TASK-084-batchN-split）】2976 → 2601（净减 375：用量计量域六段域体纯搬出（DOM 构造 89 / 域状态 15 / 压缩钮态 29 / 速度文本 4 / 域函数 234 / 压缩点击 5，另 5 段尾空行随段退役））；接线面净增 6（usageMeter import 块 13 + compactTokenCount 再导出 1 + currentThinkingLevelRef getter 4 + 域指针注记 4 − 钩化重写 16）
+const MAIN_TS_LINES = 2630; // 【批 O1 重锚（TASK-085-batchO1-scroll）】2601 → 2630（#180 净增 29：anchorBottomForDirectSend 函数 + 注 9 / directSendEchoScrollPending 标记 + 注 6 / clearMessages 撤销行 + 注 2 / sendInput 直发判定与锚底调用 + 注 5 / user_message 回声消费块 + 注 7）【批 N 重锚（TASK-084-batchN-split）】2976 → 2601（净减 375：用量计量域六段域体纯搬出（DOM 构造 89 / 域状态 15 / 压缩钮态 29 / 速度文本 4 / 域函数 234 / 压缩点击 5，另 5 段尾空行随段退役））；接线面净增 6（usageMeter import 块 13 + compactTokenCount 再导出 1 + currentThinkingLevelRef getter 4 + 域指针注记 4 − 钩化重写 16）
 const SETTINGS_SCREEN_LINES = 670; // 【批 M5 重锚（TASK-079）】625 → 670（+45：#168 光标两行 + #172 ghost 开关行——boolean 段选控件形态；既有行/分组/徽标逻辑零触碰） // 拆分后 webview/main/settingsScreen.ts 实测
 const SESSIONS_MENU_LINES = 292; // 【批 M5 重锚】零改动（批 M4 态保持） // 【批 M4 重锚】280 → 292（+12）：159 命中 flash + 158 开合编排 + 165 切换反馈接线 // 拆分后 webview/main/sessionsMenu.ts 实测
 // 【批 M1（TASK-074）拆分扩容】模型菜单域（#131~#134 增量 + 原域纯搬运）拆出第四模块
@@ -64,7 +64,7 @@ const COMPOSER_QUEUE_DRAFT_LINES = 370; // 批 M5 搬迁后实测（原驻 main.
 /** 【批 N 域搬迁（TASK-084）】用量计量域模块（A-③ 计量表 + A-④ 速度 + #79 卡 + #116 压缩钮 +
  *  #176 弧）——main.ts R-65 余量夵 24 行 → 按内聚域再抽（批 M1/M5 同构先例）。 */
 const USAGE_METER_LINES = 455; // 批 N 搬迁后实测（原驻 main.ts :171-259/:352-366/:633-661/:1093-1096/:1457-1690/:1747-1751）
-const EXPECTED_SPLIT_TOTAL_LINES = 5195; // 【批 N 重锚（TASK-084）】5115 → 5195（批 N 净增 80：usageMeter.ts 新模块 +455 入算式（拆出即守恒，批 M1/M5 先例同构）+ main.ts −375 域体出账） // 【#176 重锚（TASK-082-batchL-smoothcount）】5055 → 5115（#176 净增 60：main.ts +60——usage 弧插值消费面四函数/分支/挂点；smoothCounter 新模块驻 webview/render/ 不入算式，#128 先例） // 【批 L 重锚（TASK-081/#175）】5024 → 5055（批 L 净增 31：modelMenu.ts +31——#175 提示行挂/摘三函数 + 双挂点接线；i18n/styles 不入守恒算式（#128 先例）） // 【批 K 重锚（TASK-080）】5015 → 5024（批 K 净增 9：main.ts +9——#173 跟随滚动增量补偿接线；#174 动效编排改造在 webview/render/motion.ts，不入守恒算式（#128 先例）） // 【批 M5 重锚（TASK-079）】4575 → 5015（批 M5 净增 440：main.ts +25 / settingsScreen +45 / composerQueueDraft +370——【批 M1 同构扩容】队列/草稿域搬迁新模块 webview/main/composerQueueDraft.ts 入守恒算式（拆出即守恒）；webview/render/* 新模块（undoHistory/caret/richText/pasteRoute/ghostSuggestion/contextMenu/placeholder/composerPaste/composerContextMenu）与 i18n 不入算式（#128 先例） // 【批 M4 重锚】4482 → 4575（批 M4 净增 93：main.ts +56 / sessionsMenu +12 / modelMenu +25；webview/render/* 与 i18n/motion 新模块不入守恒算式（#128 先例）） // 3897（批 J 后三文件）+ 453（批 M1 净增）+ 56（批 M2 净增：#135 乐观更新/回滚双导出 + renderModelDisplay 提取 + 路由 case + modelMenu 乐观调用与双参消费——main.ts +52 含 R-79 链压缩段 / modelMenu.ts +4）+ 57（批 M3a #143 净增）+ 19（批 M3b #151/#153 净增：main.ts 工作区路径点击委托 +19——KaTeX css import 双行；webview/render/* 改造不入三文件守恒算式（#128 先例））
+const EXPECTED_SPLIT_TOTAL_LINES = 5224; // 【批 O1 重锚（TASK-085）】5195 → 5224（批 O1 净增 29：main.ts #180 直发锚底面——守恒算式其余五文件零触碰）【批 N 重锚（TASK-084）】5115 → 5195（批 N 净增 80：usageMeter.ts 新模块 +455 入算式（拆出即守恒，批 M1/M5 先例同构）+ main.ts −375 域体出账） // 【#176 重锚（TASK-082-batchL-smoothcount）】5055 → 5115（#176 净增 60：main.ts +60——usage 弧插值消费面四函数/分支/挂点；smoothCounter 新模块驻 webview/render/ 不入算式，#128 先例） // 【批 L 重锚（TASK-081/#175）】5024 → 5055（批 L 净增 31：modelMenu.ts +31——#175 提示行挂/摘三函数 + 双挂点接线；i18n/styles 不入守恒算式（#128 先例）） // 【批 K 重锚（TASK-080）】5015 → 5024（批 K 净增 9：main.ts +9——#173 跟随滚动增量补偿接线；#174 动效编排改造在 webview/render/motion.ts，不入守恒算式（#128 先例）） // 【批 M5 重锚（TASK-079）】4575 → 5015（批 M5 净增 440：main.ts +25 / settingsScreen +45 / composerQueueDraft +370——【批 M1 同构扩容】队列/草稿域搬迁新模块 webview/main/composerQueueDraft.ts 入守恒算式（拆出即守恒）；webview/render/* 新模块（undoHistory/caret/richText/pasteRoute/ghostSuggestion/contextMenu/placeholder/composerPaste/composerContextMenu）与 i18n 不入算式（#128 先例） // 【批 M4 重锚】4482 → 4575（批 M4 净增 93：main.ts +56 / sessionsMenu +12 / modelMenu +25；webview/render/* 与 i18n/motion 新模块不入守恒算式（#128 先例）） // 3897（批 J 后三文件）+ 453（批 M1 净增）+ 56（批 M2 净增：#135 乐观更新/回滚双导出 + renderModelDisplay 提取 + 路由 case + modelMenu 乐观调用与双参消费——main.ts +52 含 R-79 链压缩段 / modelMenu.ts +4）+ 57（批 M3a #143 净增）+ 19（批 M3b #151/#153 净增：main.ts 工作区路径点击委托 +19——KaTeX css import 双行；webview/render/* 改造不入三文件守恒算式（#128 先例））
 const ORIGINAL_MAIN_TS_LINES = 3488; // 拆分前基线（wc -l 实测留档任务单；趋势基线 R-65 = 3469 为第 52 轮值，本批开工亲测 3488）
 
 describe("Issue #113 拆分等价性锚（main.ts 凝聚域拆分——R-65 阈值治理）", () => {
@@ -173,11 +173,11 @@ describe("Issue #113 拆分等价性锚（main.ts 凝聚域拆分——R-65 阈�
 // 构建期自证留任务单）；③ 生成物新鲜度：styles.css（磁盘）≡ 模块拼接（改模块未重跑 build 即红）。
 // 拼接序 = 层叠序（后规则覆盖前规则）——模块次序重排即红（语义等价性由序保全）。
 const STYLE_MODULE_MAX_LINES = 800; // R-68 判据字面（每模块 ≤~800——零模块越线）
-const ORIGINAL_STYLES_CSS_LINES = 3738; // 拆分前基线（wc -l 实测留档任务单）
+const ORIGINAL_STYLES_CSS_LINES = 3756; // 拆分前基线（wc -l 实测留档任务单）【批 O1 重锚】3738 → 3756（#181 tokens/messages 双模块合法演化 +18，拼接序不变）
 const STYLE_MODULES_PINNED: Array<[string, number]> = [
   // [模块名, 拆分交付实测行数]（合法演化随批重锚并留归因——静默漂移即红）
-  ["tokens.css", 250], // :1-250 文件头注 + --sd-* token 层（Issue #53 阶段一）
-  ["messages.css", 638], // :251-888 内容列/头部/消息流/thinking/工具卡阶段一/其他标记/错误提示
+  ["tokens.css", 259], // :1-250 文件头注 + --sd-* token 层（Issue #53 阶段一）【批 O1 重锚】250 → 259（#181 双 token：--sd-motion-thinking-height-duration / --sd-thinking-max-height + 注记节）
+  ["messages.css", 647], // :251-888 内容列/头部/消息流/thinking/工具卡阶段一/其他标记/错误提示【批 O1 重锚】638 → 647（#181 sd-thinking-anim 过渡规则 + max-height token 化注记）
   ["composer.css", 387], // :889-1275 输入区 + 宿主动效开关 + /命令补全菜单 + 底部行模型/用量
   ["composerInteractions.css", 534], // :1276-1809 插话模式弹层 + Composer 交互深化
   ["syntaxTheme.css", 146], // :1810-1955 hljs 语法高亮明暗双主题桥
