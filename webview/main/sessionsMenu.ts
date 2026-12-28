@@ -15,6 +15,14 @@ const sessionsBtnEl = document.getElementById("btn-sessions") as HTMLButtonEleme
 const sessionsMenuEl = document.getElementById("sessions-menu") as HTMLElement;
 const sessionBadgeEl = document.getElementById("session-badge") as HTMLElement;
 
+// Issue #183（U-12-4）三容器 listbox 契约修（sessions-menu 面）：容器直持「运行中」组头/
+// 空态注记 div 等非 option 子元素 → 容器降 presentation + 渲染期重建内层 listbox（运行组
+// 入 role=group 分节；空态注记留容器层；模板原 aria-label 随迁内层——sessions 域文案未收编
+// i18n，#162 分期清单 docs/tasks/TASK-078 留痕面保持硬编码 zh；研发定夺留痕 TASK-086；
+// 模板 chatPanel 写域外，装载期 DOM 手术为唯一落点）。
+sessionsMenuEl.setAttribute("role", "presentation");
+sessionsMenuEl.removeAttribute("aria-label");
+
 /** 上帧快照（完成未读差分基准；首帧基线不整列标未读）。 */
 let lastSessionsFrame: Map<string, number> | null = null;
 /** 已知未读会话 id 集（点击切换即清除；宿主新帧不携带未读域，本地维护）。 */
@@ -172,24 +180,50 @@ function buildSessionRow(item: SessionSidebarItem): HTMLButtonElement {
 }
 
 /** 行全量重建（列表小，确定性高——renderCommandMenu 同口径）；纯视觉面——不触碰键盘
- *  导航条目集（↑/↓ 移动后重渲染保持高亮位，model-menu renderModelMenu 同构）。 */
+ *  导航条目集（↑/↓ 移动后重渲染保持高亮位，model-menu renderModelMenu 同构）。
+ *  Issue #183（U-12-4）：内层 listbox 重建（容器降 presentation——组头随组入 role=group
+ *  分节、空态注记/新建入口归位语义成员；wrapper display:contents 布局透明，视觉序不变）。 */
 function renderSessionRows(): void {
   sessionsMenuEl.innerHTML = "";
+  // Issue #183：内层 listbox（语义真体——模板原 label 随迁；空态/无会话均有新建入口
+  // option 成员在位，实体恒建）。
+  const list = document.createElement("div");
+  list.className = "sessions-menu-list";
+  list.setAttribute("role", "listbox");
+  list.setAttribute("aria-label", "历史会话");
+  sessionsMenuEl.appendChild(list);
   const items = sessionsCache;
   if (items.length === 0) {
+    // 空态注记直接挂容器（presentation 下非 option 子元素合规——零 option 成员时段位）
     const empty = document.createElement("div");
     empty.className = "session-empty";
     empty.textContent = "暂无历史会话";
     sessionsMenuEl.appendChild(empty);
-  } else {
-    // 运行中会话置顶分组：单活动会话（FR-SESS-06）下 = 当前会话且运行态；置顶重排 + 「运行中」分组标签
-    if (isRunning() && activeSessionId !== null) {
-      const label = document.createElement("div");
-      label.className = "session-group-label";
-      label.textContent = "运行中";
-      sessionsMenuEl.appendChild(label);
+  } else if (isRunning() && activeSessionId !== null) {
+    // 运行中会话置顶分组：单活动会话（FR-SESS-06）下 = 当前会话且运行态；置顶重排 +
+    // 「运行中」分组标签（Issue #183：组头随组入 role=group 分节——listbox 持 group/option
+    // 合规成员；wrapper display:contents 布局透明）。
+    const ordered = orderedSessions();
+    const section = document.createElement("div");
+    section.className = "sessions-menu-group";
+    section.setAttribute("role", "group");
+    const label = document.createElement("div");
+    label.className = "session-group-label";
+    label.id = "sessions-menu-group-running";
+    label.textContent = "运行中";
+    section.setAttribute("aria-labelledby", label.id);
+    section.appendChild(label);
+    list.appendChild(section);
+    // 既有视觉序保真：运行组恒示标签；活动会话在列表内（orderedSessions 置顶口径）→ 入组，
+    // 不在列表（快照空窗边缘）→ 标签照示而行平铺（原平铺渲染形态不变）。
+    if (ordered.length > 0 && ordered[0].id === activeSessionId) {
+      section.appendChild(buildSessionRow(ordered[0]));
+      for (const item of ordered.slice(1)) list.appendChild(buildSessionRow(item));
+    } else {
+      for (const item of ordered) list.appendChild(buildSessionRow(item));
     }
-    for (const item of orderedSessions()) sessionsMenuEl.appendChild(buildSessionRow(item));
+  } else {
+    for (const item of orderedSessions()) list.appendChild(buildSessionRow(item));
   }
   // 新建入口（Issue #86：面板内新建——#btn-new 同源 click 路径；分隔线殿后位）
   const newRow = document.createElement("button");
@@ -204,7 +238,7 @@ function renderSessionRows(): void {
   newLabel.textContent = "新建会话";
   newRow.appendChild(newLabel);
   newRow.addEventListener("click", () => selectSessionRow(SESSION_NEW_COMMAND));
-  sessionsMenuEl.appendChild(newRow);
+  list.appendChild(newRow);
 }
 
 function openSessionsMenu(): void {

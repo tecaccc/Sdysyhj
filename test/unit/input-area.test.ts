@@ -186,7 +186,9 @@ describe("Issue #48 ① 布局重排：toolbar 恒显行删除 + 插话模式条
     expect(chip.querySelector(".model-caret")?.getAttribute("aria-hidden")).toBe("true"); // 自绘 ▾ 同规格（model-selector 同族）
     // 自绘弹层在位（弹层殿后——#input-bottom 末尾，model-menu 同口径；行内容由 send-mode-combobox.test.ts 断言）
     const menu = document.getElementById("send-mode-menu")!;
-    expect(menu.getAttribute("role")).toBe("listbox");
+    // 【批 O2/#183 重锚】容器降 presentation（行内 desc 语义并入 option aria-label）——
+    // 语义真体 = 开面内层 listbox（send-mode-combobox/batchO2 断言面）。
+    expect(menu.getAttribute("role")).toBe("presentation");
     expect((menu as HTMLElement).hidden).toBe(true);
   });
 });

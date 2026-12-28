@@ -137,6 +137,10 @@ export const commands = {
 export const env = {
   openExternal: async () => undefined,
   clipboard: { writeText: async () => undefined },
+  // Issue #183（U-12-3）测试基建：VS Code 界面语言桩（chatPanel.getHtml html lang 注入与
+  // config locale 载荷同源消费；缺省 zh-CN 与真实 VS Code 中文环境缺省口径一致——测试可
+  // 就地改写本字段驱动 en 路径，例间复位防跨例污染）。
+  language: "zh-CN",
 };
 
 export const Uri = {

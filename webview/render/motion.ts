@@ -123,6 +123,10 @@ export function motionEnter(els: HTMLElement | readonly HTMLElement[]): void {
   const list = Array.isArray(els) ? els : [els];
   if (list.length === 0) return;
   for (const el of list) {
+    // Issue #182（弹层重开 AT 不可见）重开路径守卫单源：出场编排残留的 aria-hidden 先摘除
+    // 再入场（四弹层 show* 入口共乘本编排——usageMeter 域外经此单源覆盖，任务单 TASK-086
+    // 留痕；门控关路径出场零 aria-hidden 挂载 → 此处零操作）。
+    if (el.hasAttribute("aria-hidden")) el.removeAttribute("aria-hidden");
     // 幂等重挂（flashHit 重挂同构）：在位类先摘 + 强制布局再挂——快速重开入场动画重启起点确定。
     if (el.classList.contains("sd-motion-in")) {
       el.classList.remove("sd-motion-in");
@@ -155,6 +159,9 @@ function armEnterClassRemoval(el: HTMLElement): void {
  * 出场（#158 方案 2）：挂出场类 + aria-hidden → transitionend（校验 target 与属性名，
  * 防冒泡误判）→ +80ms 超时兜底 → 回调内才移除 DOM / 置 hidden。
  * 门控关 = 零延迟直调 done（#158 方案 3——不因门控变慢）；重复出场幂等（在途零重挂）。
+ * Issue #182（出场终态摘除）：aria-hidden 仅出场过渡期在位，pending.finish 为 transitionend/
+ * 80ms 兑底双路径同点——终态摘除即重开预备（AT 可见性恢复；旧形态出场后 aria-hidden
+ * 永驻 → 四弹层重开 hidden 翻 false 而内容对 AT 整体不可见，批 M4 回归）。
  */
 export function motionExit(el: HTMLElement, done: () => void, property = "opacity"): void {
   if (!motionEnabled()) {
@@ -177,6 +184,7 @@ export function motionExit(el: HTMLElement, done: () => void, property = "opacit
       el.removeEventListener("transitionend", onEnd);
       pendingExits.delete(pending);
       el.classList.remove("sd-motion-out");
+      el.removeAttribute("aria-hidden"); // Issue #182：出场终态摘除（双校验路径同点——重开 AT 可见性预备）
       done();
     },
   };

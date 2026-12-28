@@ -233,6 +233,6 @@ describe("Issue #128 ④ 模型菜单行 provider 品牌图标（数据同源 Mo
     expect(fallbackRoot.textContent).toBe("M");
     expect(iconSvg(items[2]!.querySelector(".model-item-icon") as HTMLElement).getAttribute("viewBox")).toBe("0 0 24 24");
     // 行 name/desc 语义面零改动（#78/#95 交付面）
-    expect((items[0]!.querySelector(".model-item-name") as HTMLElement).textContent).toBe("anthropic/claude-sonnet-4-5");
+    expect((items[0]!.querySelector(".model-item-name") as HTMLElement).textContent).toBe("claude-sonnet-4-5"); // 【批 O2/#179 重锚】行主名 = 纯 id（品牌图标行首在位断言语义保持）
   });
 });

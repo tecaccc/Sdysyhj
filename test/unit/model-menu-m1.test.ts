@@ -323,7 +323,8 @@ describe("Issue #133 通配符搜索（`*` glob 正则 + 命中片段高亮 + �
     typeFilter("openai*mini"); // ^openai.*mini$——label 全串命中
     const hlWild = [...(rows()[0].querySelector(".model-item-name") as HTMLElement).querySelectorAll(".model-item-name-hl")];
     expect(hlWild).toHaveLength(1);
-    expect(hlWild[0].textContent).toBe("openai/gpt-4o-mini");
+    // 【批 O2/#179 重锚】行主名 = 纯 id——label 整串命中区间 clip 至 id 段（分片 = 整 id）
+    expect(hlWild[0].textContent).toBe("gpt-4o-mini");
     // 通配 name 域命中（label 未匹配 ^gpt）——行呈现零 label 高亮段（区间仅随 label 命中携带）
     typeFilter("gpt*mini");
     expect(rows()).toHaveLength(1);
@@ -350,13 +351,14 @@ describe("Issue #133 通配符搜索（`*` glob 正则 + 命中片段高亮 + �
     const hl = [...nameEl.querySelectorAll(".model-item-name-hl")] as HTMLElement[];
     expect(hl).toHaveLength(1);
     expect(hl[0].textContent).toBe("gpt");
-    expect(nameEl.textContent).toBe("openai/gpt-4o-mini"); // 分段拼接全量还原
-    expect(nameEl.title).toBe("openai/gpt-4o-mini"); // #95 长 id 截断 title 兜底保持
-    // 通配 label 域命中 = 整串单区间（^…$ 全串锚——命中片段 = 整 label）
+    // 【批 O2/#179 重锚】行主名 = 纯 id（provider 前缀退役——分段拼接全量还原落 id 段）
+    expect(nameEl.textContent).toBe("gpt-4o-mini");
+    expect(nameEl.title).toBe("openai/gpt-4o-mini"); // #95 title 兜底保全完整 ref（悬停显全名）
+    // 通配 label 域命中 = 整串单区间（^…$ 全串锚——#179 后 clip 至 id 段：分片 = 整 id）
     typeFilter("openai*mini");
     const hlWild = [...(rows()[0].querySelector(".model-item-name") as HTMLElement).querySelectorAll(".model-item-name-hl")];
     expect(hlWild).toHaveLength(1);
-    expect(hlWild[0].textContent).toBe("openai/gpt-4o-mini");
+    expect(hlWild[0].textContent).toBe("gpt-4o-mini");
     // 通配 name 域命中（label 未匹配 ^gpt）——行呈现零 label 高亮段（区间仅随 label 命中携带）
     typeFilter("gpt*mini");
     expect(rows()).toHaveLength(1);

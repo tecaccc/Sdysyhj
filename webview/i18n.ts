@@ -48,6 +48,15 @@ const KEY_TABLE = [
   "model.menu.pinFailed",
   "model.menu.imageChip",
   "model.menu.imageAccepts",
+  // ---------- 模型菜单域 批 O2 增量（#179 行聚焦/id 段 + #183 U-12-2 收编 + U-12-4 容器契约） ----------
+  "model.menu.listLabel",
+  "model.menu.unavailable",
+  "model.menu.contextChip",
+  "model.menu.priceChip",
+  "model.menu.pinAction",
+  "model.menu.unpinAction",
+  "model.menu.pin",
+  "model.menu.reasoningChip",
   // ---------- 错误域（webview 自有错误文案；宿主载荷透传与协议契约前缀不在键表） ----------
   "error.switchModelFailed",
   "error.staleViewSuffix",
@@ -98,6 +107,14 @@ const PACK_ZH_CN: I18nPackEntry[] = [
   "模型置顶更新失败，已回滚",
   "图片",
   "接受图片输入",
+  "可用模型",
+  "当前不可用",
+  "上下文窗口 {n}",
+  "输入 ${in}/M tokens · 输出 ${out}/M tokens",
+  "置顶 {ref}",
+  "取消置顶 {ref}",
+  "置顶",
+  "推理",
   "切换模型失败，已回滚",
   "当前显示可能为陈旧状态。",
   "输入消息…（**{send}** 发送 / Shift+Enter 换行；输入 **@** 引用文件、**/** 呼出命令、**!** shell 直通）",
@@ -141,6 +158,14 @@ const PACK_EN: I18nPackEntry[] = [
   "Model pin update failed; rolled back",
   "Image",
   "Accepts image input",
+  "Available models",
+  "currently unavailable",
+  "Context window: {n}",
+  "Input ${in}/M tokens · Output ${out}/M tokens",
+  "Pin {ref}",
+  "Unpin {ref}",
+  "Pin",
+  "Reasoning",
   "Model switch failed; rolled back",
   "The current view may be stale.",
   "Type a message… (**{send}** to send / Shift+Enter for a newline; type **@** for files, **/** for commands, **!** for shell)",
@@ -158,9 +183,12 @@ const PACKS: Record<string, I18nPackEntry[]> = { "zh-CN": PACK_ZH_CN, en: PACK_E
 /** 当前语言（缺省 zh-CN；setLocale 由 main.ts config 载荷消费点驱动）。 */
 let currentPack = "zh-CN";
 
-/** locale 归一：en-* → en；其余（含 zh-* / 未知 / 缺省）→ zh-CN 缺省包。 */
+/** locale 归一：en-* → en；其余（含 zh-* / 未知 / 缺省）→ zh-CN 缺省包。
+ *  Issue #183（U-12-3）：热切同步 <html lang>（AT 引擎选择/发音规则随包语言——与宿主
+ *  chatPanel.getHtml 首帧 lang 注入同口径双点；jsdom 之外无 document 环境防御性跳过）。 */
 export function setLocale(locale: string | undefined): void {
   currentPack = typeof locale === "string" && locale.toLowerCase().startsWith("en") ? "en" : "zh-CN";
+  if (typeof document !== "undefined") document.documentElement.setAttribute("lang", currentPack);
 }
 
 /** 当前语言只读面（测试/诊断）。 */

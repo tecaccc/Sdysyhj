@@ -2,7 +2,7 @@
 // costOutput/inputs）→ 模型行三区结构（名/勾选标记、元信息 chip 组、provider 次行）+ chip 格式化
 // （k/M 缩写 + 单价两位小数）+ 缺省静默不渲染 + 搜索域扩 inputs（image/vision/图片命中多模态）。
 // 断言口径（Issue #78 验收 1~5）：
-//   ① 行结构：.model-item-main（name + check）+ .model-item-chips + .model-item-desc（次行）；
+//   ① 行结构：.model-item-main（name + check）+ .model-item-chips（【批 O2/#179 重锚】desc 次行退役——reasoning 迁第 4 chip）；
 //      勾选标记替换原「✓ 」文字前缀（标记样式类 + 主题色，aria-hidden）；
 //   ② chip 渲染：128k（k/M 缩写）/$0.80/$2.00（两位小数）/图片图标（title 接受图片输入）；
 //      含/不含可选字段两路径（缺省 chip 零渲染不占位）；
@@ -144,19 +144,26 @@ function openMenu(): void {
 }
 
 describe("Issue #78 ①② 模型行三区结构 + 元信息 chip 渲染", () => {
-  it("三区结构：主行（name + 勾选标记 + chip 组）+ provider 次行（.model-item-desc）", () => {
+  it("【批 O2/#179 重锚】主行结构（name 纯 id + 勾选标记 + chip 组）+ desc 次行退役 + reasoning ④ chip", () => {
     sendModelInfo("anthropic/sonnet", "high"); // 当前模型锚（勾选标记）
     sendModels(RICH_FULL);
     openMenu();
     const first = items()[0];
     expect(first.className).toContain("model-item-current");
-    // 主行结构：main > name + check + chips；次行 desc 整行置底
+    // 主行结构：main > name + check + chips；desc 次行整行退役（#179——provider 组头已示）
     const main = first.querySelector(".model-item-main") as HTMLElement;
     expect(main).not.toBeNull();
-    expect(main.querySelector(".model-item-name")?.textContent).toBe("anthropic/sonnet");
+    expect(main.querySelector(".model-item-name")?.textContent).toBe("sonnet"); // 行主名 = 纯 model.id
     expect(main.querySelector(".model-item-chips")).not.toBeNull();
-    expect(first.querySelector(".model-item-desc")?.textContent).toContain("anthropic"); // provider 次行
-    expect(first.querySelector(".model-item-desc")?.textContent).toContain("Claude Sonnet"); // 既有简注收敛随行
+    expect(first.querySelector(".model-item-desc")).toBeNull(); // desc 次行退役（零节点不占位）
+    // 可达性语义保全：行 aria-label 承完整 ref（AT 读全名——视觉聚焦与读屏全量不冲突）
+    expect(first.getAttribute("aria-label")).toBe("anthropic/sonnet");
+    expect(first.getAttribute("data-model-ref")).toBe("anthropic/sonnet"); // 内部匹配键零改动
+    // reasoning 迁第 4 chip（仅 reasoning === true 渲染；sonnet true / flash false 两路径）
+    const sonnetChips = [...first.querySelectorAll(".model-item-chip")] as HTMLElement[];
+    expect(sonnetChips.map((c) => c.textContent).join("|")).toContain("推理");
+    expect(first.querySelector(".model-item-chip-reasoning")).not.toBeNull();
+    expect(items()[1].querySelector(".model-item-chip-reasoning")).toBeNull(); // flash reasoning=false 零渲染
     // 勾选标记：独立元素（替换原「✓ 」文字前缀——名称不再内嵌前缀）
     const check = main.querySelector(".model-item-check") as HTMLElement;
     expect(check.textContent).toBe("✓");
@@ -200,7 +207,7 @@ describe("Issue #78 ①② 模型行三区结构 + 元信息 chip 渲染", () =>
     document.body.click();
   });
 
-  it("CSS 契约：chip 药丸 token 色（--sd-chip-*）+ 勾选标记主题色 + 次行 muted", () => {
+  it("CSS 契约：chip 药丸 token 色（--sd-chip-*）+ 勾选标记主题色（【批 O2/#179 重锚】desc 次行规则退役）", () => {
     const css = read("webview/styles/styles.css");
     const chipRule = (css.match(/\.model-item-chip\s*\{[^}]*\}/) ?? [""])[0];
     expect(chipRule).toMatch(/background:\s*var\(--sd-chip-bg\)/);
@@ -208,9 +215,9 @@ describe("Issue #78 ①② 模型行三区结构 + 元信息 chip 渲染", () =>
     expect(chipRule).toMatch(/border:\s*1px solid var\(--sd-chip-border\)/);
     expect(chipRule).toMatch(/font-size:\s*var\(--sd-font-xs\)/);
     expect((css.match(/\.model-item-check\s*\{[^}]*\}/) ?? [""])[0]).toMatch(/color:\s*var\(--sd-accent\)/);
-    // 主行/次行布局：flex-wrap + desc 整行占位（次行）
+    // 主行布局基座保持；desc 次行规则退役完备性（#179——选择器零命中即退役到位）
     expect((css.match(/\.model-item\s*\{[^}]*\}/) ?? [""])[0]).toMatch(/flex-wrap:\s*wrap/);
-    expect((css.match(/\.model-item-desc\s*\{[^}]*\}/) ?? [""])[0]).toMatch(/flex-basis:\s*100%/);
+    expect((css.match(/\.model-item-desc\s*\{[^}]*\}/) ?? [""])[0]).toBe("");
   });
 });
 
@@ -223,9 +230,10 @@ describe("Issue #78 ③ 搜索域扩 inputs（搜 image/vision/图片 命中多�
     search.dispatchEvent(new Event("input", { bubbles: true }));
     const names = [...modelMenuEl().querySelectorAll(".model-item-name")].map((n) => n.textContent);
     expect(names).toHaveLength(2); // sonnet + flash（text 模态串命中 image 检索词）
-    expect(names).toContain("anthropic/sonnet");
-    expect(names).toContain("google/flash");
-    expect(names).not.toContain("openai/mini");
+    // 【批 O2/#179 重锚】行主名 = 纯 id（搜索域 inputs 模态零变化）
+    expect(names).toContain("sonnet");
+    expect(names).toContain("flash");
+    expect(names).not.toContain("mini");
     document.body.click();
   });
 
@@ -265,7 +273,7 @@ describe("Issue #78 ④ B-⑨ 回归（set_model 通道 + pin 置顶零改动）
     // 【批 M1 重锚（#131）】「全部模型」平铺头退役 → provider 分组头（置顶 google/flash 外
     // 余项 anthropic/sonnet + openai/mini → 双组头，组间首次出现序）。
     expect(labels).toEqual(["置顶", "anthropic", "openai"]);
-    expect([...modelMenuEl().querySelectorAll(".model-item-name")][0].textContent).toContain("google/flash");
+    expect([...modelMenuEl().querySelectorAll(".model-item-name")][0].textContent).toBe("flash"); // 【批 O2/#179 重锚】主名纯 id
     expect([...modelMenuEl().querySelectorAll(".model-item")][0].querySelectorAll(".model-item-chip").length).toBeGreaterThan(0); // 置顶行富信息同构
     document.body.click();
   });

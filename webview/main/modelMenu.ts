@@ -18,6 +18,14 @@ import { providerIconNode } from "./providerIconView";
 const modelBtn = document.getElementById("model-selector") as HTMLButtonElement;
 const modelMenuEl = document.getElementById("model-menu") as HTMLElement;
 
+// Issue #183（U-12-4）三容器 listbox 契约修（model-menu 面）：#model-menu 直持搜索框/运行提示行/
+// 加载注记/组头等非 option 子元素（role=listbox 必持 option 契约违背）——容器降 presentation
+//（aria-label 同步摘除：presentation + 全局 aria 属性会按冲突解算回退语义面）+ 渲染期重建内层
+// listbox（组头随组入 role=group 分节；搜索框/提示行/注记留容器层）——研发定夺留痕
+//（模板 chatPanel 写域外，本模块装载期 DOM 手术为唯一落点；任务单 TASK-086）。
+modelMenuEl.setAttribute("role", "presentation");
+modelMenuEl.removeAttribute("aria-label");
+
 // ---------- 底部内联模型选择器（FR-MOD-01③/FR-MOD-03；#58 B-⑨ 搜索 + pin） ----------
 
 let modelsCache: ModelSummary[] | null = null;
@@ -61,6 +69,12 @@ let modelMenuPlan: ModelMenuPlanNode[] = [];
 let modelMenuRenderedCount = 0;
 let modelMenuRafHandle: number | null = null;
 let modelMenuRenderStep = MODEL_RENDER_STEP_INIT;
+/** Issue #183：内层 listbox 容器（渲染计划节点目标——容器降 presentation 后的语义真体）。 */
+let modelMenuListEl: HTMLElement | null = null;
+/** Issue #183：当前在开 role=group 分节（行/警示行入节；下一组头重建）。 */
+let modelMenuGroupEl: HTMLElement | null = null;
+/** Issue #183：组 id 序（单次渲染内组头 label id 唯一——重渲染 innerHTML 清场可复用）。 */
+let modelMenuGroupSeq = 0;
 
 // ---------- Issue #132：行内 pin 队列（FIFO 串行派发 + requestId 往返 + 30s 超时回滚） ----------
 
@@ -244,6 +258,20 @@ function substringRanges(hay: string, needle: string): Array<[number, number]> {
   return ranges;
 }
 
+/** Issue #179：label 命中区间 → id 显示段区间（行名改纯 id 后的分片落位换算——label =
+ *  provider + "/" + id，id 段起点 = label.length - id.length；provider 段命中的区间整体落于
+ *  id 外 → 摘除（行无分片但保持可见——搜索域 provider/id/name 不动）。 */
+function clipModelRangesToId(ranges: Array<[number, number]>, label: string, id: string): Array<[number, number]> {
+  const idStart = label.length - id.length;
+  const clipped: Array<[number, number]> = [];
+  for (const [start, end] of ranges) {
+    const from = Math.max(start, idStart);
+    const to = Math.min(end, label.length);
+    if (to > from) clipped.push([from - idStart, to - idStart]);
+  }
+  return clipped;
+}
+
 /** Issue #133：glob 正则构造（`*` → `.*`，其余字符正则转义——转义字符不炸；^…$ 全串锚，
  *  大小写不敏感）+ 模式串缓存（64 上限全清）。 */
 function compileModelSearchRegex(pattern: string): RegExp {
@@ -337,6 +365,10 @@ function buildSkeletonRow(): HTMLElement {
 function renderModelMenu(models: ModelSummary[] | null): void {
   cancelModelMenuProgressiveRender(); // Issue #134：重渲染重置渐进计数（spec 口径）
   modelMenuEl.innerHTML = "";
+  // Issue #183：内层 listbox/分节游标随重渲染重建（容器降 presentation——搜索框/提示行/注记留容器层）
+  modelMenuListEl = null;
+  modelMenuGroupEl = null;
+  modelMenuGroupSeq = 0;
   const note = (text: string): void => {
     const el = document.createElement("div");
     el.className = "model-note";
@@ -372,6 +404,19 @@ function renderModelMenu(models: ModelSummary[] | null): void {
       else if (event.key === "Home") modelMenu.moveFirst(); // Issue #134：直达首项
       else modelMenu.moveLast(); // Issue #134：直达末项
       navigateModelMenuHighlight(); // 越过已渲染边界先扩展到目标行再高亮（#134 渐进面接缝）
+      return;
+    }
+    // Issue #183（U-12-5）：纯键盘 pin 路径——Shift+P 组合键触发高亮行 pin/unpin（研发定夺
+    // 留痕：P = pin 首字母、Shift 修饰与普通文本输入分路防误触；togglePinModel 单源复用——
+    // 乐观重排/串行队列/运行态守卫与指针路径同判，pin 钮 aria-label 朗读语义在位；
+    // preventDefault 止「P」字符落入搜索框过滤域）。
+    if (event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === "p") {
+      event.preventDefault();
+      event.stopPropagation();
+      const picked = modelMenu.highlightedItem;
+      if (picked === null) return; // 无高亮（加载中/无匹配/空集）：无操作（仅止传播防误触外层链）
+      const model = (modelsCache ?? []).find((m) => `${m.provider}/${m.id}` === picked.name);
+      if (model) togglePinModel(model);
       return;
     }
     if (event.key === "Escape") {
@@ -430,6 +475,14 @@ function renderModelMenu(models: ModelSummary[] | null): void {
   }
   modelMenuPlan = plan;
   modelMenuRenderStep = MODEL_RENDER_STEP_INIT;
+  // Issue #183：内层 listbox 重建（容器降 presentation——语义真体承 role=listbox + label；
+  // 注记/加载态分支无 option 成员零建实体）。加载态/空态/无匹配分支零内层实体（注记直接挂容器）。
+  const list = document.createElement("div");
+  list.className = "model-menu-list";
+  list.setAttribute("role", "listbox");
+  list.setAttribute("aria-label", d("model.menu.listLabel"));
+  modelMenuEl.appendChild(list);
+  modelMenuListEl = list;
   appendModelMenuPlanNodes(Math.min(modelMenuPlan.length, MODEL_MENU_FIRST_BATCH)); // Issue #134 首帧批量
   if (modelMenuRenderedCount < modelMenuPlan.length) {
     modelMenuRafHandle = requestAnimationFrame(drainModelMenuRender); // 余量 rAF 分批到达
@@ -455,7 +508,9 @@ function buildModelGroupLabel(label: string, provider?: string): HTMLDivElement 
 }
 
 /** Issue #132：不可用置顶警示行——内联 SVG 警示三角（WARNING_ICON_D 单源，#96 零 emoji 口径）+「ref · 当前不可用」；
- *  非交互行（role=option + aria-disabled，不入可选集，零选中/pin 语义）。 */
+ *  非交互行（role=option + aria-disabled，不入可选集，零选中/pin 语义）。Issue #179：警示行主名保持
+ *  全 ref（无组头上下文的警告性质信息保全——issue 正文第 8 点；文案「当前不可用」经 #183 U-12-2
+ *  收编 d() 单源 model.menu.unavailable）。 */
 function buildModelWarnRow(ref: string): HTMLDivElement {
   const row = document.createElement("div");
   row.className = "model-item-warn";
@@ -468,24 +523,47 @@ function buildModelWarnRow(ref: string): HTMLDivElement {
   row.appendChild(icon);
   const text = document.createElement("span");
   text.className = "model-item-warn-text";
-  text.textContent = `${ref} · 当前不可用`;
+  text.textContent = `${ref} · ${d("model.menu.unavailable")}`;
   row.appendChild(text);
   return row;
 }
 
-/** Issue #134：计划节点 → DOM（首帧与分批 append 共源；行 = buildModelItem）。 */
-function buildModelMenuNode(node: ModelMenuPlanNode): HTMLElement {
-  if (node.kind === "group") return buildModelGroupLabel(node.label, node.provider);
+/** Issue #183：组头分节（role=group wrapper）——组头 label 入节且 aria-labelledby 挂接（optgroup
+ *  形态：listbox 持 group/option 合规成员；wrapper display:contents 布局透明，视觉序不变）。 */
+function buildModelGroupSection(label: string, provider?: string): HTMLElement {
+  const seq = modelMenuGroupSeq;
+  modelMenuGroupSeq += 1;
+  const labelId = `model-menu-group-${seq}`;
+  const wrap = document.createElement("div");
+  wrap.className = "model-menu-group";
+  wrap.setAttribute("role", "group");
+  wrap.setAttribute("aria-labelledby", labelId);
+  const labelEl = buildModelGroupLabel(label, provider);
+  labelEl.id = labelId;
+  wrap.appendChild(labelEl);
+  return wrap;
+}
+
+/** Issue #134：计划节点 → DOM（首帧与分批 append 共源；行 = buildModelItem；组头分节重建在
+ *  appendModelMenuPlanNodes（#183）——此处仅行/警示行两形态）。 */
+function buildModelMenuNode(node: Extract<ModelMenuPlanNode, { kind: "row" | "warn" }>): HTMLElement {
   if (node.kind === "warn") return buildModelWarnRow(node.ref);
   return buildModelItem(node.entry);
 }
 
-/** Issue #134：计划批量入 DOM（目标界含；渐进游标单源推进）。 */
+/** Issue #134：计划批量入 DOM（目标界含；渐进游标单源推进；#183：目标 = 内层 listbox，
+ *  组头节点建节并切换后续行归属）。 */
 function appendModelMenuPlanNodes(target: number): void {
   while (modelMenuRenderedCount < target && modelMenuRenderedCount < modelMenuPlan.length) {
     const node = modelMenuPlan[modelMenuRenderedCount];
     modelMenuRenderedCount++;
-    modelMenuEl.appendChild(buildModelMenuNode(node));
+    if (node.kind === "group") {
+      const section = buildModelGroupSection(node.label, node.provider);
+      (modelMenuListEl ?? modelMenuEl).appendChild(section);
+      modelMenuGroupEl = section;
+      continue;
+    }
+    (modelMenuGroupEl ?? modelMenuListEl ?? modelMenuEl).appendChild(buildModelMenuNode(node));
   }
 }
 
@@ -506,7 +584,8 @@ function drainModelMenuRender(): void {
   }
 }
 
-/** Issue #134：渐进面取消/复位（关闭/重渲染两挂点；在途 rAF 天折 + 计划清空）。 */
+/** Issue #134：渐进面取消/复位（关闭/重渲染两挂点；在途 rAF 天折 + 计划清空；#183：分节
+ *  游标随清——重渲染重建）。 */
 function cancelModelMenuProgressiveRender(): void {
   if (modelMenuRafHandle !== null) {
     cancelAnimationFrame(modelMenuRafHandle);
@@ -514,6 +593,7 @@ function cancelModelMenuProgressiveRender(): void {
   }
   modelMenuPlan = [];
   modelMenuRenderedCount = 0;
+  modelMenuGroupEl = null;
 }
 
 /** Issue #134：键盘高亮越过已渲染边界 → 先同步扩展至目标行再高亮（渐进渲染与键盘协议接缝）。 */
@@ -559,17 +639,20 @@ function buildModelItem(entry: ModelMatchEntry): HTMLButtonElement {
   option.type = "button";
   option.className = `model-item${isCurrent ? " model-item-current" : ""}${isHighlighted ? " model-item-active" : ""}${isRunning() ? " model-item-locked" : ""}`;
   option.setAttribute("role", "option");
-  option.setAttribute("data-model-ref", label); // Issue #97/#134：高亮就地翻转锚（整树重建退役）
+  option.setAttribute("data-model-ref", label); // Issue #97/#134：高亮就地翻转锚（整树重建退役）——#179 内部匹配键零改动（键盘导航/勾选/pin/选中派发/#97 高亮全挂此键）
+  // Issue #179：可达性语义保全——行名聚焦纯 id 后 aria-label 承完整 ref（AT 读全名；
+  // 视觉聚焦与读屏信息全量不冲突）；name-from-content 退位后 chip 语义由各自 aria-label 承接。
+  option.setAttribute("aria-label", label);
   if (isCurrent) option.setAttribute("aria-selected", "true");
   // Issue #80：运行中行可看不可选（aria-disabled + 点击拦截零派发 + toast；见下方 click 守卫）
   if (isRunning()) option.setAttribute("aria-disabled", "true");
-  // Issue #78：模型行三区重排（名/勾选标记 + 元信息 chip 组 / provider 次行）
+  // Issue #78：模型行主行（名/勾选标记 + 元信息 chip 组）；#179：desc 次行整行退役（provider 组头已示、行名即模型——三重冗余消除）
   const main = document.createElement("span");
   main.className = "model-item-main";
   // Issue #128/#140：行首 provider 品牌图标（双参面 = ModelSummary 干净 provider/id 字段——
   // 模型名级/聚合解析链数据面之一；#128 落位原为单参 provider，#140 扩参零协议改动）。
   // .model-item-main 首子——main flex-basis 100% 语境下行外首子会被挤入独立 wrap 行。
-  // aria-hidden 装饰面（行语义由 name/desc 文本承载）。
+  // aria-hidden 装饰面（行语义由 name 文本 + 行/pin aria-label 承载——#179 desc 退役后口径）。
   const providerIcon = document.createElement("span");
   providerIcon.className = "model-item-icon";
   providerIcon.setAttribute("aria-hidden", "true");
@@ -577,23 +660,26 @@ function buildModelItem(entry: ModelMatchEntry): HTMLButtonElement {
   main.appendChild(providerIcon);
   const name = document.createElement("span");
   name.className = "model-item-name";
-  // Issue #95（U-04）：长 id 截断后的全名兜底——title 与 textContent 同源全 label（静态
-  // 属性挂载即达；#133 高亮分片不改 title 面口径）
+  // Issue #179：行主名 = 纯 model.id（行/置顶段/分组段三形态统一——provider 冗余退役，
+  // 组头已示 provider）；Issue #95（U-04）title 悬停兜底保完整 ref（长 id 截断时悬停显
+  // 完整 provider/id——title 与 aria-label 同口径保全 ref 语义面）。
   name.title = label;
-  if (entry.ranges.length === 0) {
-    name.textContent = label;
+  const idRanges = clipModelRangesToId(entry.ranges, label, model.id);
+  if (idRanges.length === 0) {
+    name.textContent = model.id;
   } else {
-    // Issue #133：命中片段分片高亮（textContent 分段拼接，零 innerHTML——DOMPurify/CSP 口径保持）
+    // Issue #133+#179：命中片段分片高亮只作用于显示文本 id（零 innerHTML——DOMPurify/CSP
+    // 口径保持；provider 段命中区间落 id 外时整行无分片但保持可见——搜索域 provider/id/name 不动）
     let cursor = 0;
-    for (const [start, end] of entry.ranges) {
-      if (start > cursor) name.appendChild(document.createTextNode(label.slice(cursor, start)));
+    for (const [start, end] of idRanges) {
+      if (start > cursor) name.appendChild(document.createTextNode(model.id.slice(cursor, start)));
       const hit = document.createElement("span");
       hit.className = "model-item-name-hl";
-      hit.textContent = label.slice(start, end);
+      hit.textContent = model.id.slice(start, end);
       name.appendChild(hit);
       cursor = end;
     }
-    if (cursor < label.length) name.appendChild(document.createTextNode(label.slice(cursor)));
+    if (cursor < model.id.length) name.appendChild(document.createTextNode(model.id.slice(cursor)));
   }
   main.appendChild(name);
   if (isCurrent) {
@@ -606,20 +692,24 @@ function buildModelItem(entry: ModelMatchEntry): HTMLButtonElement {
   }
   const chips = document.createElement("span");
   chips.className = "model-item-chips";
-  // ① 上下文窗口 chip（k/M 缩写）——缺省静默不渲染（不杜撞不占位）
+  // ① 上下文窗口 chip（k/M 缩写）——缺省静默不渲染（不杜撞不占位）；Issue #183（U-12-2）：
+  // title 收编 d() 单源 + aria-label 承接（行 aria-label 覆盖 name-from-content 后 chip 可达语义自立）
   if (typeof model.contextWindow === "number" && model.contextWindow > 0) {
     const cw = document.createElement("span");
     cw.className = "model-item-chip";
     cw.textContent = compactTokenCount(model.contextWindow);
-    cw.title = `上下文窗口 ${model.contextWindow.toLocaleString()}`;
+    cw.title = d("model.menu.contextChip", { n: model.contextWindow.toLocaleString() });
+    cw.setAttribute("aria-label", cw.title);
     chips.appendChild(cw);
   }
-  // ② 输入/输出单价对 chip（两位小数）——两价齐备方渲染，缺任不渲染
+  // ② 输入/输出单价对 chip（两位小数）——两价齐备方渲染，缺任不渲染；Issue #183（U-12-2）
+  // 同 ① 收编（title/aria-label 双承）。
   if (typeof model.costInput === "number" && typeof model.costOutput === "number") {
     const price = document.createElement("span");
     price.className = "model-item-chip";
     price.textContent = formatPricePair(model.costInput, model.costOutput);
-    price.title = `输入 $${model.costInput}/M tokens · 输出 $${model.costOutput}/M tokens`;
+    price.title = d("model.menu.priceChip", { in: model.costInput, out: model.costOutput });
+    price.setAttribute("aria-label", price.title);
     chips.appendChild(price);
   }
   // ③ 图片输入标记 chip（仅 inputs 含 image）——title 承载可达语义；内联 SVG 承载图标
@@ -633,18 +723,28 @@ function buildModelItem(entry: ModelMatchEntry): HTMLButtonElement {
       '<svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true" focusable="false"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="5.5" cy="6.5" r="1.4" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M2.8 12.2l3.4-3.4 2.5 2.5 2.3-2.3 2.2 2.2" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     chips.appendChild(img);
   }
+  // ④ 推理标记 chip（Issue #179：desc 次行退役迁移——与上下文窗口/价格/vision 同族，
+  // 仅 reasoning === true 渲染；文案 d() 单源）。
+  if (model.reasoning === true) {
+    const rc = document.createElement("span");
+    rc.className = "model-item-chip model-item-chip-reasoning";
+    rc.textContent = d("model.menu.reasoningChip");
+    chips.appendChild(rc);
+  }
   if (chips.childElementCount > 0) main.appendChild(chips);
   // Issue #132：行内 pin 钮（行尾——勾选标记对侧）：aria-pressed + .is-pinned；运行态随行
   // 锁定（#80 口径可看不可选）。span[role=button] 载体（listbox 行内控制面不嵌套交互元素、
-  // tabIndex -1 不抢 #97/#134 键盘链——pin 为指针路径，行键盘协议零让位）；点击止传播与
-  // 行选中分路。
+  // tabIndex -1 不抢 #97/#134 键盘链——指针路径）；点击止传播与行选中分路。键盘路径 = 行键盘
+  // 协议 Shift+P 组合键（#183 U-12-5，见 search keydown——纯键盘用户置顶可达）。
   const pin = document.createElement("span");
   pin.className = `model-item-pin${isPinned ? " is-pinned" : ""}`;
   pin.setAttribute("role", "button");
   pin.setAttribute("aria-pressed", isPinned ? "true" : "false");
-  pin.setAttribute("aria-label", isPinned ? `取消置顶 ${label}` : `置顶 ${label}`);
+  // Issue #183（U-12-2）:645 收编——aria-label 全 ref 语义保全经 d() 单源（zh/en 双包）；
+  // title :647 语义错位同修（未置顶态复用组头键 en "Pinned" 动词错位 → pin 动词键）。
+  pin.setAttribute("aria-label", isPinned ? d("model.menu.unpinAction", { ref: label }) : d("model.menu.pinAction", { ref: label }));
   pin.tabIndex = -1;
-  pin.title = isPinned ? d("model.menu.unpin") : d("model.menu.pinnedGroup");
+  pin.title = isPinned ? d("model.menu.unpin") : d("model.menu.pin");
   if (isRunning()) pin.setAttribute("aria-disabled", "true");
   pin.innerHTML =
     '<svg viewBox="0 0 24 24" width="11" height="11" aria-hidden="true" focusable="false"><path d="M12 17v5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 0 13 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
@@ -654,11 +754,7 @@ function buildModelItem(entry: ModelMatchEntry): HTMLButtonElement {
   });
   main.appendChild(pin);
   option.appendChild(main);
-  // 次行：provider（muted 小字）+ name/reasoning 简注（既有 desc 面收敛）
-  const desc = document.createElement("span");
-  desc.className = "model-item-desc";
-  desc.textContent = [model.provider, model.name, model.reasoning ? "reasoning" : ""].filter(Boolean).join(" · ");
-  option.appendChild(desc);
+  // Issue #179：desc 次行整行退役（provider/name/reasoning 三重冗余消除——reasoning 迁 ④ chip）。
   option.addEventListener("click", () => {
     // Issue #97（U-06）：选中单源化（selectModelItem）——click 与键盘 Enter 同路径，
     // #80 运行中可看不可选守卫内聚单源（双通道同判：运行时零 set_model 派发 + toast，

@@ -56,6 +56,17 @@
   color: var(--sd-fg-muted);
 }
 
+/* Issue #183（U-12-4）三容器 listbox 契约修：弹层容器降 presentation 后的内层 listbox /
+   role=group 分节 wrapper——display:contents 使子元素仍参与容器既有 flex/滚动布局（视觉
+   结构零变化；display:contents 元素保留 a11y 树语义——role 不受影响）。 */
+.model-menu-list,
+.model-menu-group,
+.sessions-menu-list,
+.sessions-menu-group,
+.send-mode-menu-list {
+  display: contents;
+}
+
 .model-menu {
   position: absolute;
   bottom: calc(100% + 4px);
@@ -75,8 +86,8 @@
 .model-item {
   /* Issue #87 ④：菜单行行高 UI 档（1.4）。 */
   line-height: var(--sd-leading-ui);
-  /* Issue #78：三区重排——主行（名/勾选 + 元信息 chip 组）与 provider 次行（flex-wrap +
-     desc 整行占位）；space-between 语义由 .model-item-chips（主行尾部）承接 */
+  /* Issue #78：三区重排——主行（名/勾选 + 元信息 chip 组）；【批 O2/#179 重锚】desc 次行
+     整行退役（provider 组头已示、reasoning 迁第 4 chip）——flex-wrap 留主行单列形态基座 */
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -185,16 +196,6 @@
 
 .model-item-current .model-item-name {
   opacity: 1;
-}
-
-/* Issue #78：次行 provider（muted 小字）——既有 desc 面收敛（name/reasoning 简注随行）。 */
-.model-item-desc {
-  opacity: 0.7;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  flex-basis: 100%;
-  min-width: 0;
 }
 
 /* Issue 175（裸号书写——styles.css 三位 hex 误伤口径）：运行中显式提示行（.model-note 族参照——

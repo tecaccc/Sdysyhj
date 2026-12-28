@@ -98,6 +98,12 @@ export const sessionNameEl = document.getElementById("session-name") as HTMLElem
 const sendModeEl = document.getElementById("send-mode") as HTMLButtonElement;
 /** Issue #85：插话模式自绘弹层与触发钮标签（模板字面在位——chatPanel 写域授权面，#81 先例同族）。 */
 const sendModeMenuEl = document.getElementById("send-mode-menu") as HTMLElement;
+// Issue #183（U-12-4）三容器 listbox 契约修（send-mode-menu 面）：行内 desc 子段使 option 名计算混入
+// 说明文本 → 容器降 presentation + 渲染期重建内层 listbox（desc 语义并入 option aria-label、
+// desc 转装饰面 aria-hidden——研发定夺留痕任务单 TASK-086；模板写域外，装载期 DOM 手术为
+// 唯一落点；aria-label 同步摘除——presentation + 全局 aria 属性按冲突解算回退语义面）。
+sendModeMenuEl.setAttribute("role", "presentation");
+sendModeMenuEl.removeAttribute("aria-label");
 const sendModeLabelEl = document.getElementById("send-mode-label") as HTMLElement;
 // Issue #53 阶段三:粘贴徽标阈值(宿主 config 消息传入;默认 15,0=关闭)
 let pasteBadgeThreshold = 15;
@@ -960,6 +966,16 @@ function refreshHeader(model: string, thinkingLevel: string, sessionName: string
   renderModelDisplay(model, thinkingLevel);
 }
 
+/** Issue #179：底部钮显示 ref 的 id 段派生（/ 或 : 分隔位后段——providerFromModelRef
+ *  反向语义，providerIconView.ts refSeparatorIndex 同一分隔口径；无分隔符自定义形态
+ *  整串显示）。 */
+function modelIdFromRef(ref: string): string {
+  const slash = ref.indexOf("/");
+  const colon = ref.indexOf(":");
+  const sep = slash === -1 ? colon : colon === -1 ? slash : Math.min(slash, colon);
+  return sep > 0 ? ref.slice(sep + 1) : ref;
+}
+
 /** FR-MOD-01③/Issue #135：底部模型钮模型段渲染单源（品牌图标 + 名称 + thinking 次文本 +
  *  aria-label + 用量 title 聚合段）——model_info 权威路径与 #135 乐观更新/回滚路径共源
  *  （会话名不属本段：乐观路径不动会话名）。Issue #140：图标消费 = ref 串双参面
@@ -969,7 +985,11 @@ function renderModelDisplay(model: string, thinkingLevel: string): void {
   // 未命中 → #141 兑底三态：首字母 span / 纯符号中性芯片，槽位恒在零布局跳变）。
   modelIconEl.textContent = "";
   modelIconEl.appendChild(providerIconNodeFromRef(model));
-  modelNameEl.textContent = model || "(未设置模型)";
+  // Issue #179：钮名 = ref 的 id 段（与菜单行主名统一聚焦面）；title 挂完整 ref（窄面板
+  // 截断悬停兜底 #95 口径同源；未设置态保持模板动作提示文案零新硬编码）。aria-label 既有
+  // 全串不动（title/aria 保 ref 全串——issue 正文第 3 点）。
+  modelNameEl.textContent = model ? modelIdFromRef(model) : "(未设置模型)";
+  modelBtn.setAttribute("title", model || "切换模型（底部内联选择器）");
   // Issue #81：模型钮 thinking 次文本（model_info 既有数据零新增协议；空/off = 空次文本不占位）
   modelThinkingEl.textContent = thinkingLevel && thinkingLevel !== "off" ? `· ${thinkingLevel}` : "";
   // Issue #123（U-15）：模型钮 aria-label 双承载——次文本 span aria-hidden 为 chatPanel
@@ -1488,6 +1508,14 @@ function closeSendModeMenu(): void {
 /** 行渲染（开菜单/高亮移动全量重建——两行零性能面；model-menu renderModelMenu 同构）。 */
 function renderSendModeMenu(): void {
   sendModeMenuEl.innerHTML = "";
+  // Issue #183（U-12-4）：容器降 presentation → 渲染期重建内层 listbox（语义真体承
+  // role=listbox + label；模板原 aria-label 随迁——插话域文案未收编 i18n，#162 分期
+  // 清单 docs/tasks/TASK-078 留痕面保持硬编码 zh）。
+  const list = document.createElement("div");
+  list.className = "send-mode-menu-list";
+  list.setAttribute("role", "listbox");
+  list.setAttribute("aria-label", "插话模式");
+  sendModeMenuEl.appendChild(list);
   for (const mode of SEND_MODES) {
     const option = document.createElement("button");
     option.type = "button";
@@ -1496,6 +1524,10 @@ function renderSendModeMenu(): void {
     option.className = `send-mode-item${isHighlighted ? " send-mode-item-active" : ""}`;
     option.setAttribute("role", "option");
     option.setAttribute("aria-selected", isCurrent ? "true" : "false");
+    const descText = mode === "followUp" ? "本轮结束后作为下一条消息处理" : "运行中插话，本轮立即送达";
+    // Issue #183（U-12-4）：desc 语义并入 option aria-label（AT 单读全义）+ desc 转装饰面
+    // aria-hidden——option 名不再混入说明文本（研发定夺留痕 TASK-086）。
+    option.setAttribute("aria-label", `${sendModeLabelText(mode)} · ${descText}`);
     const label = document.createElement("span");
     label.className = "send-mode-item-label";
     label.textContent = sendModeLabelText(mode);
@@ -1509,10 +1541,11 @@ function renderSendModeMenu(): void {
     option.appendChild(label);
     const desc = document.createElement("span");
     desc.className = "send-mode-item-desc";
-    desc.textContent = mode === "followUp" ? "本轮结束后作为下一条消息处理" : "运行中插话，本轮立即送达";
+    desc.textContent = descText;
+    desc.setAttribute("aria-hidden", "true");
     option.appendChild(desc);
     option.addEventListener("click", () => selectSendMode(mode));
-    sendModeMenuEl.appendChild(option);
+    list.appendChild(option);
   }
 }
 

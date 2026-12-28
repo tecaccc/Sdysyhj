@@ -403,14 +403,14 @@ describe("Issue #95（U-04）模型行 name ellipsis 三件套（同卡 desc 同
     expect(rule).toMatch(/min-width:\s*0/);
   });
 
-  it("④-2 同卡 desc 同标对照锚：三件套逐项与 .model-item-desc 同构（同卡双标消解）", () => {
+  it("④-2【批 O2/#179 重锚】name ellipsis 三件套自锚 + .model-item-desc 规则退役锚（desc 次行整行退役——同卡对照面随退役拆除，退休完备性 grep 判据）", () => {
     const css = read("webview/styles/styles.css");
     const name = cssRule(css, ".model-item-name");
-    const desc = cssRule(css, ".model-item-desc");
     for (const prop of [/overflow:\s*hidden/, /text-overflow:\s*ellipsis/, /white-space:\s*nowrap/, /min-width:\s*0/]) {
-      expect(name).toMatch(prop); // name 补齐后与 desc 同标（desc 有 flex-basis:100% 为次行整行占位差异面，不在对照集）
-      expect(desc).toMatch(prop);
+      expect(name).toMatch(prop); // #95 三件套保持（截断压力仍落 name 列——#179 后行名短化但长 id 仍可截断）
     }
+    // desc 规则退役完备性：选择器零命中（#179 desc 次行整行退役——reasoning 迁 ④ chip）
+    expect(cssRule(css, ".model-item-desc")).toBe("");
   });
 
   it("④-3 .model-item-chips flex-shrink:0 维持（右侧 chip 组不收缩——截断压力全落 name 列）", () => {
@@ -432,8 +432,9 @@ describe("Issue #95（U-04）模型行 name ellipsis 三件套（同卡 desc 同
     modelBtn.click();
     expect(menu.hidden).toBe(false);
     const name = menu.querySelector(".model-item-name") as HTMLElement;
-    expect(name.textContent).toBe(`prov/${longId}`);
-    expect(name.title).toBe(`prov/${longId}`); // title 全名兜底（buildItem 静态挂载）
+    // 【批 O2/#179 重锚】行主名 = 纯 id（provider 前缀退役）；title 兜底保全完整 ref
+    expect(name.textContent).toBe(longId);
+    expect(name.title).toBe(`prov/${longId}`); // title 全名兜底（buildItem 静态挂载——截断悬停显完整 provider/id）
     document.body.click(); // 关菜单
     expect(menu.hidden).toBe(true);
   });

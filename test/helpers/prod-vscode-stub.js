@@ -89,6 +89,9 @@ const commands = {
 const env = {
   openExternal: async () => true,
   clipboard: { writeText: async () => undefined },
+  // Issue #183（U-12-3）测试基建：VS Code 界面语言桩（chatPanel.getHtml html lang 注入与
+  // config locale 载荷同源消费；缺省 zh-CN 与 vscode-stub.ts 同口径）。
+  language: "zh-CN",
 };
 
 module.exports = {

@@ -273,10 +273,12 @@ describe("① #session-sidebar 整体退役 + 头部下拉结构（形态学迭�
     expect(buttons.map((b) => b.id)).toEqual(["btn-sessions", "btn-new", "btn-settings"]);
   });
 
-  it("会话面板：role=listbox + hidden 初值 + 弹层殿后挂 .header-actions 末位（#model-menu 同口径）", () => {
+  it("会话面板：容器降 presentation + hidden 初值 + 弹层殿后挂 .header-actions 末位（#183 U-12-4；语义真体 = 开面内层 listbox——model-menu 同口径）", () => {
     const menu = menuEl();
-    expect(menu.getAttribute("role")).toBe("listbox");
-    expect(menu.getAttribute("aria-label")).toBe("历史会话");
+    // 【批 O2/#183 重锚】模板 role=listbox 容器直持组头/空态注记等非 option 子元素 → 容器降
+    // presentation（aria-label 摘除防冲突解算回退）+ 渲染期重建内层 listbox（label 随迁）。
+    expect(menu.getAttribute("role")).toBe("presentation");
+    expect(menu.getAttribute("aria-label")).toBeNull(); // label 随迁内层（打开面断言见 ②）
     expect(menu.hidden).toBe(true);
     expect(menu.parentElement?.className).toBe("header-actions");
     expect(menu.parentElement!.lastElementChild).toBe(menu);
@@ -321,7 +323,12 @@ describe("② 面板打开：条目结构完整迁移（名称/相对时间/状�
     const row = newRow();
     expect(row.textContent).toContain("新建会话");
     expect(row.getAttribute("role")).toBe("option");
-    expect(menuEl()!.lastElementChild).toBe(row); // 殿后位
+    // 【批 O2/#183 重锚】殿后位随容器降 presentation 重锚：新建入口 = 内层 listbox 末位 option
+    //（容器末子 = 内层 listbox 本体——display:contents 布局透明，视觉殿后位不变）。
+    const list = menuEl()!.lastElementChild as HTMLElement;
+    expect(list.getAttribute("role")).toBe("listbox"); // 语义真体（label 随迁）
+    expect(list.getAttribute("aria-label")).toBe("历史会话");
+    expect(list.lastElementChild).toBe(row); // 殿后位（listbox 末位 option）
     closeMenuByOutsideClick();
   });
 });

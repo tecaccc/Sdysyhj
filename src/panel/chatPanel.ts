@@ -1089,11 +1089,15 @@ export class ChatPanel implements vscode.WebviewViewProvider {
 
   private getHtml(webview: vscode.Webview): string {
     const nonce = crypto.randomBytes(16).toString("base64");
+    // Issue #183（U-12-3）：html lang 按 VS Code 界面语言注入（en* → en；其余含缺省 → zh-CN
+    // ——webview i18n.ts setLocale 同一归一口径；热切换面由 webview setLocale 同步
+    // document.documentElement.lang，本处仅首帧注入——模板静态域唯一写点）。
+    const htmlLang = vscode.env.language.toLowerCase().startsWith("en") ? "en" : "zh-CN";
     const scriptUri = webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, "media", "main.js"));
     const stylesUri = webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, "media", "main.css"));
     const cspSource = webview.cspSource;
     return `<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="${htmlLang}">
 <head>
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src ${cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}'; img-src ${cspSource} https: data:;" />
