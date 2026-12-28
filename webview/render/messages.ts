@@ -260,6 +260,207 @@ interface ToolGroupThinkingMember {
 
 type ToolGroupMember = ToolGroupToolMember | ToolGroupThinkingMember;
 
+// ---------- Issue #110/#129 组卡构造单源 + Issue #185（批 O3）跨消息段协调器 ----------
+
+/** Issue #185：组卡展开态跨重建记忆（段随轮增量生长 → 卡逐轮重建；展开位以段首成员视图
+ *  锚定——#53/#89 手动展开尊重口径的组卡面延续：展开不因成员并入丢失）。 */
+const toolGroupOpenByFirstMember = new WeakMap<ToolGroupMember["view"], boolean>();
+
+/** Issue #110 聚合 v2 组头（#89 形态升级——单名计数面退役）→ Issue #129 v3 混排段：
+ *  工具分布 chips（toolcall 成员按工具名首现序计数——「bash × 2 · read × 1」）+ 「思考 × N」
+ *  计数 chip（与分布 chips 同构——N = 段内折入 thinking 块数，N = 0 零渲染）+ 图标集合
+ *  （#88 注册表前 3 去重并列 + 超出 +N 溢出段）+ 末成员摘要预览（恒取末 toolcall 成员）+
+ *  总耗时求和（#89 交付面保持，无计时成员不计入）+ 展开/收起切换段；展开仍 details 平铺
+ *  成员卡 + 折入的 thinking（原始块序，既有折叠 details 形态保持——FR-CHAT-03 面零改动）。
+ *  【#185 重锚归因】自 MessageView 私有方法升模块单源——跨消息段协调器与单消息
+ *  buildFinalNodes 两布局通道共源消费（头部语义跨消息延续：分布 chips / 思考×N（跨消息
+ *  计数）/ 末成员摘要 / 总耗时求和均自成员全集导出，成员跨消息时语义自延续）；展开态随
+ *  段首成员视图经 WeakMap 记忆（增量生长重建时延续手动展开位）。 */
+function buildToolGroupCard(members: ToolGroupMember[]): HTMLElement {
+  const toolMembers = members.filter((m): m is ToolGroupToolMember => m.kind === "toolcall");
+  const thinkingCount = members.length - toolMembers.length;
+  const wrap = el("div", "blk blk-toolcall-group");
+  const details = el("details", "toolcard-group");
+  // 【#185】展开态记忆恢复（增量生长重建卡——手动展开位跨重建延续）
+  const firstMemberView = members[0]!.view;
+  details.open = toolGroupOpenByFirstMember.get(firstMemberView) ?? false;
+  const head = el("summary", "toolcard-group-head");
+  // Issue #110：成员工具分布（首现序计数——分布 chips 数据源；#129：仅 toolcall 成员计数）
+  const counts = new Map<string, number>();
+  for (const member of toolMembers) {
+    counts.set(member.view.memberToolName, (counts.get(member.view.memberToolName) ?? 0) + 1);
+  }
+  const distinctNames = [...counts.keys()];
+  const icons = el("span", "toolcard-group-icons");
+  for (const dpath of toolGroupIconDs(distinctNames)) {
+    const icon = el("span", "toolcard-icon");
+    icon.appendChild(svgIcon(dpath));
+    icons.appendChild(icon);
+  }
+  if (distinctNames.length > 3) {
+    icons.appendChild(el("span", "toolcard-group-icons-more", `+${distinctNames.length - 3}`));
+  }
+  head.appendChild(icons);
+  const chips = el("span", "toolcard-group-chips");
+  for (const name of distinctNames) {
+    chips.appendChild(el("span", "toolcard-group-chip", `${name} × ${counts.get(name)}`));
+  }
+  // Issue #129：「思考 × N」计数 chip（与 #110 分布 chips 同构；N = 0 零渲染）
+  if (thinkingCount > 0) {
+    chips.appendChild(el("span", "toolcard-group-chip", d("tool.group.thinking", { n: thinkingCount })));
+  }
+  head.appendChild(chips);
+  head.appendChild(el("span", "toolcard-group-summary", toolMembers[toolMembers.length - 1]!.view.memberSummary));
+  const frozenMs = toolMembers.map((m) => m.view.memberFrozenMs).filter((v): v is number => v !== null);
+  const elapsedEl = el("span", "toolcard-group-elapsed");
+  if (frozenMs.length > 0) elapsedEl.textContent = formatElapsed(frozenMs.reduce((a, b) => a + b, 0));
+  head.appendChild(elapsedEl);
+  const toggle = el("span", "toolcard-group-toggle");
+  const setToggle = (): void => {
+    toggle.textContent = details.open ? d("tool.group.collapse") : d("tool.group.expand");
+  };
+  details.addEventListener("toggle", () => {
+    toolGroupOpenByFirstMember.set(firstMemberView, details.open); // 【#185】展开态记忆（重建延续）
+    setToggle();
+  });
+  setToggle();
+  head.appendChild(toggle);
+  const body = el("div", "toolcard-group-body");
+  // #129：原始块序平铺 tool 卡 + 折入的 thinking（thinking 既有折叠 details 形态零改动）
+  for (const member of members) body.appendChild(member.view.root);
+  details.appendChild(head);
+  details.appendChild(body);
+  wrap.appendChild(details);
+  return wrap;
+}
+
+/** Issue #185（批 O3）：单消息终稿块处置快照（finalize 时冻结——#129 语义一致：迟到
+ *  toolcall_status 不改判不触发重排）。member = 可聚成员（success toolcall / thinking——
+ *  折入段不计数）；flat = 打断面（text（B 口径：模型叙述平铺可见，其后工具另起新段）/
+ *  错误/中止卡（#89 信息优先级不折入）/ 展开豁免卡（#89 粘滞）/ 未知块——node null 零渲染）。 */
+type ToolTurnBlockDisposition =
+  | { kind: "member"; member: ToolGroupMember }
+  | { kind: "flat"; node: HTMLElement | null };
+
+/** Issue #185：段布局缓存（上一次重排的段清单——成员序列全等即复用既有卡实例，防已收口
+ *  段逐轮 finalize 重建 DOM churn；生长段（末成员新增）重建）。 */
+interface FlowToolSegmentLayout {
+  host: MessageView;
+  members: ToolGroupMember[];
+  card: HTMLElement | null;
+}
+
+/** Issue #185：run 内工具中间轮视图序（跨消息虚拟块序列数据源——每轮 finalize 追加；
+ *  模块级单例 = 当前会话当前 run 在途段）。 */
+let flowToolTurnViews: MessageView[] = [];
+/** Issue #185：段布局缓存（见 FlowToolSegmentLayout 注）。 */
+let flowPreviousSegments: FlowToolSegmentLayout[] = [];
+
+/** Issue #185：跨消息段聚合复位（run 边界单源——user 消息 finalize / 终轮 finalize 内调；
+ *  导出面 = 会话切换/测试基线显式复位钩子——clearMessages 后旧视图离线由 relayout 自愈
+ *  兜底，宿主无需接线）。 */
+export function resetToolFlowAggregation(): void {
+  flowToolTurnViews = [];
+  flowPreviousSegments = [];
+}
+
+/** Issue #185：工具中间轮 finalize 处置入口——块序走查成 disposition 快照冻结于消息视图，
+ *  追加 run 视图序后全量重排。聚合时机红线保持：仅 finalize 事件驱动点进入（流式热路径
+ *  零分组）；消息语义边界零改动：视图 id/blocks 表/计时交接均在 finalize 既有路径完成，
+ *  本层纯展示聚合。 */
+function flowAppendToolTurn(view: MessageView, message: UiMessage, views: Array<BlockView | null>, expandedToolCallIds: Set<string>): void {
+  const dispositions: ToolTurnBlockDisposition[] = [];
+  message.blocks.forEach((block, index) => {
+    const v = views[index];
+    if (v instanceof ToolCardView && block.type === "toolcall" && block.status === "success" && !expandedToolCallIds.has(block.id)) {
+      dispositions.push({ kind: "member", member: { kind: "toolcall", view: v } });
+      return;
+    }
+    if (v instanceof ThinkingBlockView && block.type === "thinking") {
+      dispositions.push({ kind: "member", member: { kind: "thinking", view: v } }); // #129：thinking 折入（跨消息延续）
+      return;
+    }
+    dispositions.push({ kind: "flat", node: v ? v.root : null });
+  });
+  view["toolTurnDispositions"] = dispositions;
+  // 自愈：离线残留视图整链丢弃（clearMessages 会话切换——旧视图 root 已离线即全链失效；
+  // 本轮视图重放路径 finalize 先于 append，不在册不参与判定）。
+  if (flowToolTurnViews.some((v) => !v.root.isConnected)) {
+    flowToolTurnViews = [];
+    flowPreviousSegments = [];
+  }
+  flowToolTurnViews.push(view);
+  flowRelayoutToolRun();
+}
+
+/** Issue #185：run 段全量重排（确定性重导出——每轮中间轮 finalize 一次）：①跨消息虚拟块序
+ *  分段（成员/平铺交替，平铺即断段）；②段内 toolcall ≥ TOOL_GROUP_MIN_RUN 建卡（跨消息组卡
+ *  ——buildToolGroupCard 头部语义跨消息延续；1 工具段平铺阈值语义保持）；③各消息 body 重排
+ *  （段宿主 = 段首成员所在消息：卡渲染位 = 段首成员块位；其余贡献消息全块入组零平铺节点 →
+ *  壳收隐 .flow-aggregated；尾标随节点序殿后不因重排丢失；同节点序零 DOM 触碰——收养零闪烁
+ *  语义保持）。 */
+function flowRelayoutToolRun(): void {
+  // ① 分段（虚拟块序 = run 内中间轮消息序 × 各消息块序）
+  const segments: FlowToolSegmentLayout[] = [];
+  const memberSegment = new Map<ToolGroupMember, FlowToolSegmentLayout>();
+  let open: FlowToolSegmentLayout | null = null;
+  for (const view of flowToolTurnViews) {
+    for (const disp of view["toolTurnDispositions"]!) {
+      if (disp.kind === "member") {
+        if (!open) {
+          open = { host: view, members: [], card: null };
+          segments.push(open);
+        }
+        open.members.push(disp.member);
+        memberSegment.set(disp.member, open);
+      } else {
+        open = null; // 打断面收口在途段（text B 口径 / 错误中止卡 / 展开豁免卡 / 未知块）
+      }
+    }
+  }
+  // ② 卡成型/复用：成员序列与上轮全等 → 复用既有卡（收口段零 churn）；生长段重建（展开态记忆）
+  for (const seg of segments) {
+    const toolCount = seg.members.filter((m) => m.kind === "toolcall").length;
+    if (toolCount < TOOL_GROUP_MIN_RUN) {
+      seg.card = null; // 1 工具段平铺（阈值语义保持——thinking 不计数）
+      continue;
+    }
+    const prev = flowPreviousSegments.find(
+      (p) => p.card !== null && p.members.length === seg.members.length && p.members.every((m, i) => m.view === seg.members[i]!.view)
+    );
+    seg.card = prev ? prev.card : buildToolGroupCard(seg.members);
+  }
+  flowPreviousSegments = segments;
+  // ③ 各消息 body 重排（节点序 = 块序；段卡于段首成员块位渲染一次；尾标殿后）
+  for (const view of flowToolTurnViews) {
+    const nodes: HTMLElement[] = [];
+    for (const disp of view["toolTurnDispositions"]!) {
+      if (disp.kind === "flat") {
+        if (disp.node) nodes.push(disp.node);
+        continue;
+      }
+      const seg = memberSegment.get(disp.member)!;
+      if (seg.card === null) {
+        nodes.push(disp.member.view.root); // 未成段平铺（随段生长后并入卡）
+        continue;
+      }
+      if (disp.member === seg.members[0]) {
+        nodes.push(seg.card); // 段首成员 = 卡渲染位（宿主消息 body 内块序位）
+      }
+      // 其余成员节点随卡 body（不入本消息 body）
+    }
+    nodes.push(...view["tailMarkerEls"]);
+    const bodyEl = view["bodyEl"] as HTMLElement;
+    const current = [...bodyEl.children];
+    if (nodes.length !== current.length || nodes.some((n, i) => n !== current[i])) {
+      bodyEl.replaceChildren(...nodes);
+    }
+    // 壳收隐：全块入组（零平铺节点 + 零尾标）→ 壳不参与流（组卡即该轮视觉载体）；
+    // 平铺块/尾标在位壳恒显（text 可见性保留 / 中止错误行不丢）
+    view.root.classList.toggle("flow-aggregated", nodes.length === 0);
+  }
+}
+
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   className?: string,
@@ -1373,6 +1574,11 @@ export class MessageView {
   private finalized = false;
   /** Issue #159（批 M4）：流式块创建路径标记（is-settling 判据——fromUiMessage 静态构造恒 false）。 */
   private liveStreamed = false;
+  /** Issue #185（批 O3）：工具中间轮终稿块处置快照（finalize 冻结——跨消息段协调器重排数据源）。
+   *  块访问 view["toolTurnDispositions"] = 同模块协调器跨实例访问先例（view["toolCallId"] 同族）。 */
+  private toolTurnDispositions: ToolTurnBlockDisposition[] | null = null;
+  /** Issue #185：消息尾标节点（跨消息重排时随节点序殿后——中止/错误行不因组卡重排丢失）。 */
+  private tailMarkerEls: HTMLElement[] = [];
 
   constructor(
     readonly id: string,
@@ -1516,8 +1722,17 @@ export class MessageView {
       }
     });
     // 终稿布局（重放路径）：分组折叠 + 平铺 + 中止/错误尾标（收养路径同构共源）。
-    const replayNodes = this.buildFinalNodes(views, message, expandedToolCallIds);
-    for (const node of replayNodes) this.bodyEl.appendChild(node);
+    // 【#185（批 O3）】双通道分派：工具中间轮（toolTurn——agent 循环一消息一工具形态）→
+    // 跨消息虚拟段协调器接管布局（run 内连续可聚块跨消息成卡；消息语义边界零改动：
+    // id/blocks 表/计时交接已在上方既有路径完成，聚合为纯展示层）；其余（user 回声终稿 /
+    // 终轮——终轮排除聚合，独立展示）→ 既有单消息 buildFinalNodes + run 边界收口复位。
+    if (message.role === "assistant" && message.toolTurn === true) {
+      flowAppendToolTurn(this, message, views, expandedToolCallIds);
+    } else {
+      resetToolFlowAggregation(); // 【#185】run 边界（user / 终轮）：在途段收口定格
+      const replayNodes = this.buildFinalNodes(views, message, expandedToolCallIds);
+      for (const node of replayNodes) this.bodyEl.appendChild(node);
+    }
     this.appendMessageTailMarkers(message);
     this.root.classList.toggle("message-aborted", message.aborted === true);
     this.root.classList.toggle("message-error-message", Boolean(message.errorMessage));
@@ -1544,10 +1759,18 @@ export class MessageView {
     for (const view of views) {
       if (view instanceof ToolCardView && view["userExpanded"]) expandedToolCallIds.add(view["toolCallId"]);
     }
-    const nodes = this.buildFinalNodes(views, message, expandedToolCallIds);
-    const current = [...this.bodyEl.children];
-    if (nodes.length !== current.length || nodes.some((n, i) => n !== current[i])) {
-      this.bodyEl.replaceChildren(...nodes);
+    // 【#185（批 O3）】收养路径同判据双通道（#184 收束线豁免同构）：工具中间轮 → 跨消息段
+    // 协调器（收养视图原根随重排并入组卡——零重渲染收尾语义保持：单工具段节点序不变零 DOM
+    // 触碰）；其余 → 既有单消息布局 + run 边界收口复位（user 回声终稿 / 终轮排除聚合）。
+    if (message.role === "assistant" && message.toolTurn === true) {
+      flowAppendToolTurn(this, message, views, expandedToolCallIds);
+    } else {
+      resetToolFlowAggregation();
+      const nodes = this.buildFinalNodes(views, message, expandedToolCallIds);
+      const current = [...this.bodyEl.children];
+      if (nodes.length !== current.length || nodes.some((n, i) => n !== current[i])) {
+        this.bodyEl.replaceChildren(...nodes);
+      }
     }
     this.appendMessageTailMarkers(message);
     this.root.classList.toggle("message-aborted", message.aborted === true);
@@ -1570,7 +1793,7 @@ export class MessageView {
     const flushRun = (): void => {
       const toolCount = run.filter((m) => m.kind === "toolcall").length;
       if (toolCount >= TOOL_GROUP_MIN_RUN) {
-        appendNodes.push(this.buildToolGroup(run));
+        appendNodes.push(buildToolGroupCard(run)); // 【#185 重锚归因】组卡构造升模块单源（跨消息段协调器共源）
       } else {
         for (const member of run) appendNodes.push(member.view.root);
       }
@@ -1593,14 +1816,18 @@ export class MessageView {
     return appendNodes;
   }
 
-  /** 消息尾标（重放/收养共源）：中止标记 + 错误行（仅存在时追加——零存在面零 DOM 变更）。 */
+  /** 消息尾标（重放/收养共源）：中止标记 + 错误行（仅存在时追加——零存在面零 DOM 变更）。
+   *  【#185（批 O3）】节点随建随记（tailMarkerEls）——跨消息段重排时随节点序殿后重排
+   *  （节点位移不重建——中止/错误行不因组卡重排丢失）。 */
   private appendMessageTailMarkers(message: UiMessage): void {
+    this.tailMarkerEls = [];
     if (message.aborted) {
       // Issue #96（U-05）：停止图标 SVG 化（STOP_ICON_D，随 .status-aborted 同系降调色）。
       const marker = el("div", "aborted-marker");
       marker.appendChild(svgIcon(STOP_ICON_D));
       marker.appendChild(document.createTextNode("已中止"));
       this.bodyEl.appendChild(marker);
+      this.tailMarkerEls.push(marker);
     }
     if (message.errorMessage) {
       // Issue #96（U-05）：警示图标 SVG 化（WARNING_ICON_D，随 .message-error 错误色 currentColor）。
@@ -1608,68 +1835,8 @@ export class MessageView {
       errorRow.appendChild(svgIcon(WARNING_ICON_D));
       errorRow.appendChild(document.createTextNode(message.errorMessage));
       this.bodyEl.appendChild(errorRow);
+      this.tailMarkerEls.push(errorRow);
     }
-  }
-
-  /** Issue #110 聚合 v2 组头（#89 形态升级——单名计数面退役）→ Issue #129 v3 混排段：
-   *  工具分布 chips（toolcall 成员按工具名首现序计数——「bash × 2 · read × 1」；v1 单名
-   *  「名称 × N」+ 计数徽标两段随分布升级退役）+ 「思考 × N」计数 chip（#129 新增，与分布
-   *  chips 同构——N = 段内折入 thinking 块数，N = 0 零渲染）+ 图标集合（#88 注册表前 3 去重
-   *  并列 + 超出 +N 溢出段）+ 末成员摘要预览（连续流的意义在「最后跑到哪」——thinking 非
-   *  工具运行不充当摘要源，恒取末 toolcall 成员）+ 总耗时求和（#89 交付面保持，无计时成员
-   *  不计入；thinking 无计时面）+ 展开/收起切换段（toggle 事件驱动，#53 阶段二交互零改动）；
-   *  展开仍 details 平铺成员卡（#89 交付面）+ 折入的 thinking（原始块序，既有折叠 details
-   *  形态保持——FR-CHAT-03 面零改动）。 */
-  private buildToolGroup(members: ToolGroupMember[]): HTMLElement {
-    const toolMembers = members.filter((m): m is ToolGroupToolMember => m.kind === "toolcall");
-    const thinkingCount = members.length - toolMembers.length;
-    const wrap = el("div", "blk blk-toolcall-group");
-    const details = el("details", "toolcard-group");
-    const head = el("summary", "toolcard-group-head");
-    // Issue #110：成员工具分布（首现序计数——分布 chips 数据源；#129：仅 toolcall 成员计数）
-    const counts = new Map<string, number>();
-    for (const member of toolMembers) {
-      counts.set(member.view.memberToolName, (counts.get(member.view.memberToolName) ?? 0) + 1);
-    }
-    const distinctNames = [...counts.keys()];
-    const icons = el("span", "toolcard-group-icons");
-    for (const d of toolGroupIconDs(distinctNames)) {
-      const icon = el("span", "toolcard-icon");
-      icon.appendChild(svgIcon(d));
-      icons.appendChild(icon);
-    }
-    if (distinctNames.length > 3) {
-      icons.appendChild(el("span", "toolcard-group-icons-more", `+${distinctNames.length - 3}`));
-    }
-    head.appendChild(icons);
-    const chips = el("span", "toolcard-group-chips");
-    for (const name of distinctNames) {
-      chips.appendChild(el("span", "toolcard-group-chip", `${name} × ${counts.get(name)}`));
-    }
-    // Issue #129：「思考 × N」计数 chip（与 #110 分布 chips 同构；N = 0 零渲染）
-    if (thinkingCount > 0) {
-      chips.appendChild(el("span", "toolcard-group-chip", d("tool.group.thinking", { n: thinkingCount })));
-    }
-    head.appendChild(chips);
-    head.appendChild(el("span", "toolcard-group-summary", toolMembers[toolMembers.length - 1].view.memberSummary));
-    const frozenMs = toolMembers.map((m) => m.view.memberFrozenMs).filter((v): v is number => v !== null);
-    const elapsedEl = el("span", "toolcard-group-elapsed");
-    if (frozenMs.length > 0) elapsedEl.textContent = formatElapsed(frozenMs.reduce((a, b) => a + b, 0));
-    head.appendChild(elapsedEl);
-    const toggle = el("span", "toolcard-group-toggle");
-    const setToggle = (): void => {
-      toggle.textContent = details.open ? d("tool.group.collapse") : d("tool.group.expand");
-    };
-    details.addEventListener("toggle", setToggle);
-    setToggle();
-    head.appendChild(toggle);
-    const body = el("div", "toolcard-group-body");
-    // #129：原始块序平铺 tool 卡 + 折入的 thinking（thinking 既有折叠 details 形态零改动）
-    for (const member of members) body.appendChild(member.view.root);
-    details.appendChild(head);
-    details.appendChild(body);
-    wrap.appendChild(details);
-    return wrap;
   }
 
   private createFinalBlock(block: UiBlock): BlockView | null {

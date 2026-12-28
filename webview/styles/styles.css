@@ -387,6 +387,14 @@ body {
   flex-direction: column;
 }
 
+/* Issue #185（批 O3）：跨消息组卡贡献消息壳收隐——整消息块并入跨消息组卡后壳（时间戳 +
+   空 body）零残留（组卡即该轮视觉载体——收隐不删除：视图 id / #D-04 路由 / 计时交接均在
+   壳上，纯展示层聚合；display:none 不参与流高度/滚动测量）。display 声明覆盖必要性：
+   .message display:flex 特异性高于 UA [hidden]——类收隐为唯一可靠通道。 */
+.message.flow-aggregated {
+  display: none;
+}
+
 /* FR-CHAT-10 ④：用户消息右对齐、气泡包裹；助手消息左对齐、无气泡 */
 
 .message-user {

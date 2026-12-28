@@ -1,4 +1,5 @@
-// 用量计量域模块（A-③ 上下文计量表 + A-④ 生成速度 + #79 用量信息卡 + #116 卡尾压缩钮 + #176 弧插值）。
+// 用量计量域模块（A-③ 上下文计量表 + A-④ 生成速度 + #79 用量信息卡 + #116 卡尾压缩钮 + #176 弧插值
+// + #178 计量表秒表化）。
 // 【批 N 凝聚域拆分（TASK-084-batchN-split，R-68/R-65 处置载体）】本文件 = webview/main.ts 用量
 // 计量域纯搬运零行为变更（原 main.ts :171-259 DOM 构造与监听 / :352-366 域状态 / :633-661 压缩
 // 钮态 / :1093-1096 速度文本 / :1457-1690 域函数 / :1747-1751 压缩点击；模块内语句序与 main 时代
@@ -13,6 +14,11 @@
 // applyCompactionBusy · clearCompactionIfInFlight（toast/error 分支压缩 busy 联动）/
 // handleUsageCardDismiss（全局 click 收卡）/ closeUsageCardOnEscape（Esc 收卡）/ compactTokenCount
 // （经 main 再导出——modelMenu.ts 既有 ../main 消费链保持零改名）。
+// 【#178（批 O3）】运行期秒表化：usage_info 按消息完成粒度上报 → 长消息生成期弧纹丝不动（Issue
+// 正文现状诊断）；修向 = 复用 A-④ liveSpeed 速率外推——rAF 自续帧环内弧显示值按实测速率连续爬升
+// （dashoffset/aria-valuenow/tier 三视觉属性；valuetext/title/信息卡恒权威——#176 方案 4 口径延续），
+// 权威样本到达校正（基点重定 + 既有 chase/snap 语义零冲突），防虚增三纪律（null 不外推/停更超窗
+// 停摆/速度×超窗封顶包络）。
 import type { UsageBreakdown } from "../../src/panel/messages";
 import { formatContextUsage } from "../render/format";
 import { motionEnter, motionExit } from "../render/motion";
@@ -292,12 +298,37 @@ export function handleUsageCardDismiss(target: EventTarget | null): void {
  *  60fps ≈ 24 步线性逼近）；maxChaseMs = 400 = 界内恒 400ms（回落/定格走 snap 路径不经此界）。 */
 const usageArcCounter = createSmoothCounter({ maxRatePerMs: 0.5, maxChaseMs: 400 });
 
-/** Issue #176：usage 弧显示值自续 rAF 句柄（caret.ts pending+rAF 同构先例；静止即自停）。 */
+/** Issue #176：usage 弧显示值自续 rAF 句柄（caret.ts pending+rAF 同构先例；静止即自停）。
+ *  【#178 重锚归因】句柄升格为追赶 + 外推双职责共用（单帧环单源——追赶（#176）与速率外推
+ *  （#178）同为弧显示值驱动面，共乘同帧设施零第二环）。 */
 let usageArcRaf: number | null = null;
+
+/** Issue #178（批 O3）：样本停更停摆窗（研发定夺留痕：Issue 方案 3「建议 30s」字面采纳）。
+ *  语义双联：①样本停更超窗 = 无增量证据 → 停摆走秒（不杜撰）；②外推封顶包络——外推增量恒
+ *  ≤ 速度 × 超窗（显示值上界 = 权威值 + 速度 × 超窗，Issue 方案 3「封顶包络」字面）。
+ *  导出可测常量（#155 TOOL_STALLED_AFTER_MS 先例形态）；门禁判据一律测试侧字面量独立锚定（P-18）。 */
+export const USAGE_EXTRAP_STALE_MS = 30_000;
+
+/** Issue #178（批 O3）：外推增量（百分比）单源纯函数——显示值 = 追赶基值 + 本增量。
+ *  增量 = 实测速率（liveSpeed tok/s → 每秒窗口百分比：liveSpeed × 100 / 窗口）×
+ *  自最近权威样本经过时长（裁停摆窗——封顶包络；帧间隔尖峰/隐藏窗恢复尖峰同被包络接住）。
+ *  零外推三路径（Issue 验收 3 字面）：非 running / liveSpeed === null（无测量不杜撰——A-④
+ *  「无测量轮不显速度」同构）/ 无样本基线；样本同拍（elapsed ≤ 0）零增量。样本到达即自然
+ *  归零重计（基线随 lastUsageSample 更新——校正后无双重计数）。 */
+function usageExtrapIncrementPercent(at: number): number {
+  if (!isRunning() || liveSpeed === null || lastUsageSample === null) return 0;
+  if (lastUsageContextWindow === null || lastUsageContextWindow <= 0) return 0;
+  const sinceSampleMs = at - lastUsageSample.at;
+  if (sinceSampleMs <= 0) return 0;
+  const cappedMs = Math.min(sinceSampleMs, USAGE_EXTRAP_STALE_MS);
+  return ((liveSpeed * 100) / lastUsageContextWindow) * (cappedMs / 1000);
+}
 
 /** Issue #176：弧视觉面单源渲染（dashoffset/aria-valuenow/tier 随显示值驱动——#176 方案 2②；
  *  定格/回落路径传入整数权威值时与既有计算式逐字节一致：valuenow = String(round(v))、
- *  dashoffset = 100-clamp(v)、tier = usageTier(v)）。 */
+ *  dashoffset = 100-clamp(v)、tier = usageTier(v)）。【#178 重锚归因】外推在途传入追赶基值 +
+ *  外推增量的合成显示值（外推仅驱动弧视觉三属性——本函数即三属性单源；valuetext/title/
+ *  信息卡恒权威数字不经此，Issue 方案 4 语义纪律）。 */
 function renderUsageArc(displayPercent: number): void {
   usageRingEl.setAttribute("aria-valuenow", String(Math.round(displayPercent)));
   usageRingFillEl.setAttribute("class", usageTier(displayPercent));
@@ -306,22 +337,33 @@ function renderUsageArc(displayPercent: number): void {
   usageRingFillEl.setAttribute("stroke-dashoffset", String(100 - Math.min(100, Math.max(0, displayPercent))));
 }
 
-/** Issue #176：usage 弧追赶驱动（rAF 帧设施自续环——非 setInterval/timeout 定时器；每计数面
- *  零新开定时器，#155 共乘先例同族）。帧内 advance 线性推进显示值并重渲染弧；已达权威值
- *  即停（静止零开销）；隐藏窗 rAF 停摆时显示值冻结于中途，显形恢复后 elapsed 超窗 → p=1
- *  精确落值权威目标（无无限追赶）。 */
-function scheduleUsageArcChase(): void {
+/** Issue #176 追赶 + #178 速率外推：弧显示值驱动帧环（rAF 帧设施自续——非 setInterval/timeout
+ *  定时器；每计数面零新开定时器，#155 共乘先例同族；#177 计时面 setInterval ticker 为异质
+ *  驱动面——本域保持 rAF（#176 同构字面））。帧内 advance 线性推进追赶显示值；外推在途
+ *  （running + liveSpeed 非空 + 样本未停更超窗）叠加外推增量重渲染弧（秒表式连续爬升——
+ *  非整秒跳格）；两驱动面皆静止即停（静止零开销）；隐藏窗 rAF 停摆时显示值冻结于中途，显形
+ *  恢复后追赶 elapsed 超窗 → p=1 精确落值权威目标（#176 语义回归），外推增量按真实墙钟
+ *  追平（停更超窗则停摆冻结——不杜撰）。 */
+function scheduleUsageArcFrame(): void {
   if (usageArcRaf !== null) return;
   usageArcRaf = requestAnimationFrame(() => {
     usageArcRaf = null;
-    if (usageArcCounter.isSettled()) return; // 已定格/已返达：挂起帧零动作（权威渲染已在位）
-    renderUsageArc(usageArcCounter.advance(Date.now()));
-    if (!usageArcCounter.isSettled()) scheduleUsageArcChase(); // 追赶在途：帧自续
+    const now = Date.now();
+    const chasing = !usageArcCounter.isSettled(); // #176：权威追赶在途
+    const walking =
+      isRunning() &&
+      liveSpeed !== null &&
+      lastUsageSample !== null &&
+      now - lastUsageSample.at < USAGE_EXTRAP_STALE_MS; // #178：速率外推在途（停更超窗停摆）
+    if (!chasing && !walking) return; // 静止零开销：非追赶非外推零帧（挂起帧零动作）
+    renderUsageArc(usageArcCounter.advance(now) + (walking ? usageExtrapIncrementPercent(now) : 0));
+    scheduleUsageArcFrame(); // 任一驱动面在途：帧自续
   });
 }
 
-/** Issue #176：空态撤销在途追赶（无数据不杜撞 0——挂起帧不再渲染中途值）。 */
-function cancelUsageArcChase(): void {
+/** Issue #176：空态撤销在途帧环（无数据不杜撞 0——挂起帧不再渲染中途值）；【#178 重锚】
+ *  追赶 + 外推双驱动同撤（空态弧面零中途值覆盖）。 */
+function cancelUsageArcFrame(): void {
   if (usageArcRaf !== null) {
     cancelAnimationFrame(usageArcRaf);
     usageArcRaf = null;
@@ -335,7 +377,7 @@ function refreshUsage(totalTokens: number | null, contextWindow: number | null):
   const windowKnown = contextWindow !== null && typeof contextWindow === "number" && contextWindow > 0;
   if (!tokensKnown || !windowKnown) {
     usageArcCounter.reset(); // Issue #176：空态重置（下一已知值按首值 snap——不杜撞 0 起点）
-    cancelUsageArcChase(); // Issue #176：在途追赶帧撤销（空态面不被中途值覆盖）
+    cancelUsageArcFrame(); // Issue #176：在途帧环撤销（空态面不被中途值覆盖；【#178 重锚】追赶+外推双撤）
     usageRingEl.removeAttribute("aria-valuetext"); // Issue #122（U-14）：valuetext 迁环本体后的空态撤除面
     usageRingEl.removeAttribute("aria-valuenow"); // 空数据态不杜擒值（不闪 0）
     usageRingFillEl.setAttribute("class", "usage-ring-fill");
@@ -353,17 +395,33 @@ function refreshUsage(totalTokens: number | null, contextWindow: number | null):
   // 环为钮内容子树——AT 达钮时依序宣告环 meter 值语义，全量描述不丢）。
   // 【批 L/#176 定夺留痕】aria-valuetext 与 hover title 恒权威口径：悬停/AT 读值通道呈真实数
   // （插值仅为弧视觉面，不模糊数据事实——#81/#122 全量描述语义零改动）；仅弧视觉三属性
-  // （dashoffset/aria-valuenow/tier）随显示值驱动（#176 方案 2② 字面）。
+  // （dashoffset/aria-valuenow/tier）随显示值驱动（#176 方案 2② 字面）。【#178 重锚归因】该恒
+  // 权威口径跨外推面延续：速率外推仅驱动弧视觉三属性（renderUsageArc 单源），本两通道与
+  // #79 信息卡恒权威数字——外推增量不模糊数据事实（Issue 方案 4 字面）。
   usageRingEl.setAttribute("aria-valuetext", `${formatContextUsage(totalTokens, contextWindow)} · ${remainingText}`);
+  // 【#178（批 O3）】外推基点重定：样本到达瞬间屏上弧值 = 追赶基值 + 外推增量（增量以旧样本
+  // 基线计——正是屏上在显值）——以该有效显示值为新追赶/snap 起点（秒表连续性：样本校正不
+  // 回跳；随后 lastUsageSample 更新 → 增量归零重计，权威校正无双重计数）。在途判据 = 帧环在续
+  // （usageArcRaf 非空——外推帧自续时恒真）：空态重置（帧环已撤）后首值仍按首值 snap 口径，
+  // 不被重定路径劫持为「0+增量」起点（#176 空态后首值即达语义保持）。
+  if (usageArcRaf !== null) {
+    const extrapInc = usageExtrapIncrementPercent(Date.now());
+    if (extrapInc > 0) {
+      usageArcCounter.setTarget(usageArcCounter.display + extrapInc);
+      usageArcCounter.snap();
+    }
+  }
   // Issue #176（批 L）数值插值消费面 ②：增值面（running 且权威值增长）走显示值线性追赶
   // （rAF 帧驱动 + 首值/在途起点即刻上屏）；回落（压缩后回落/会话切换）、非运行态、同值幂等
   // → 立即 snap 权威值（零漂移——回落/上下文重置为权威切换非增值流，插值域 = 增长面留痕；
-  // 定格路径：run_state 离开 running 时经本函数单源重渲染，见 setRunState）。数值插值属信息
-  // 可读性域非装饰动效——#157 三层门控不适用（门控关数值仍线性追赶，#176 方案 4 留痕）。
+  // 定格路径：run_state 离开 running 时经本函数单源重渲染，见 setRunState）。【#178 重锚归因】
+  // 外推在途时上方基点重定已把屏上有效显示值并入基值——本分支判据/渲染零改动即得「外推超
+  // Shoot（显示值 > 权威目标）走回落 snap」语义（Issue 方案 2 字面：回落本就 snap——零冲突）；
+  // 数值插值属信息可读性域非装饰动效——#157 三层门控不适用（门控关数值仍线性追赶，#176 方案 4 留痕）。
   if (isRunning() && percent > usageArcCounter.display) {
     usageArcCounter.setTarget(percent);
-    renderUsageArc(usageArcCounter.display); // 首值即达/在途起点即刻上屏（追赶帧续推）
-    scheduleUsageArcChase();
+    renderUsageArc(usageArcCounter.display); // 首值即达/在途起点即刻上屏（追赶帧续推；【#178】外推增量随帧环叠加）
+    scheduleUsageArcFrame();
   } else {
     usageArcCounter.setTarget(percent);
     usageArcCounter.snap();
@@ -390,6 +448,10 @@ export function handleUsageInfo(totalTokens: number | null, contextWindow: numbe
     if (elapsedSec > 0) liveSpeed = (totalTokens - lastUsageSample.tokens) / elapsedSec;
   }
   lastUsageSample = { tokens: totalTokens, at: now };
+  // 【#178（批 O3）】速率外推帧环起表（幂等——在途帧零新开；liveSpeed 非空 = 有实测速率）。
+  // 追赶面已由 refreshUsage 分支自行起表；本挂点覆盖 snap 分支后的纯外推续走（校正定格后
+  // 弧继续按实测速率爬升——秒表式连续走秒主路径）。
+  if (liveSpeed !== null) scheduleUsageArcFrame();
   // Issue #107：状态行退役后 tok/s 段随用量 title 重聚（liveSpeed 已更新——段值取当拍实测；
   // refreshUsage 先行重聚的是旧值，此处覆盖为当拍值）。
   usageEl.title = usageTitleText(totalTokens);

@@ -277,7 +277,13 @@ describe("Issue #176 ③ usage 弧插值（running 增值面 rAF 帧追赶 + 定
   });
   beforeEach(() => {
     vi.useFakeTimers();
-    // 计量态基线复位：空态（counter reset + 空弧）→ 每例首值为首值即达口径
+    // 计量态基线复位：空态（counter reset + 空弧）→ 每例首值为首值即达口径。
+    // 【#178（批 O3）重锚归因】新增 run 起始基线复位序（starting → idle）——生产链每轮
+    // run_state 必经 starting（resetUsageSpeedBaseline：lastUsageSample/liveSpeed 归零）；
+    // 补入后跨例残留样本不再泄入速率面（旧 fixture 直发 streaming/idle 跳过 starting，
+    // 前例 lastUsageSample 残留 + fake 时钟逐例重基 → 假 elapsed → 幻速率 → #178 外推面
+    // 被污染；断言语义零改动，仅隔离性修复——#176 既有断言面不变）。
+    window.dispatchEvent(new MessageEvent("message", { data: { kind: "run_state", state: "starting" } }));
     window.dispatchEvent(new MessageEvent("message", { data: { kind: "run_state", state: "idle" } }));
     window.dispatchEvent(new MessageEvent("message", { data: { kind: "usage_info", totalTokens: null, contextWindow: 200_000 } }));
   });
