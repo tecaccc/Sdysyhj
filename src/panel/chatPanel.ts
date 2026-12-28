@@ -212,6 +212,9 @@ export class ChatPanel implements vscode.WebviewViewProvider {
   private modelsNonEmptyPushed = false;
   /** 启动监视器在途定时器（null = 空闲/已收尾；ready 重发防双启）。 */
   private modelsMonitorTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Issue #171/R-91（批 M5/第 60 轮）：图片暂存生命周期追踪集——dispose 随面板回收
+   * （运行期不删:发送前 chip 引用与 imagePaths 组帧依赖文件在位;面板关闭即清零残留）。 */
+  private readonly attachedImagePaths = new Set<string>();
 
   // ---------- Issue #138：新会话默认模型配置（sdysyhj.defaultModel）宿主面 ----------
 
@@ -634,6 +637,7 @@ export class ChatPanel implements vscode.WebviewViewProvider {
       const fileName = `sdysyhj-img-${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${safeName}${ext}`;
       const filePath = path.join(os.tmpdir(), fileName);
       await fs.promises.writeFile(filePath, Buffer.from(b64, "base64"));
+      this.attachedImagePaths.add(filePath); // R-91：生命周期追踪（dispose 回收）
       this.logger.info(`图片附件暂存（Issue #171）：${fileName}（${Buffer.byteLength(b64, "base64")} 字节）`);
       this.post({ kind: "image_ref", requestId, path: filePath, name: safeName });
     } catch (err) {
@@ -1190,6 +1194,16 @@ export class ChatPanel implements vscode.WebviewViewProvider {
       clearTimeout(this.modelsMonitorTimer);
       this.modelsMonitorTimer = null;
     }
+    // R-91（第 60 轮处置）：图片暂存随面板生命周期回收（发送后 pi 已消费;面板关闭
+    // 零残留——best-effort:失败仅日志不阻塞 dispose）
+    for (const p of this.attachedImagePaths) {
+      try {
+        fs.rmSync(p, { force: true });
+      } catch {
+        /* Windows 文件锁等场景兜底——P-46 条款域留人类 */
+      }
+    }
+    this.attachedImagePaths.clear();
     for (const d of this.disposables) {
       d.dispose();
     }

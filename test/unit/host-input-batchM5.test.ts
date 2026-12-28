@@ -143,6 +143,21 @@ describe("批 M5 宿主承接①：attach_image → image_ref 往返（Issue #17
     expect(refs[0].name).toBe("screenshot.png");
   });
 
+  it("R-91（第 60 轮处置）：面板 dispose → 图片暂存文件随生命周期回收（零残留）——自包含 harness", async () => {
+    const local = makeHarness(); // 独立实例:dispose 为终结性操作,不复用共享 harness
+    try {
+      const dataUrl = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+      await local.dispatch({ kind: "attach_image", requestId: "req-r91", dataUrl, name: "lifecycle.png" });
+      const refs = local.hostPosts.filter((m): m is ImageRefMsg => m.kind === "image_ref");
+      expect(refs).toHaveLength(1);
+      expect(fs.existsSync(refs[0].path)).toBe(true); // 落盘在位
+    } finally {
+      local.dispose(); // 面板生命周期终结（含 bridge）
+    }
+    const pathAfter = local.hostPosts.find((m): m is ImageRefMsg => m.kind === "image_ref")?.path ?? "";
+    expect(fs.existsSync(pathAfter)).toBe(false); // R-91：dispose 回收零残留
+  });
+
   it("非法 dataUrl（空 base64）→ image_ref 空 path 静默回发（webview 兑底丢弃契约）", async () => {
     await h.dispatch({ kind: "attach_image", requestId: "req-2", dataUrl: "data:image/png;base64,", name: "bad.png" });
     const refs = h.imageRefs().filter((r) => r.requestId === "req-2");
