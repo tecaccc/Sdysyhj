@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.53 — 模型菜单+弹层域批 O2 三连(#179/#183/#182)
+
+- **模型菜单行聚焦模型名**(#179,人类确认四点):行/置顶/分组三形态主名纯 model.id+desc 次行退役(reasoning 迁④ chip)+底部钮 id 段派生(title/aria 保 ref 全串)+data-model-ref 匹配键零改动(纯展示面手术)
+- **U-12 P3 族四连**(#183):模型菜单 4 处硬编码 zh 收编 d()+html lang 按 locale 注入(首帧+热切同步)+三容器 presentation/listbox ARIA 契约修+Shift+P 纯键盘 pin
+- **[BUG] 弹层重开 AT 不可见**(#182,U-12 P2 批 M4 回归):出场终态单点摘除 aria-hidden+motionEnter 重开守卫(四弹层+contextMenu 覆盖)
+- +8 i18n 键(zh/en 同序);matchMedia mock 测试基建新建;+23 例;重锚 9 文件判据不减反严
+- 追溯:任务单 TASK-086;核验 report-batchO2-t179-183 PASS(r36;变异 9/9 全红;data-model-ref 键族逐字节零改动亲证;src 扩容面 python 亲证严格限定 lang 行;i18n 既有 78 键零漂移)
+
 ## 0.1.52 — 消息滚动域批 O1 三连(#180/#181/#184)
 
 - **[BUG] 发送消息即时回底**(#180,FR-CHAT-09 ④ 缺口·人类报障):直发锚底(发送瞬间滚底+跟随置位)+一次性回声滚动标记(消费即清;队列回声不滚)+排队/插话零打扰;requirements v0.12→v0.13(FR-CHAT-09 ④ 例外条款+澄清 #24)
