@@ -132,6 +132,20 @@ describe("Issue #185 ① 顺序工具轮跨消息聚卡（run 内虚拟块序—
     expect((m1.root.querySelector(".toolcard-group-summary") as HTMLElement).textContent).toBe("再跑一步"); // 末成员摘要 = 末 toolcall
   });
 
+  it("r37-O2 守卫（微批快验）：重 finalize 窄路径幂等——同视图重复入册去重，chips 计数零虚增", () => {
+    // 核验探针形态复现：三轮成卡后同消息重复 finalize（重放/重复事件窄路径）——
+    // 守卫前「bash × 2」会虚增「× 3」;守卫后同视图去重,计数/成员/摘要零漂移。
+    const m1 = mountFinal(toolTurnMessage("t1", [ok("c1", "bash", "跑测试")]));
+    const m2 = mountFinal(toolTurnMessage("t2", [thinkingBlock("中间思考"), ok("c2", "read", "读取 a.ts")]));
+    const m3 = mountFinal(toolTurnMessage("t3", [ok("c3", "bash", "再跑一步")]));
+    expect(chipsTexts(m1.root)).toEqual(["bash × 2", "read × 1", "思考 × 1"]); // 基线
+    m2.finalize(toolTurnMessage("t2", [thinkingBlock("中间思考"), ok("c2", "read", "读取 a.ts")])); // 重 finalize（同消息同块）
+    m3.finalize(toolTurnMessage("t3", [ok("c3", "bash", "再跑一步")])); // 再一次（双重复）
+    expect(allGroups().length).toBe(1); // 仍一张卡
+    expect(m1.root.querySelectorAll(".toolcard-group-body .blk-toolcall").length).toBe(3); // 成员零虚增
+    expect(chipsTexts(m1.root)).toEqual(["bash × 2", "read × 1", "思考 × 1"]); // r37-O2：计数零虚增（守卫前形态:× 3）
+  });
+
   it("CSS 收隐规则锚：.message.flow-aggregated display:none（模块 + 生成物双面）", async () => {
     const { readFile } = await import("node:fs/promises");
     const moduleCss = await readFile("webview/styles/messages.css", "utf8");

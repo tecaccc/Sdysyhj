@@ -389,7 +389,9 @@ function flowAppendToolTurn(view: MessageView, message: UiMessage, views: Array<
     flowToolTurnViews = [];
     flowPreviousSegments = [];
   }
-  flowToolTurnViews.push(view);
+  // r37-O2 守卫（微批快验）：重 finalize 窄路径幂等——同视图重复入册去重（chips 计数
+  // 虚增防线：核验探针「bash × 2」→「× 3」形态;dispositions 覆写幂等,入册须同口径）。
+  if (!flowToolTurnViews.includes(view)) flowToolTurnViews.push(view);
   flowRelayoutToolRun();
 }
 
