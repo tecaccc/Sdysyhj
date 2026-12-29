@@ -45,6 +45,11 @@ const PINNED_DEV_DEPENDENCIES: Record<string, string> = {
   "@lobehub/icons-static-svg": "1.107.0",
   "@types/node": "22.20.5",
   "@types/vscode": "1.85.0",
+  // 【批 P2（Issue #190）】Material 文件图标源料（devDep 精确版本授权面——Issue #190
+  // 正文打包方案 A + #128 @lobehub 先例同构；消费面 = test/tooling/gen-file-icons.mjs
+  // 文件面读取（非 import 消费），生成产物 webview/main/fileIcons.ts 提交入库随 esbuild
+  // 打包——运行时零依赖）。
+  "material-icon-theme": "5.41.0",
   // 【批 M3b（Issue #151）】KaTeX 数学渲染（devDep 精确版本授权面——人类 2026-12-25 指令 +
   // Issue 正文明示 devDep 打包口径 + #128 @lobehub/icons 先例同构；消费面 = webview/render/
   // markdown.ts import（esbuild 打包入 media/main.js——运行时零 node_modules 依赖））。
@@ -127,6 +132,7 @@ function parsedKeyTotal(value: unknown): number {
  */
 const UNUSED_DEP_EXEMPTIONS: Readonly<Record<string, string>> = {
   "@lobehub/icons-static-svg": "Issue #128 构建期 SVG 源料（test/tooling/gen-provider-icons.mjs 以文件面读取 node_modules 内 mono .svg 生成注册表——非模块 import 消费形态；生成产物 webview/main/providerIcons.ts 提交入库随 esbuild 打包，运行时零依赖）",
+  "material-icon-theme": "Issue #190 构建期 SVG 源料（test/tooling/gen-file-icons.mjs 以文件面读取 node_modules 内 .svg + dist/material-icons.json 匹配表生成注册表——非模块 import 消费形态；生成产物 webview/main/fileIcons.ts 提交入库随 esbuild 打包，运行时零依赖）",
   "@types/node": "TS ambient 类型（tsconfig compilerOptions.types:[\"node\"] 自动加载，src/ 的 Node API 类型来源，无 import 消费面）",
   "@types/vscode": "TS ambient 类型（tsconfig types:[\"vscode\"]，import \"vscode\" 的类型声明来源，实现由 VS Code 宿主提供）",
   typescript: "构建工具链（package.json scripts `tsc --noEmit` 命令行调用，不入源码 import）",

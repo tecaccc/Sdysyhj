@@ -269,3 +269,14 @@
   padding: var(--sd-space-xs) var(--sd-space-sm);
 }
 
+/* ---------- Issue 188（批 P2）：工具卡展开/收回高度插值动画 ----------
+   render/motion.ts animateToolcardHeight 挂类驱动（家族泛化——thinking 基座 Issue
+   181 同构）；过渡属性 max-height 双端 = 0 ↔ scrollHeight 实测内容高（工具卡内容高可变无
+   thinking 式 320px 封顶——双端值可计算契约：open 端实测/closed 端 0）；时长 token
+   --sd-motion-details-height-duration（tokens.css 批 P2 节）；门控关 = JS 直调 done
+   瞬间到位零挂类；overflow 由 JS 动画期 inline 承担（hidden），完成回调摘除还原。 */
+.toolcard-body.sd-toolcard-anim,
+.toolcard-group-body.sd-toolcard-anim {
+  transition: max-height var(--sd-motion-details-height-duration) var(--sd-ease-out);
+}
+

@@ -118,7 +118,7 @@ describe("Issue #69 ② 五档全量采用（71 处硬编码收敛）", () => {
   it("五档消费算术自洽：xs 17 / sm 37 / md 19 / lg 1 / xl 1 = 75（【批 M3b 重锚（TASK-077）】sm 36→37 + md 18→19：图省略占位 + 未知工具富渲染输出域；【批 M1 重锚（TASK-074）】xs 16→17：132 不可用置顶警示行 .model-item-warn font-size xs +1；#73 头部钮 SVG 化：字符钮 font-size 面退役，xl 消费 2→1；#78 模型行元信息 chip 新增 xs 一处；TASK-056 #89：组头计数徽标 xs +1 + 总耗时/展开段 sm +2；TASK-057 #85：插话自绘行 .send-mode-item md +1 + .send-mode-item-desc xs +1；【#86 重锚】#session-sidebar-title 随侧栏整体退役 sm -1（37→36）；【Issue #106 重锚】代码文本面 mono 改道 md -3（21→18）；【#107 重锚】.status-line 规则随状态行整行退役 sm -1（36→35）；【#110 重锚】计数徽标 xs 消费随分布 chips 升级迁位：.toolcard-group-count -1 + .toolcard-group-chip/.toolcard-group-icons-more +2（15→16）；【#125 重锚】sm 35→36：.message-error-hint font-size sm +1）", () => {
     const count = (token: string): number =>
       (componentRules.match(new RegExp(`font-size:\\s*var\\(${token}\\)`, "g")) ?? []).length;
-    expect(count("--sd-font-xs")).toBe(19); // 【批 M5 重锚（TASK-079）】17→19：#172 ghost Tab 徽章 + #171 图片占位标记 font-xs +2 // 【批 M1 重锚】16→17：.model-item-warn 警示行字号 xs +1（132）
+    expect(count("--sd-font-xs")).toBe(20); // 【批 P2 重锚（TASK-089/#189）】19→20：@file-menu 树目录行展开指示 ::after 字号 xs +1（aria-expanded 三角字形——mono 辅助指示） // 【批 M5 重锚（TASK-079）】17→19：#172 ghost Tab 徽章 + #171 图片占位标记 font-xs +2 // 【批 M1 重锚】16→17：.model-item-warn 警示行字号 xs +1（132）
     // 【#86 重锚】37 → 36：#session-sidebar-title（会话标题行）随侧栏形态整体退役；
     // 其余 sm 消费面零增减（.session-empty 等迁移面改名不改档）。
     // 【#107 重锚】36 → 35：.status-line（状态行 font-sm 消费）随状态行整行退役。

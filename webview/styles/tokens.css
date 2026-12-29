@@ -183,6 +183,17 @@
   --sd-motion-thinking-height-duration: 200ms;
   --sd-thinking-max-height: 320px;
 
+  /* ---------- 批 P2（Issue #189）：@file-menu 树行缩进步长 ----------
+     每层级缩进 12px（VS Code Explorer 同档视觉层级口径）；消费面 = composer.css
+     .sd-tree-depth-1..8 类族（深度帽 8 层——超深路径统一 8 档缩进观感）。 */
+  --sd-tree-indent-step: 12px;
+
+  /* ---------- 批 P2（Issue #188）：工具卡高度动画 token ----------
+     --sd-motion-details-height-duration = 200ms（#181 同档沿用；JS 镜像常量 =
+     DETAILS_HEIGHT_ANIM_MS 同值互锚，#168 先例）；消费面 = toolcardsTyped.css
+     .toolcard-body/.toolcard-group-body .sd-toolcard-anim 过渡规则（#188 单卡+组卡两消费面）。 */
+  --sd-motion-details-height-duration: 200ms;
+
   /* ---------- Issue 161（批 M4）：控件密度从字号派生（基号一动密度等比） ----------
      控件高/行高 = 字号 × 系数：标准档 2.15（13px 基号 = 28px 零漂移，#83 交付面等比锚）；
      小钮档 1.85（13px = 24px 零漂移——底部行双小钮命中区）；菜单行密度本就随

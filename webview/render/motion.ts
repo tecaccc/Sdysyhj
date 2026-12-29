@@ -19,8 +19,15 @@ export const MOTION_EXIT_FALLBACK_MS = 80;
 /** Issue #181（批 O1）：思考块展开/收回高度插值动画时长（200ms——Issue 正文「~200ms」字面档）。
  *  CSS 同值 token = --sd-motion-thinking-height-duration（tokens.css 批 O1 注记节）——双面互锚
  *  防漂移（#168 CARET_BLINK_CYCLE_MS 先例）；门禁判据一律测试侧字面量独立锚定
- *  （P-18 判据/驱动分离——本常量仅驱动兑底定时器）。 */
+ *  （P-18 判据/驱动分离——本常量仅驱动兑底定时器）。
+ *  【Issue #188（批 P2）】升格为工具卡高度动画共用时长（工具卡 body 内容高可变无 320px
+ *  封顶——时长档沿用同值 200ms；CSS 侧共用 token --sd-motion-details-height-duration
+ *  同值别名，见 tokens.css 批 P2 注记节——思考/工具卡两域时长双字面互锚）。 */
 export const THINKING_HEIGHT_ANIM_MS = 200;
+
+/** Issue #188（批 P2）：工具卡展开/收回高度动画时长（= 200ms——#181 同档沿用；
+ *  CSS token --sd-motion-details-height-duration 同值互锚，JS/CSS 双面防漂移）。 */
+export const DETAILS_HEIGHT_ANIM_MS = THINKING_HEIGHT_ANIM_MS;
 
 /** Issue #174（批 K）：入场类清除兜底（animationend 未达时的摘类兜底）。动画 fill-mode
  *  none 自管终态（类滞留 ≠ 透明态）——本兜底仅收敛类残留面（重触发就绪）；值 = 入场时长
@@ -213,23 +220,57 @@ export function motionExit(el: HTMLElement, done: () => void, property = "opacit
  * pendingExits 登记（applyHostMotionConfig 关开关即时收敛——半截高度动画不留痕）。
  * 调用契约：open = 调用方先置 open=true（内容在位）再调；closed = done() 内置 open=false。
  * 在途幂等：sd-thinking-anim 类在位直接忽略（调用方拦截重复触发——半截反转防叠加）。
+ * 【Issue #188（批 P2）】泛化底座：本函数成为 animateDetailsHeight 家族的 thinking 形态
+ * 薄包装（家族接口见下）——高度目标 = var(--sd-thinking-max-height)（CSS token 单源）、
+ * 在途类 = sd-thinking-anim；行为语义零变化（既有 thinking-block-window 断言面零重锚）。
  */
 export function animateThinkingHeight(
   content: HTMLElement,
   direction: "open" | "closed",
   done: () => void
 ): void {
+  animateDetailsHeight(content, direction, "var(--sd-thinking-max-height)", "sd-thinking-anim", done);
+}
+
+/**
+ * Issue #188（批 P2）：展开/收回高度插值动画家族泛化（#181 机制向工具卡两消费面泛化——
+ * 单卡 .toolcard-details 的 body + 组卡 .toolcard-group 的 body；「参照思考的伸展收缩」
+ * 人类指令）。消费面 = messages.ts ToolCardView 单卡 + buildToolGroupCard 组卡。
+ *
+ * 高度载体研发定夺留痕（正文方案域二选一）：**max-height 0 ↔ 实测内容高过渡**（弃
+ * grid-template-rows 0fr↔1fr 形态——fr 插值兼容面不均且与 #181 已验证实现异构；
+ * max-height 形态全量复用 #158 编排协议的 transitionend 校验/兑底/幂等面）。「双端值
+ * 可计算」契约：open 端 = `${el.scrollHeight}px`（内容实高——工具卡内容高可变无 thinking
+ * 式 320px 封顶，展开即全量）；closed 端 = 0。openTarget 参数即此目标值单源注入
+ * （thinking 形态 = var token；toolcard 形态 = scrollHeight 实测）。overflow 由 JS 动画期
+ * inline hidden 承担（完成回调摘除还原），与 #181 同构。
+ *
+ * #158 编排协议全套同构：门控关 = 瞬间到位直调 done（方案 3 口径）；transitionend 校验
+ * target/property=max-height（冒泡误判防，motionExit 同构）+ 兑底定时器
+ * DETAILS_HEIGHT_ANIM_MS + MOTION_EXIT_FALLBACK_MS；pendingExits 登记（宿主动效开关
+ * 切换在播动效直跳终态）；在途幂等（cls 在位零重入——半截反转防叠加）。
+ * 调用契约：open = 调用方先置 open=true（内容在位）再调；closed = done() 内置 open=false
+ * （调用方承担）。jsdom 无布局引擎（scrollHeight 恒 0）——测试侧 Object.defineProperty
+ * 仿真（stubPreLayout 同口径）。
+ */
+export function animateDetailsHeight(
+  content: HTMLElement,
+  direction: "open" | "closed",
+  openTarget: string,
+  cls: string,
+  done: () => void
+): void {
   if (!motionEnabled()) {
     done();
     return;
   }
-  if (content.classList.contains("sd-thinking-anim")) return; // 在途幂等
-  content.classList.add("sd-thinking-anim");
+  if (content.classList.contains(cls)) return; // 在途幂等
+  content.classList.add(cls);
   content.style.setProperty("overflow", "hidden"); // 动画期内容不外溢（完成回调摘除还原 CSS overflow-y）
   // 起始态确定性（motionEnter 强制布局同构）：先落起始值 → reflow → 过渡至目标值。
-  content.style.setProperty("max-height", direction === "open" ? "0px" : "var(--sd-thinking-max-height)");
+  content.style.setProperty("max-height", direction === "open" ? "0px" : openTarget);
   void content.getBoundingClientRect();
-  content.style.setProperty("max-height", direction === "open" ? "var(--sd-thinking-max-height)" : "0px");
+  content.style.setProperty("max-height", direction === "open" ? openTarget : "0px");
   let finished = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const pending: PendingExit = {
@@ -238,7 +279,7 @@ export function animateThinkingHeight(
       finished = true;
       if (timer !== undefined) clearTimeout(timer);
       content.removeEventListener("transitionend", onEnd);
-      content.classList.remove("sd-thinking-anim");
+      content.classList.remove(cls);
       content.style.removeProperty("max-height");
       content.style.removeProperty("overflow");
       pendingExits.delete(pending);
@@ -252,7 +293,18 @@ export function animateThinkingHeight(
   };
   content.addEventListener("transitionend", onEnd);
   pendingExits.add(pending);
-  timer = setTimeout(() => pending.finish(), THINKING_HEIGHT_ANIM_MS + MOTION_EXIT_FALLBACK_MS);
+  timer = setTimeout(() => pending.finish(), DETAILS_HEIGHT_ANIM_MS + MOTION_EXIT_FALLBACK_MS);
+}
+
+/**
+ * Issue #188（批 P2）：工具卡展开/收回高度动画（animateDetailsHeight 家族 toolcard 形态
+ * 薄包装）。高度目标 = `${body.scrollHeight}px`（内容实高——工具卡内容高可变无固定封顶；
+ * open 端可计算 = 实测、closed 端 = 0，#181 契约同构）；在途类 = sd-toolcard-anim
+ * （CSS 过渡规则 = toolcardsTyped.css 批 P2 节）。调用契约同 #181：open = 先置
+ * details.open=true 再调；closed = done() 内置 open=false（调用方承担）。
+ */
+export function animateToolcardHeight(body: HTMLElement, direction: "open" | "closed", done: () => void): void {
+  animateDetailsHeight(body, direction, `${body.scrollHeight}px`, "sd-toolcard-anim", done);
 }
 
 export function flashHit(el: HTMLElement): void {

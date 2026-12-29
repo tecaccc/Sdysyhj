@@ -1,4 +1,7 @@
-// Issue #76 @ 文件选择照搬单测（TASK-050）：#file-menu 行内补全弹层五组断言面：
+// Issue #76 @ 文件选择照搬单测（TASK-050）+ Issue #189（批 P2）@ 文件树化三面：
+// #189 新增断言面（⑦ 树形化 + ⑧ 键盘树协议 + ⑨ 图标消费）见文末 describe；既有 ①~⑥
+// 组断言面随树形化重锚（②-1/②-3 渐进过滤形态——归因注记逐条在测试内）。
+// Issue #76 原五组断言面：
 //   ① 状态机/触发（extractMentionWord 判别 + shell 抑制 + 1000ms 防抖 + 首帧拉取恰一次）；
 //   ② 渐进过滤（mentionWord 实时本地重算 + subsequence 评分文件名优先）；
 //   ③ 分组（打开/工作区首帧分组置顶 + 去重）；
@@ -243,8 +246,12 @@ describe("Issue #76 ② 渐进过滤（实时本地 + subsequence + 文件名优
     typeTo("@c");
     expect(menuItemPaths().length).toBeGreaterThan(0);
     expect(menuItemPaths()).toContain("src/panel/chatPanel.ts");
+    // 【#189 重锚归因】原断言锚定扁平过滤形态（仅匹配文件行）——工作区组树形化（B 口径）
+    // 后过滤形态 = 匹配文件 + 祖先链自动展开（C 口径②——VS Code Explorer 搜索语义）：
+    // chatPanel.ts 命中 → src/、src/panel/ 目录行随链可见。重锚语义不减：过滤收敛面 +
+    // 匹配文件在位 + 无匹配隐藏（下行）三断言保持。
     typeTo("@cp");
-    expect(menuItemPaths()).toEqual(["src/panel/chatPanel.ts"]); // chatPanel 命中
+    expect(menuItemPaths()).toEqual(["src/", "src/panel/", "src/panel/chatPanel.ts"]);
     typeTo("@cpz");
     expect(fileMenuEl().hidden).toBe(true); // 无匹配隐藏
   });
@@ -255,14 +262,22 @@ describe("Issue #76 ② 渐进过滤（实时本地 + subsequence + 文件名优
     expect(menuItemPaths()).toContain("test/unit/fileMenu.test.ts");
   });
 
-  it("②-3 文件名优先：basename 命中恒列路径段命中前（+100 档）", () => {
+  it("②-3 文件名优先（打开组扁平保持）+ 树过滤祖先链（#189 重锚：工作区组树形化）", () => {
     // 对照集：src/main.ts（basename 命中）vs main-utils/readme.md（仅目录段命中）
-    pushFileList([], ["src/main.ts", "main-utils/readme.md"]);
+    // 【#189 重锚归因】原断言「basename 命中恒列路径段命中前」= 扁平列表评分序（+100 档
+    // 令 basename 命中置顶）；树形化后该排序语义保持的面 = 打开组（B 口径①「打开组保持
+    // 扁平」——评分序零变化）；工作区组 = 树形态（目录优先 + 字典序——Explorer 同序）。
+    // 重锚断言语义不减：① 打开组扁平序保持 basename 优先档；② 工作区组树过滤形态 =
+    // 匹配文件 + 祖先链（C 口径②），目录行字典序（main-utils/ < src/）。
+    pushFileList(["src/main.ts", "main-utils/readme.md"], ["src/main.ts", "main-utils/readme.md"]);
     typeTo("@main");
     const paths = menuItemPaths();
-    expect(paths).toContain("src/main.ts");
-    expect(paths).toContain("main-utils/readme.md");
+    // 打开组扁平序：basename 命中（src/main.ts）恒列路径段命中（main-utils/readme.md）前
     expect(paths.indexOf("src/main.ts")).toBeLessThan(paths.indexOf("main-utils/readme.md"));
+    // 工作区树行（打开组去重后）：两条链的目录祖先行字典序
+    expect(paths).toContain("main-utils/");
+    expect(paths).toContain("src/");
+    expect(paths.indexOf("main-utils/")).toBeLessThan(paths.indexOf("src/"));
   });
 
   it("②-4 大小写不敏感（query/candidate 双侧归一小写比较）", () => {
@@ -529,5 +544,295 @@ describe("Issue #76 ⑥ 协议改造（追加式恰两条新成员 + QuickPick �
     // 壳锚（降级注记面）：弹层贴壳（#file-menu 在 #input-shell 内）
     expect(fileMenuEl().parentElement?.id).toBe("input-shell");
     expect(document.querySelector("#input-bottom #file-menu")).toBeNull();
+  });
+});
+
+// ---------- ⑦⑧⑨ Issue #189（批 P2）：工作区组树形化 + 键盘树协议 + Material 图标消费 ----------
+
+/** 树行展开态读取（aria-expanded——AT 可达性面锚）。 */
+function treeRowAriaExpanded(path: string): string | null {
+  const row = [...fileMenuEl().querySelectorAll<HTMLElement>("button.cmd-item")].find(
+    (b) => b.getAttribute("title") === path
+  );
+  return row?.getAttribute("aria-expanded") ?? null;
+}
+
+/** 树行 mousedown 派发（展开/折叠浏览路径——非选中插入）。 */
+function clickTreeRow(path: string): void {
+  const row = [...fileMenuEl().querySelectorAll<HTMLElement>("button.cmd-item")].find(
+    (b) => b.getAttribute("title") === path
+  );
+  (row as HTMLElement).dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+}
+
+/** 树行图标节点读取（行首 .sd-file-icon svg——#190 生成产物消费面锚）。 */
+function treeRowIcon(path: string): SVGSVGElement | null {
+  const row = [...fileMenuEl().querySelectorAll<HTMLElement>("button.cmd-item")].find(
+    (b) => b.getAttribute("title") === path
+  );
+  return (row?.querySelector(".sd-file-icon svg") as SVGSVGElement | undefined) ?? null;
+}
+
+describe("Issue #189 ⑦ 工作区组树形化（B 口径：打开组扁平 + 工作区组建树 + 默认全折叠）", () => {
+  it("⑦-1 默认全折叠仅根层：目录行在位（aria-expanded=false）+ 深层文件不出列", () => {
+    typeTo("@");
+    pushFileList(OPEN, WORKSPACE);
+    const paths = menuItemPaths();
+    // 根层目录行在位（折叠态——aria-expanded 属性锚）
+    expect(paths).toContain("src/");
+    expect(paths).toContain("test/");
+    expect(treeRowAriaExpanded("src/")).toBe("false");
+    // 深层文件不出列（src/panel/chatPanel.ts 在 src/ 展开后才可见）
+    expect(paths).not.toContain("src/panel/chatPanel.ts");
+    // 根层文件在位（README.md——工作区根文件）
+    expect(paths).toContain("README.md");
+  });
+
+  it("⑦-2 展开目录：子级列出（目录优先 + 字典序）+ aria-expanded 翻转 + 树容器语义", () => {
+    typeTo("@");
+    pushFileList(OPEN, WORKSPACE);
+    clickTreeRow("src/");
+    const paths = menuItemPaths();
+    expect(treeRowAriaExpanded("src/")).toBe("true");
+    // 子级列出：目录优先（src/panel/ 列 src/web/ 前——字典序）+ 直属文件（src/main.ts）
+    expect(paths).toContain("src/panel/");
+    expect(paths).toContain("src/web/");
+    expect(paths).toContain("src/main.ts");
+    expect(paths.indexOf("src/panel/")).toBeLessThan(paths.indexOf("src/web/"));
+    // 树容器语义（role=group + aria-label——AT 分节）
+    const treeGroup = fileMenuEl().querySelector(".sd-tree-group");
+    expect(treeGroup?.getAttribute("role")).toBe("group");
+    expect(treeGroup?.getAttribute("aria-label")).toBe("工作区文件树");
+    // 二级展开（src/panel/）→ 深层文件出列
+    clickTreeRow("src/panel/");
+    expect(menuItemPaths()).toContain("src/panel/chatPanel.ts");
+    // 折叠回（src/）→ 子级整体出列（含深层）
+    clickTreeRow("src/");
+    expect(menuItemPaths()).not.toContain("src/panel/");
+    expect(menuItemPaths()).not.toContain("src/panel/chatPanel.ts");
+    expect(treeRowAriaExpanded("src/")).toBe("false");
+  });
+
+  it("⑦-3 打开组扁平保持（B 口径①）：评分序零变化 + 树行不进打开组", () => {
+    typeTo("@");
+    pushFileList(["b/z.ts", "a.ts"], ["a.ts", "b/z.ts", "c.md"]);
+    const paths = menuItemPaths();
+    // 打开组（前两行）= 扁平评分序（同分路径短者优先：a.ts < b/z.ts）
+    expect(paths[0]).toBe("a.ts");
+    expect(paths[1]).toBe("b/z.ts");
+    // 工作区树行随后（b/ 目录 + c.md——a.ts 已在打开组去重）
+    expect(paths).toContain("b/");
+    expect(paths).toContain("c.md");
+    expect(paths.filter((p) => p === "a.ts")).toHaveLength(1); // 跨组去重保持
+    // 打开组标签 + 工作区组标签（⑥ 分组组头 #131 先例复用）
+    expect(menuGroupLabels()).toEqual(["打开", "工作区"]);
+  });
+
+  it("⑦-4 树过滤（C 口径）：匹配文件保留 + 祖先链自动展开 + 非匹配目录隐藏 + 清空回树", () => {
+    typeTo("@");
+    pushFileList([], WORKSPACE);
+    typeTo("@fileMenu");
+    // 匹配文件（fileMenu.test.ts + src/web/fileMenu.ts——子序列评分双命中）+ 各自祖先链
+    // 自动展开（src/ + src/web/ + test/ + test/unit/——C 口径②）
+    expect(menuItemPaths()).toEqual([
+      "src/",
+      "src/web/",
+      "src/web/fileMenu.ts",
+      "test/",
+      "test/unit/",
+      "test/unit/fileMenu.test.ts",
+    ]);
+    expect(treeRowAriaExpanded("test/")).toBe("false"); // 自动展开非手动位（aria 同值——展开可见性由子级列出判）
+    // 非匹配目录隐藏（webview/ 无匹配后代 → 出列）
+    expect(menuItemPaths()).not.toContain("webview/");
+    expect(menuItemPaths()).not.toContain("test/unit/fileMenu2.ts");
+    // 清空回树（C 口径④——query 归空 → 手动展开位驱动的树形态恢复）
+    typeTo("@");
+    const paths = menuItemPaths();
+    expect(paths).toContain("src/");
+    expect(paths).toContain("webview/");
+    expect(paths).toContain("test/"); // 根层目录行恢复（非匹配隐藏解除）
+    expect(paths).not.toContain("test/unit/"); // 自动展开位不滞留（清空回树后仅手动位）
+    expect(paths).not.toContain("test/unit/fileMenu.test.ts"); // 深层文件随折叠位出列
+  });
+
+  it("⑦-5 树过滤态手动展开照常登记（清空回树后保持手动位）", () => {
+    typeTo("@");
+    pushFileList([], WORKSPACE);
+    typeTo("@fileMenu");
+    // 过滤态下手动展开（test/——虽已自动展开，手动位登记不冲突）
+    clickTreeRow("test/");
+    typeTo("@");
+    // 清空回树：手动位 test/ 保持展开（expandedDirs 持久）
+    expect(treeRowAriaExpanded("test/")).toBe("true");
+    expect(menuItemPaths()).toContain("test/unit/");
+  });
+
+  it("⑦-6 选中语义既有 @file chip 通道零改动（树行文件选中 = 行内插入同构）", () => {
+    typeTo("x"); // 前例展开位清场（无 @ token → mentionWord null → 菜单关 + 树回归默认全折叠）
+    inputEl().value = ""; // 值态清场（x 字符不入后续 token 面）
+    typeTo("@");
+    pushFileList([], WORKSPACE);
+    clickTreeRow("src/"); // 展开（子级列出）
+    clickTreeRow("src/panel/"); // 展开（深层文件出列）
+    // 树内文件行 mousedown 选中——与 group 文件项同语义（行内引用 + 闭合 + 零 chip）
+    const target = [...fileMenuEl().querySelectorAll<HTMLElement>("button.cmd-item")].find(
+      (b) => b.getAttribute("title") === "src/panel/chatPanel.ts"
+    );
+    (target as HTMLElement).dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+    expect(inputEl().value).toBe("@src/panel/chatPanel.ts "); // 行内引用 + 闭合空格（既有终态）
+    expect([...document.querySelectorAll(".att-chip")]).toHaveLength(0); // 零 chip（#93 单载体）
+    expect(fileMenuEl().hidden).toBe(true); // 选中后关闭
+  });
+});
+
+describe("Issue #189 ⑧ 键盘树协议（→/← 展开/折叠 + ↑/↓ 可见行序 + Enter 选中）", () => {
+  it("⑧-1 → 展开高亮目录行 + ← 折叠 + 高亮位保持（连击不跳首项）", () => {
+    typeTo("@");
+    pushFileList([], WORKSPACE);
+    // 高亮首项（src/——根层目录行）
+    expect(fileMenuEl().querySelector(".cmd-item-active")?.getAttribute("title")).toBe("src/");
+    pressKey("ArrowRight"); // 展开 src/
+    expect(menuItemPaths()).toContain("src/panel/");
+    expect(fileMenuEl().querySelector(".cmd-item-active")?.getAttribute("title")).toBe("src/"); // 操作行保持高亮
+    pressKey("ArrowDown"); // 移到 src/panel/
+    expect(fileMenuEl().querySelector(".cmd-item-active")?.getAttribute("title")).toBe("src/panel/");
+    pressKey("ArrowRight"); // 展开 src/panel/
+    expect(menuItemPaths()).toContain("src/panel/chatPanel.ts");
+    pressKey("ArrowLeft"); // 折叠 src/panel/
+    expect(menuItemPaths()).not.toContain("src/panel/chatPanel.ts");
+    expect(fileMenuEl().querySelector(".cmd-item-active")?.getAttribute("title")).toBe("src/panel/"); // 折叠后操作行保持
+  });
+
+  it("⑧-2 非目录行 →/← 零动作（文件行无展开语义——浏览键不劫持）", () => {
+    typeTo("@");
+    pushFileList([], ["README.md"]);
+    pressKey("ArrowDown"); // 高亮移到 README.md（首项 README.md 后无项——环绕回自身）
+    const before = menuItemPaths();
+    pressKey("ArrowRight");
+    pressKey("ArrowLeft");
+    expect(menuItemPaths()).toEqual(before); // 零行序变化
+  });
+
+  it("⑧-3 Esc 关闭即回归默认全折叠（重开根层态）", () => {
+    typeTo("x"); // 前例展开位清场（mentionWord null → 树回归默认全折叠）
+    inputEl().value = ""; // 值态清场
+    typeTo("@");
+    pushFileList([], WORKSPACE);
+    clickTreeRow("src/");
+    expect(menuItemPaths()).toContain("src/panel/");
+    pressKey("Escape");
+    expect(fileMenuEl().hidden).toBe(true);
+    // 重开（@read——匹配 README.md 唯一（路径段无 read 序——渐进过滤既有判据）；
+    // 展开位清零判读 = 无 src/panel/ 行（自动展开位不出现 + 手动位已清）
+    typeTo("@read");
+    expect(fileMenuEl().hidden).toBe(false);
+    expect(menuItemPaths()).not.toContain("src/panel/"); // 展开位清零（重开根层态）
+    expect(menuItemPaths()).toContain("README.md"); // 过滤命中面（渐进过滤保持）
+  });
+});
+
+describe("Issue #190 ⑨ Material 文件图标消费面（生成产物 + 匹配规则 + mono 契约）", () => {
+  it("⑨-1 树行行首图标在位：mono 契约（fill=currentColor + aria-hidden）+ 源视框", () => {
+    typeTo("@");
+    pushFileList([], WORKSPACE);
+    // 文件行图标（README.md → readme 图标；src/ → folder-src 图标——专用目录）
+    const readmeIcon = treeRowIcon("README.md");
+    expect(readmeIcon).not.toBeNull();
+    expect(readmeIcon?.getAttribute("fill")).toBe("currentColor"); // mono 契约（随主题）
+    expect(readmeIcon?.getAttribute("aria-hidden")).toBe("true"); // 装饰面
+    expect(readmeIcon?.getAttribute("viewBox")).toBe("0 0 16 16"); // 源视框（readme 源料 16 档——三档零归一）
+    expect(readmeIcon?.querySelectorAll("path").length).toBeGreaterThanOrEqual(1);
+    // 目录行图标（src/ → folder-src——专用文件夹匹配）
+    const srcIcon = treeRowIcon("src/");
+    expect(srcIcon?.getAttribute("viewBox")).toBe("0 0 16 16"); // folder 源料 16 档
+    expect(srcIcon?.querySelectorAll("path").length).toBe(2); // folder + motive 双层（专用目录）
+  });
+
+  it("⑨-2 未知扩展名/目录名 → 默认图标兜底（file/folder——零杜撰）", () => {
+    typeTo("@");
+    pushFileList([], ["weird.xyz", "unknowndir/file.txt"]);
+    const weirdIcon = treeRowIcon("weird.xyz");
+    expect(weirdIcon?.getAttribute("viewBox")).toBe("0 0 16 16"); // file 默认（16 档）
+    const dirIcon = treeRowIcon("unknowndir/");
+    expect(dirIcon?.querySelectorAll("path").length).toBe(1); // folder 默认（单 path——无 motive 层）
+  });
+
+  it("⑨-3 扩展名 + 特殊文件名匹配规则（fileNames 优先于 fileExtensions）", () => {
+    typeTo("x"); // 前例展开位清场
+    inputEl().value = "";
+    typeTo("@");
+    pushFileList([], ["main.ts", "package.json", "src/index.tsx"]);
+    // 扩展名匹配：.ts → typescript（16 视框）
+    expect(treeRowIcon("main.ts")?.getAttribute("viewBox")).toBe("0 0 16 16");
+    // 特殊文件名优先：package.json → nodejs（32 视框——fileNames 表命中先于扩展名 .json；
+    // 与 json 扩展名默认图标 16 视框判别——fileNames 优先级可判）
+    expect(treeRowIcon("package.json")?.getAttribute("viewBox")).toBe("0 0 32 32");
+    typeTo("@");
+    pushFileList([], ["data.json"]);
+    // .json 扩展名 → json 图标（源料 sprite 视框 0 -960 960 960——三档零归一口径的结构判别：
+    // 与 fileNames 命中（nodejs 32 档）视框字面不同即「扩展名面走 json 而非 nodejs」可判）
+    expect(treeRowIcon("data.json")?.getAttribute("viewBox")).toBe("0 -960 960 960");
+    // tsx 扩展名 → react_ts（树过滤态：src/index.tsx 命中 → 祖先链 src/ 自动展开 → 行在位）
+    pushFileList([], ["main.ts", "package.json", "src/index.tsx"]); // 数据面恢复（上例 data.json 载荷替换）
+    typeTo("@tsx");
+    expect(treeRowIcon("src/index.tsx")).not.toBeNull();
+  });
+
+  it("⑨-4 生成器与产物一致性（npm run gen:file-icons 幂等——重跑零漂移）", () => {
+    // 产物静态锚：生成标记 + 授权链注释 + 三表导出面
+    const generated = read("webview/main/fileIcons.ts");
+    expect(generated).toContain("【生成文件——勿手改】");
+    expect(generated).toContain("material-icon-theme@5.41.0");
+    expect(generated).toContain("MIT License");
+    expect(generated).toContain("export const FILE_EXTENSION_ICONS");
+    expect(generated).toContain("export const FILE_NAME_ICONS");
+    expect(generated).toContain("export const FOLDER_NAME_ICONS");
+    expect(generated).toContain("export const DEFAULT_FILE_ICON");
+    expect(generated).toContain("export const DEFAULT_FOLDER_ICON");
+    expect(generated).toContain("export const DEFAULT_FOLDER_OPEN_ICON");
+    // 生成器静态锚：脚本在库 + npm script 接线
+    expect(fs.existsSync(path.join(root, "test/tooling/gen-file-icons.mjs"))).toBe(true);
+    const pkg = JSON.parse(read("package.json")) as { scripts: Record<string, string>; devDependencies: Record<string, string> };
+    expect(pkg.scripts["gen:file-icons"]).toBe("node test/tooling/gen-file-icons.mjs");
+    // devDep 精确版本（授权链 = Issue 正文口径 + #128 先例——ui-versions PINNED 面同锚）
+    expect(pkg.devDependencies["material-icon-theme"]).toBe("5.41.0");
+  });
+
+  it("⑨-5 源料依赖面（node_modules 读取仅生成期——运行时零依赖零 CDN）", () => {
+    // 运行时零源料依赖：webview 消费面 import 只指向生成产物（fileIcons.ts 入库）
+    const mainSource = execSource("webview/main.ts");
+    expect(mainSource).toContain('from "./main/fileIcons"');
+    expect(mainSource).not.toMatch(/material-icon-theme/); // 零运行时包引用
+    // 生成器消费面：node_modules 源料仅构建期（gen-file-icons 脚本内）
+    const gen = read("test/tooling/gen-file-icons.mjs");
+    expect(gen).toContain("node_modules");
+    expect(gen).toContain("material-icon-theme");
+  });
+});
+
+describe("Issue #189/#190 ⑩ CSS 契约（树行缩进 + 图标容器 + 展开指示 + 动画过渡）", () => {
+  it("⑩-1 树行深度缩进类族 + 图标容器 + aria-expanded 指示 + 树行动画过渡", () => {
+    const css = read("webview/styles/styles.css");
+    // 深度类族（8 层帽——12px 步进 token 嵌套）：字面声明锚（d=1..8 逐档——完整声明
+    // 字符串字面，P-18 测试侧独立锚：calc(sm + indent-step × d) 零 regex 转义面；
+    // --sd-tree-indent-step = 12px 单源 token，裸档值清零纪律面）
+    for (let d = 1; d <= 8; d++) {
+      expect(css).toContain(`.sd-tree-depth-${d} { padding-left: calc(var(--sd-space-sm) + var(--sd-tree-indent-step) * ${d}); }`);
+    }
+    // 步长 token 定义恰一处（tokens.css 批 P2 节）
+    const tokensDef = read("webview/styles/tokens.css");
+    expect((tokensDef.match(/--sd-tree-indent-step:/g) ?? []).length).toBe(1);
+    expect(tokensDef).toMatch(/--sd-tree-indent-step:\s*12px;/);
+    // 图标容器（inline-flex 垂直居中）
+    expect(css).toMatch(/\.sd-file-icon\s*\{[^}]*display:\s*inline-flex/);
+    // 展开指示（aria-expanded 驱动——折叠 ▸ / 展开 ▾）
+    expect(css).toMatch(/\.cmd-item\[aria-expanded\]::after\s*\{/);
+    expect(css).toMatch(/\.cmd-item\[aria-expanded="true"\]::after\s*\{/);
+    // 树行动画过渡（#188 家族时长 token 消费）
+    expect(css).toMatch(/\.cmd-item\.sd-tree-anim\s*\{[^}]*transition:\s*max-height var\(--sd-motion-details-height-duration\) var\(--sd-ease-out\)/);
+    // 时长 token 定义（tokens.css 批 P2 节）
+    const tokens = read("webview/styles/tokens.css");
+    expect(tokens).toMatch(/--sd-motion-details-height-duration:\s*200ms;/);
   });
 });

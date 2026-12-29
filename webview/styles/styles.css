@@ -183,6 +183,17 @@
   --sd-motion-thinking-height-duration: 200ms;
   --sd-thinking-max-height: 320px;
 
+  /* ---------- 批 P2（Issue #189）：@file-menu 树行缩进步长 ----------
+     每层级缩进 12px（VS Code Explorer 同档视觉层级口径）；消费面 = composer.css
+     .sd-tree-depth-1..8 类族（深度帽 8 层——超深路径统一 8 档缩进观感）。 */
+  --sd-tree-indent-step: 12px;
+
+  /* ---------- 批 P2（Issue #188）：工具卡高度动画 token ----------
+     --sd-motion-details-height-duration = 200ms（#181 同档沿用；JS 镜像常量 =
+     DETAILS_HEIGHT_ANIM_MS 同值互锚，#168 先例）；消费面 = toolcardsTyped.css
+     .toolcard-body/.toolcard-group-body .sd-toolcard-anim 过渡规则（#188 单卡+组卡两消费面）。 */
+  --sd-motion-details-height-duration: 200ms;
+
   /* ---------- Issue 161（批 M4）：控件密度从字号派生（基号一动密度等比） ----------
      控件高/行高 = 字号 × 系数：标准档 2.15（13px 基号 = 28px 零漂移，#83 交付面等比锚）；
      小钮档 1.85（13px = 24px 零漂移——底部行双小钮命中区）；菜单行密度本就随
@@ -1215,6 +1226,48 @@ body.sd-motion-off * {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* ---------- Issue 189（批 P2）：@file-menu 工作区组树行 ----------
+   树行 = cmd-item 载体 + 深度缩进（层级 × 12px 视觉层级——sd-tree-depth-N 类族）+
+   行首 Material 文件图标（.sd-file-icon——#190 生成产物消费面）+ 目录行展开指示
+   （aria-expanded 值驱动的三角字形 ::after）。展开/折叠高度动画 = 行级 max-height
+   过渡（--sd-motion-details-height-duration token——#188 家族同源时长）。
+   深度帽 8 层（超深路径统一 8 档缩进——菜单行宽有限，研发定夺留痕）。 */
+.sd-tree-depth-1 { padding-left: calc(var(--sd-space-sm) + var(--sd-tree-indent-step) * 1); }
+.sd-tree-depth-2 { padding-left: calc(var(--sd-space-sm) + var(--sd-tree-indent-step) * 2); }
+.sd-tree-depth-3 { padding-left: calc(var(--sd-space-sm) + var(--sd-tree-indent-step) * 3); }
+.sd-tree-depth-4 { padding-left: calc(var(--sd-space-sm) + var(--sd-tree-indent-step) * 4); }
+.sd-tree-depth-5 { padding-left: calc(var(--sd-space-sm) + var(--sd-tree-indent-step) * 5); }
+.sd-tree-depth-6 { padding-left: calc(var(--sd-space-sm) + var(--sd-tree-indent-step) * 6); }
+.sd-tree-depth-7 { padding-left: calc(var(--sd-space-sm) + var(--sd-tree-indent-step) * 7); }
+.sd-tree-depth-8 { padding-left: calc(var(--sd-space-sm) + var(--sd-tree-indent-step) * 8); }
+
+/* 树行内 Material 图标容器（inline-flex 垂直居中——与 .toolcard-icon 同构口径）。 */
+.sd-file-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+
+/* 树目录行展开指示（aria-expanded 三角字形——mono 减少图形依赖零 SVG；Material 系
+   folder/folder-open 图标已示展开态语义，本字形为可折叠提示的辅助指示）。 */
+.cmd-item[aria-expanded]::after {
+  content: "\25B8"; /* ▸ 展开指示基形（折叠态） */
+  margin-left: auto;
+  order: 2;
+  opacity: 0.6;
+  font-size: var(--sd-font-xs);
+}
+.cmd-item[aria-expanded="true"]::after {
+  content: "\25BE"; /* ▾ 展开态（向下） */
+}
+
+/* 树行高度过渡（Issue 188 家族消费——展开子行从 0 展开/折叠收零；jsdom 无布局引擎
+   环境下 JS 侧兜底定时器摘除 inline（motion.ts 编排协议同源）。 */
+.cmd-item.sd-tree-anim {
+  transition: max-height var(--sd-motion-details-height-duration) var(--sd-ease-out);
 }
 
 /* ---------- 底部行：内联模型选择器（FR-MOD-01③）+ 上下文用量（FR-MOD-04） ---------- */
@@ -2308,6 +2361,17 @@ pre code.hljs {
 
 .toolcard-group-body {
   padding: var(--sd-space-xs) var(--sd-space-sm);
+}
+
+/* ---------- Issue 188（批 P2）：工具卡展开/收回高度插值动画 ----------
+   render/motion.ts animateToolcardHeight 挂类驱动（家族泛化——thinking 基座 Issue
+   181 同构）；过渡属性 max-height 双端 = 0 ↔ scrollHeight 实测内容高（工具卡内容高可变无
+   thinking 式 320px 封顶——双端值可计算契约：open 端实测/closed 端 0）；时长 token
+   --sd-motion-details-height-duration（tokens.css 批 P2 节）；门控关 = JS 直调 done
+   瞬间到位零挂类；overflow 由 JS 动画期 inline 承担（hidden），完成回调摘除还原。 */
+.toolcard-body.sd-toolcard-anim,
+.toolcard-group-body.sd-toolcard-anim {
+  transition: max-height var(--sd-motion-details-height-duration) var(--sd-ease-out);
 }
 
 /* ---------- 会话头部下拉（Issue #86：#session-sidebar 侧栏整体退役，导航收敛头部） ----------

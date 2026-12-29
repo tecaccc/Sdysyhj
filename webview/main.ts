@@ -17,7 +17,14 @@ import { CommandMenuState } from "./render/commandMenu";
 import { FollowState } from "./render/followState";
 import { MessageView, svgIcon, TERMINAL_ICON_D, WARNING_ICON_D } from "./render/messages";
 import { d, setLocale } from "./i18n";
-import { applyHostMotionConfig, motionEnabled, motionEnter, motionExit } from "./render/motion";
+import {
+  applyHostMotionConfig,
+  DETAILS_HEIGHT_ANIM_MS,
+  MOTION_EXIT_FALLBACK_MS,
+  motionEnabled,
+  motionEnter,
+  motionExit,
+} from "./render/motion";
 import { createUndoHistory, isValidUndoState, type SerializedUndoState, type UndoHistoryController } from "./render/undoHistory";
 import { createCaretController, normalizeCaretBlinkSpeed, normalizeCaretStyle } from "./render/caret";
 import { createPlaceholderOverlay } from "./render/placeholder";
@@ -38,6 +45,15 @@ import {
 import { applySessionsSnapshot, renderSessions } from "./main/sessionsMenu";
 import { applyModelMenuRunState, applyModelsList, applyModelPinResult, applyPinnedModelsConfig, handleModelMenuDismiss } from "./main/modelMenu";
 import { providerIconNodeFromRef } from "./main/providerIconView";
+import {
+  DEFAULT_FILE_ICON,
+  DEFAULT_FOLDER_ICON,
+  DEFAULT_FOLDER_OPEN_ICON,
+  FILE_EXTENSION_ICONS,
+  FILE_NAME_ICONS,
+  FOLDER_NAME_ICONS,
+  type FileIcon,
+} from "./main/fileIcons";
 import {
   clearQueuedMessages,
   enqueueQueued,
@@ -1631,8 +1647,21 @@ inputEl.addEventListener("keydown", (event) => {
       renderFileMenu();
       return;
     }
+    // Issue #189（批 P2）：树行键盘协议 →/←（与 #97/#134 同源状态机消费——↑/↓ 可见行序
+    // 由 fileMenuNodes 序列承担（树展开/折叠即行序重算，状态机零感知）；→ = 展开高亮
+    // 目录行 / ← = 折叠高亮目录行；非目录行零动作（浏览语义同 mousedown 展开/折叠）。
+    if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+      const picked = fileMenu.highlightedItem;
+      const node = picked ? fileMenuNodes.find((n) => fileMenuEntryName(n) === picked.name) : undefined;
+      if (node?.type === "tree-dir") {
+        event.preventDefault();
+        toggleTreeDir(node.path, event.key === "ArrowRight");
+      }
+      return;
+    }
     if (event.key === "Escape") {
       event.preventDefault();
+      expandedDirs = new Set<string>(); // Issue #189：关闭即回归默认全折叠（重开根层态）
       fileMenu.close();
       renderFileMenu();
       return;
@@ -1779,8 +1808,15 @@ interface FileEntry {
   path: string;
 }
 
-/** 菜单渲染节点：分组文件项（label = 打开/工作区）或目录子项（尾 / 浏览态）。 */
-type FileMenuNode = { type: "group"; label: string; entry: FileEntry } | { type: "dir"; path: string };
+/** 菜单渲染节点：分组文件项（label = 打开/工作区）或目录子项（尾 / 浏览态）。
+ *  【Issue #189（批 P2）】新增树行两形态（工作区组建树——B 口径）：tree-dir = 树内目录行
+ *  （可展开/折叠，展开态由 expandedDirs 集合驱动）；tree-file = 树内文件行（与 group 文件
+ *  项同为选中即插入 @相对路径——选中语义既有 @file chip 通道零改动）。 */
+type FileMenuNode =
+  | { type: "group"; label: string; entry: FileEntry }
+  | { type: "dir"; path: string }
+  | { type: "tree-dir"; path: string }
+  | { type: "tree-file"; path: string };
 
 /** file_list 双组快照（宿主首帧一次拉取 + visibleTextEditors 变更增量重推共源缓存）。 */
 let fileOpenList: FileEntry[] = [];
@@ -1791,6 +1827,16 @@ let fileListRequested = false;
 let mentionWord: string | null = null;
 /** 当前菜单节点序列（与 CommandMenuState 条目同序对齐；高亮回查键 = 条目 name）。 */
 let fileMenuNodes: FileMenuNode[] = [];
+
+// ---------- Issue #189（批 P2）：工作区组建树（B 口径）状态面 ----------
+
+/** 树展开目录集（相对路径尾 / 归一键；默认空 = 全折叠仅根层可见——正文「默认全折叠
+ *  仅根层」）。菜单关闭即清（重开回归默认折叠态；树过滤态清空回树见 buildWorkspaceTree）。 */
+let expandedDirs = new Set<string>();
+/** 当前是否树过滤态（query 非空——祖先链自动展开/非匹配目录隐藏语义在位）。 */
+let treeFiltering = false;
+/** 在途树行高度动画标记集（展开/折叠行目标行集合——renderFileMenu 重建后清）。 */
+let treeAnimTargets = new Set<string>();
 
 /** #file-menu 弹层节点（webview 层手术创建——设置屏/队列行同口径，模板零改动；壳内
  *  cmd-menu 前插位；class = cmd-menu 载体复用：弹层壳 CSS 整域既有规则零新增）。 */
@@ -1804,6 +1850,42 @@ inputShell.insertBefore(fileMenuEl, document.getElementById("cmd-menu")!);
 
 /** CommandMenuState 键盘状态机复用（cmd-menu 第二实例；开合/高亮/环绕导航走其内聚面）。 */
 const fileMenu = new CommandMenuState();
+
+// ---------- Issue #190（批 P2）：文件 Material 图标节点（#189 树行消费面） ----------
+
+/** Issue #190：文件/目录路径 → Material 图标解析（Material 匹配规则——Material Icon Theme
+ *  语义：特殊文件名表精确 basename 命中优先于扩展名表；目录名表独立命中；未命中 →
+ *  默认图标三态：文件 file / 目录 folder / 目录展开 folder-open）。查询面小写归一
+ *  （Material 主题引擎大小写不敏感语义）。 */
+function resolveFileIcon(path: string, isDir: boolean, expanded: boolean): FileIcon {
+  const lower = path.toLowerCase();
+  if (isDir) {
+    const base = lower.slice(0, -1).split("/").pop() ?? lower;
+    return FOLDER_NAME_ICONS[base] ?? (expanded ? DEFAULT_FOLDER_OPEN_ICON : DEFAULT_FOLDER_ICON);
+  }
+  const base = lower.split("/").pop() ?? lower;
+  return FILE_NAME_ICONS[base] ?? FILE_EXTENSION_ICONS[base.split(".").pop() ?? ""] ?? DEFAULT_FILE_ICON;
+}
+
+/** Issue #190：文件图标节点（mono 变体：fill=currentColor 随 VS Code 主题前景色自适应；
+ *  源视框按需 setAttribute——三档 16/24/32 零归一；尺寸 13——#128 provider 图标同档口径；
+ *  aria-hidden 装饰面。渲染逻辑与数据分离（数据 = 生成产物 fileIcons.ts，升级仅重生成）。 */
+export function fileIconNode(path: string, isDir: boolean, expanded: boolean): Element {
+  const icon = resolveFileIcon(path, isDir, expanded);
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", icon.viewBox);
+  svg.setAttribute("width", "13");
+  svg.setAttribute("height", "13");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("focusable", "false");
+  svg.setAttribute("fill", "currentColor");
+  for (const p of icon.paths) {
+    const el = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    el.setAttribute("d", p.d);
+    svg.appendChild(el);
+  }
+  return svg;
+}
 
 /**
  * 渐进过滤词提取：光标前最近 `@` token（@ 到光标的文本）。无有效 @ → null（菜单隐藏）；
@@ -1850,9 +1932,18 @@ function fuzzyScoreFile(candidate: string, query: string): number {
   return score;
 }
 
-/** 菜单条目 name（选中插入文本；目录项 = 尾 / 路径，文件项 = 相对路径——高亮回查键）。 */
+/** 菜单条目 name（选中插入文本；目录项 = 尾 / 路径，文件项 = 相对路径——高亮回查键；
+ *  Issue #189 树行同键域：tree-dir = 尾 / 目录路径、tree-file = 文件相对路径）。 */
 function fileMenuEntryName(node: FileMenuNode): string {
-  return node.type === "dir" ? node.path : node.entry.path;
+  switch (node.type) {
+    case "dir":
+    case "tree-dir":
+      return node.path;
+    case "tree-file":
+      return node.path;
+    default:
+      return node.entry.path;
+  }
 }
 
 /**
@@ -1888,28 +1979,123 @@ function listDirChildren(dirPath: string, query: string): FileMenuNode[] {
 }
 
 /**
- * 分组帧节点（渐进过滤态）：「打开」组置顶 +「工作区」组随后（首帧分组序）；重复 path
- * 只留首组（open ⊆ workspace 重叠去重）；组内评分降序、同分路径短者优先（稳定展示序）。
+ * Issue #189（批 P2）：工作区组目录树构建（B 口径——相对路径集 → 目录树 webview 本地
+ * 单源）。结构面：workspace 文件集按路径段展开为「目录链 + 叶文件」树；可见行序列 =
+ * 展开目录集（expandedDirs）驱动——目录行恒列（展开/折叠双态在位），子级仅展开时列出；
+ * 默认全折叠仅根层可见（expandedDirs 空——正文口径）。
+ *
+ * 树过滤（C 口径——VS Code Explorer 搜索语义）：query 非空 → ① 匹配文件保留
+ * （fuzzyScoreFile 子序列评分同源判据）；② 祖先链自动展开（匹配文件的全部目录祖先强制
+ * 可见——与手动展开位并集）；③ 非匹配目录隐藏（无匹配后代的目录行出列）；④ 清空回树
+ * （query 归空 → 恢复 expandedDirs 手动展开位驱动的树形态——「清空回树」字面口径）。
+ * 树内排序：目录优先文件（VS Code Explorer 同序）、各自字典序（树形态确定性——
+ * 打开组评分序与树序分轨：打开组扁平保持既有评分序）。
+ */
+function buildWorkspaceTree(query: string): FileMenuNode[] {
+  const filtering = query.length > 0;
+  treeFiltering = filtering;
+  // ① 目录链收集（workspace 全集路径段展开——父目录（尾 / 归一键）→ 子名集；子名含
+  // 目录（尾 / 标记）与文件（渲染/递归按尾 / 分流）。
+  const dirChildren = new Map<string, Set<string>>();
+  const addParent = (dir: string): Set<string> => {
+    let set = dirChildren.get(dir);
+    if (set === undefined) {
+      set = new Set<string>();
+      dirChildren.set(dir, set);
+    }
+    return set;
+  };
+  for (const entry of fileWorkspaceList) {
+    const segments = entry.path.split("/");
+    for (let i = 1; i < segments.length; i++) {
+      const parent = i === 1 ? "" : segments.slice(0, i - 1).join("/") + "/";
+      addParent(parent).add(segments[i - 1]! + "/"); // 祖先链段 = 子目录名（尾 / 标记）
+    }
+    const last = segments[segments.length - 1]!;
+    const parent = segments.length === 1 ? "" : segments.slice(0, -1).join("/") + "/";
+    addParent(parent).add(last);
+  }
+  // ② 匹配面（树过滤态）：匹配文件集 + 祖先链自动展开集
+  const matchedFiles = new Set<string>();
+  const autoExpanded = new Set<string>();
+  if (filtering) {
+    for (const entry of fileWorkspaceList) {
+      if (fuzzyScoreFile(entry.path, query) <= 0) continue;
+      matchedFiles.add(entry.path);
+      const segments = entry.path.split("/");
+      for (let i = 1; i < segments.length; i++) {
+        autoExpanded.add(segments.slice(0, i).join("/") + "/");
+      }
+    }
+  }
+  // ③ 可见目录集 = 手动展开位 ∪ 祖先链（树过滤态并集；清空回树时归手动位——C 口径④）
+  const visibleDirs = filtering ? new Set([...expandedDirs, ...autoExpanded]) : expandedDirs;
+  // ④ 递归展开可见行序列（根 "" 起步；目录优先 + 字典序；非匹配目录隐藏 = 无匹配后代
+  //  即不入序列——可见性判定随递归自带）
+  const dirHasMatch = (dir: string): boolean => {
+    if (!filtering) return true;
+    for (const child of dirChildren.get(dir) ?? []) {
+      const childPath = dir + child;
+      if (child.endsWith("/")) {
+        if (dirHasMatch(childPath)) return true;
+      } else if (matchedFiles.has(childPath)) {
+        return true;
+      }
+    }
+    return false;
+  };
+  const nodes: FileMenuNode[] = [];
+  const walk = (dir: string): void => {
+    const children = [...(dirChildren.get(dir) ?? [])].sort((a, b) => {
+      const aDir = a.endsWith("/");
+      const bDir = b.endsWith("/");
+      if (aDir !== bDir) return aDir ? -1 : 1; // 目录优先（Explorer 同序）
+      return a < b ? -1 : a > b ? 1 : 0; // 字典序（确定性）
+    });
+    for (const child of children) {
+      if (child.endsWith("/")) {
+        const dirPath = dir + child;
+        if (!dirHasMatch(dirPath)) continue; // 非匹配目录隐藏（C 口径③）
+        nodes.push({ type: "tree-dir", path: dirPath });
+        if (visibleDirs.has(dirPath)) walk(dirPath); // 展开位在位：子级列出
+      } else {
+        const filePath = dir + child;
+        if (filtering && !matchedFiles.has(filePath)) continue; // 非匹配文件隐藏
+        nodes.push({ type: "tree-file", path: filePath });
+      }
+    }
+  };
+  walk("");
+  return nodes;
+}
+
+/**
+ * 分组帧节点（渐进过滤态）：「打开」组置顶扁平（Issue #189 B 口径①——保持既有评分序
+ * 零变化）+ 工作区组树形化（B 口径②——buildWorkspaceTree 单源；打开组已见 path 去重，
+ * open ⊆ workspace 重叠去重语义保持——打开组文件不再重复列树内）。
  */
 function buildGroupNodes(query: string): FileMenuNode[] {
   const seen = new Set<string>();
   const nodes: FileMenuNode[] = [];
-  const pushGroup = (label: string, entries: FileEntry[]): void => {
-    const scored = entries
-      .map((entry) => ({ entry, score: fuzzyScoreFile(entry.path, query) }))
-      .filter((s) => s.score > 0 && !seen.has(s.entry.path))
-      .sort((a, b) => b.score - a.score || a.entry.path.length - b.entry.path.length);
-    for (const s of scored) {
-      seen.add(s.entry.path);
-      nodes.push({ type: "group", label, entry: s.entry });
-    }
-  };
-  pushGroup("打开", fileOpenList);
-  pushGroup("工作区", fileWorkspaceList);
+  const openScored = fileOpenList
+    .map((entry) => ({ entry, score: fuzzyScoreFile(entry.path, query) }))
+    .filter((s) => s.score > 0)
+    .sort((a, b) => b.score - a.score || a.entry.path.length - b.entry.path.length);
+  for (const s of openScored) {
+    seen.add(s.entry.path);
+    nodes.push({ type: "group", label: "打开", entry: s.entry });
+  }
+  // Issue #189：工作区组树行（打开组已见文件去重；目录行恒保留——仅文件行参与去重）
+  const treeNodes = buildWorkspaceTree(query).filter(
+    (node) => node.type !== "tree-file" || !seen.has(node.path)
+  );
+  nodes.push(...treeNodes);
   return nodes;
 }
 
-/** 当前菜单节点序列（mentionWord 驱动：含 / = 目录浏览态；纯词 = 分组渐进过滤态）。 */
+/** 当前菜单节点序列（mentionWord 驱动：含 / = 目录浏览态（既有）；纯词 = 分组渐进过滤
+ *  态——Issue #189：工作区组树形化消费面，树行序列由 buildGroupNodes → buildWorkspaceTree
+ *  单源供给）。 */
 function fileMenuItems(): FileMenuNode[] {
   if (mentionWord === null) return [];
   const slash = mentionWord.lastIndexOf("/");
@@ -1941,6 +2127,7 @@ function updateFileMenu(): void {
   // C-⑩ shell 模式抑制（@ 属命令语法不弹——既有自主裁决口径维持）
   if (shellMode) {
     mentionWord = null;
+    expandedDirs = new Set<string>(); // Issue #189：菜单收口回归默认全折叠
     fileMenu.close();
     renderFileMenu();
     return;
@@ -1950,6 +2137,7 @@ function updateFileMenu(): void {
   const word = extractMentionWord(value, pos);
   if (word === null) {
     mentionWord = null;
+    expandedDirs = new Set<string>(); // Issue #189：菜单收口回归默认全折叠（重开根层态）
     fileMenu.close();
     renderFileMenu();
     return;
@@ -1968,8 +2156,44 @@ function updateFileMenu(): void {
   renderFileMenu();
 }
 
-/** 菜单 DOM 重渲染（cmd-menu 全量重建同构；分组标签 = .model-group-label 既有类复用）。 */
+/** Issue #189（批 P2）：树行缩进深度（目录层数 × 12px——视觉层级，VS Code Explorer
+ *  同档口径；CSS 变体类 sd-tree-depth-N 单源 styles.css 批 P2 节，深度帽 = 8 层防类爆炸
+ *  ——超深路径统一 8 层缩进观感（menu 行宽有限，9+ 层罕见面）。 */
+function treeDepthClass(path: string): string {
+  const depth = Math.min(path.split("/").length - 2, 8);
+  return depth > 0 ? ` sd-tree-depth-${depth}` : "";
+}
+
+/** Issue #189：树目录行展开/折叠单源（键盘 →/← 与行点击共源消费）。
+ *  展开 = expandedDirs 增尾 / 目录键 + 重算重渲染（子级出现——#188 animateDetailsHeight
+ *  家族同构消费：展开子行容器挂 sd-tree-anim 过渡，子行从 max-height 0 展开）；折叠 =
+ *  expandedDirs 删键 + 重算重渲染（子级出列——高度动画在新树上反向播，行为对称）。
+ *  树过滤态（treeFiltering）下手动展开位照常登记（清空回树后保持手动展开位——C 口径④）。
+ *  高亮位保持（#134 键盘协议与树协议接缝）：重算后行序变化，高亮键（条目 name = 目录
+ *  路径）重定位到新序列同键行——键盘 →/← 连击不跳首项（展开目录行恒在位——键恒命中）。 */
+function toggleTreeDir(path: string, expand: boolean): void {
+  if (expand) {
+    if (expandedDirs.has(path)) return;
+    expandedDirs.add(path);
+    treeAnimTargets.add(path);
+  } else {
+    if (!expandedDirs.has(path)) return;
+    expandedDirs.delete(path);
+  }
+  syncFileMenuEntries(); // 树形态重算（可见行序列变化）
+  // 高亮位恢复（重算重置面后重锚——展开/折叠操作行保持高亮，键盘连击语境不丢失；
+  // CommandMenuState.setHighlighted = #134 纯追加同族公开方法）
+  const targetIndex = fileMenuNodes.findIndex((n) => fileMenuEntryName(n) === path);
+  if (targetIndex >= 0) fileMenu.setHighlighted(targetIndex);
+  renderFileMenu();
+}
+
+/** 菜单 DOM 重渲染（cmd-menu 全量重建同构；分组标签 = .model-group-label 既有类复用
+ *  ——#131 先例同源；Issue #189：工作区组树行渲染——行首 Material 文件图标（#190 生成
+ *  产物 fileIconNode 消费）+ 目录行展开指示符（aria-expanded 驱动）+ 缩进深度类）。 */
 function renderFileMenu(): void {
+  const prevAnimTargets = treeAnimTargets;
+  treeAnimTargets = new Set<string>();
   fileMenuEl.innerHTML = "";
   if (!fileMenu.isOpen) {
     fileMenuEl.hidden = true;
@@ -1977,6 +2201,9 @@ function renderFileMenu(): void {
   }
   const highlightedName = fileMenu.highlightedItem?.name ?? null;
   let lastLabel = "";
+  // Issue #189：树行容器分组——工作区组树行入独立子容器（.sd-tree-group：高度动画
+  // 载体 + aria role=group 语义块；展开/折叠动画对容器整块播而非逐行）。
+  let treeGroupEl: HTMLDivElement | null = null;
   for (const node of fileMenuNodes) {
     if (node.type === "group" && node.label !== lastLabel) {
       lastLabel = node.label;
@@ -1985,38 +2212,129 @@ function renderFileMenu(): void {
       group.textContent = node.label;
       fileMenuEl.appendChild(group);
     }
+    const isTreeRow = node.type === "tree-dir" || node.type === "tree-file";
+    if (isTreeRow && treeGroupEl === null) {
+      // 工作区组头（⑥ 分组组头复用 #131 先例——.model-group-label 既有类同源）
+      const groupLabel = document.createElement("div");
+      groupLabel.className = "model-group-label";
+      groupLabel.textContent = "工作区";
+      fileMenuEl.appendChild(groupLabel);
+      treeGroupEl = document.createElement("div");
+      treeGroupEl.className = "sd-tree-group";
+      treeGroupEl.setAttribute("role", "group");
+      treeGroupEl.setAttribute("aria-label", "工作区文件树");
+      fileMenuEl.appendChild(treeGroupEl);
+    }
+    if (!isTreeRow) treeGroupEl = null; // 目录浏览态混排面：树容器收口（既有 dir/group 行回弹层直挂）
     const path = fileMenuEntryName(node);
     const option = document.createElement("button");
     option.type = "button";
     const active = path === highlightedName;
-    option.className = active ? "cmd-item cmd-item-active" : "cmd-item";
+    const depthClass = isTreeRow ? treeDepthClass(path) : "";
+    option.className = active ? `cmd-item cmd-item-active${depthClass}` : `cmd-item${depthClass}`;
     option.setAttribute("role", "option");
     if (active) option.setAttribute("aria-selected", "true");
+    // Issue #190：行首 Material 文件图标（#189 树行消费面——生成产物 fileIcons.ts 单源；
+    // mono 契约 fill=currentColor 随主题；aria-hidden 装饰面——行语义由 name 文本承载）。
+    const icon = document.createElement("span");
+    icon.className = "sd-file-icon";
+    icon.setAttribute("aria-hidden", "true");
+    icon.appendChild(
+      node.type === "tree-dir" || node.type === "dir"
+        ? fileIconNode(path, true, expandedDirs.has(path))
+        : node.type === "tree-file"
+          ? fileIconNode(path, false, false)
+          : fileIconNode(node.entry.path, false, false)
+    );
+    option.appendChild(icon);
     const name = document.createElement("span");
     name.className = "cmd-name";
     name.textContent =
-      node.type === "dir" ? `${path.slice(0, -1).split("/").pop() ?? path}/` : (path.split("/").pop() ?? path);
+      node.type === "dir" || node.type === "tree-dir"
+        ? `${path.slice(0, -1).split("/").pop() ?? path}/`
+        : (path.split("/").pop() ?? path);
     option.appendChild(name);
+    if (node.type === "tree-dir") {
+      // 展开/折叠指示（aria-expanded = 展开态语义；视觉 = 展开三角字形，CSS ::after 承载）
+      option.setAttribute("aria-expanded", expandedDirs.has(path) ? "true" : "false");
+    }
     const desc = document.createElement("span");
     desc.className = "cmd-desc";
     desc.textContent = path;
     option.appendChild(desc);
     option.title = path;
-    // mousedown（先于 blur）+ preventDefault：保持焦点在输入框，等效键盘选中（cmd-menu 同构）
+    // mousedown（先于 blur）+ preventDefault：保持焦点在输入框，等效键盘选中（cmd-menu 同构）；
+    // Issue #189：树目录行 mousedown = 展开/折叠（非选中插入——浏览语义，Enter 才选中）。
     option.addEventListener("mousedown", (event) => {
       event.preventDefault();
+      if (node.type === "tree-dir") {
+        toggleTreeDir(path, !expandedDirs.has(path));
+        return;
+      }
       selectFileMenuItem(node);
     });
-    fileMenuEl.appendChild(option);
+    (treeGroupEl ?? fileMenuEl).appendChild(option);
+  }
+  // Issue #188/#189：树行展开高度动画（animateDetailsHeight 家族消费面——展开子行
+  // 从 0 过渡到内容高；prevAnimTargets = 本帧展开位集合，重渲染后对新容器播）。
+  if (treeGroupEl !== null && prevAnimTargets.size > 0) {
+    animateTreeExpand(treeGroupEl, prevAnimTargets);
   }
   fileMenuEl.hidden = false;
 }
 
+/** Issue #188/#189：树展开高度动画（animateDetailsHeight 家族消费——#181 机制同构：
+ *  展开瞬间的子行块自 max-height 0 过渡到内容高；门控关 = 瞬间到位零动作（jsdom 缺省
+ *  路径）；folded 载体 = 树容器内子行集合（本帧新增的展开子行），起始 max-height 0 →
+ *  reflow → 过渡 scrollHeight；完成摘除 inline（重渲染全量重建零残留）。折叠反向：
+ *  子行出列新树直呈（出列动画以同容器播放——折叠位子行已不在 DOM，出列即收）。 */
+function animateTreeExpand(treeGroup: HTMLElement, targets: ReadonlySet<string>): void {
+  if (!motionEnabled()) return; // 门控关 = 零动作（#157 三层门控消费——#158 方案 3）
+  // 目标行 = 展开位目录的直接子行块（展开目录行自身 + 其后同级首个收口前的子级行）
+  const rows = [...treeGroup.querySelectorAll<HTMLElement>("button.cmd-item")];
+  let started = false;
+  for (const row of rows) {
+    const title = row.getAttribute("title") ?? "";
+    const depth = row.className.match(/sd-tree-depth-(\d+)/);
+    if (!started && !targets.has(title)) continue;
+    if (targets.has(title)) {
+      started = true; // 展开目录行起点：其后子行序列动画块起点
+      continue;
+    }
+    if (started && depth) {
+      // 子行起始 0 → reflow → scrollHeight（#181 起始态确定性同构）；sd-tree-anim 类
+      // = CSS 过渡规则挂类（composer.css 批 P2 节——#188 家族时长 token 消费）
+      row.classList.add("sd-tree-anim");
+      row.style.setProperty("max-height", "0px");
+      row.style.setProperty("overflow", "hidden");
+      void row.getBoundingClientRect();
+      row.style.removeProperty("max-height");
+      row.style.setProperty("max-height", `${row.scrollHeight}px`);
+      // transitionend 摘除 inline（+兜底定时器——#158 编排协议；行级监听同 motion 家族）
+      const finish = (): void => {
+        row.removeEventListener("transitionend", onEnd);
+        row.classList.remove("sd-tree-anim");
+        row.style.removeProperty("max-height");
+        row.style.removeProperty("overflow");
+      };
+      const onEnd = (event: TransitionEvent): void => {
+        if (event.target !== row || event.propertyName !== "max-height") return;
+        finish();
+      };
+      row.addEventListener("transitionend", onEnd);
+      window.setTimeout(finish, DETAILS_HEIGHT_ANIM_MS + MOTION_EXIT_FALLBACK_MS);
+      continue;
+    }
+    if (started && !depth) break; // 同级收口（回到展开目录同级/树外行）——动画块结束
+  }
+}
+
 /**
- * 选中插入（@token 整段替换，行内引用单载体）：文件项 → token 替换为
- * `@` + 相对路径 + 空格（光标归位尾后，与既有插入终态同形）；目录项 → token 替换为
- * `@` + 目录路径（尾 /，不闭合——续浏览态）。选中后经 updateFileMenu 自源重算
- * （文件项 token 闭合 → 菜单关；目录项 → 子项列取）。
+ * 选中插入（@token 整段替换，行内引用单载体）：文件项（group 既有 + Issue #189 tree-file
+ * 同语义）→ token 替换为 `@` + 相对路径 + 空格（光标归位尾后，与既有插入终态同形）；
+ * 目录项（dir 既有浏览态 + tree-dir 树行）→ token 替换为 `@` + 目录路径（尾 /，不闭合
+ * ——续浏览态）。选中后经 updateFileMenu 自源重算（文件项 token 闭合 → 菜单关；目录项
+ * → 子项列取）。Issue #189：选中语义既有 @file chip 通道零改动（树行同走本单源）。
  * Issue #93（U-02）：行内替换后不再 addAttachChip——sendInput chipPrefix 会把同串再拼
  * 一份（2N 行双载）。@ 选中正文即为载体，与粘贴展开先例（展开 = 原文回输入框 + 撤 chip）
  * 同构单载体；chip 通道保留给无光标语语境（拖放 file_ref(source:"drop")/粘贴折叠/草稿恢复）。
@@ -2030,7 +2348,8 @@ function selectFileMenuItem(node: FileMenuNode): void {
     return;
   }
   const insertText = fileMenuEntryName(node);
-  const closing = node.type === "group" ? " " : ""; // 文件项闭合空格；目录项续浏览不闭合
+  // 文件项闭合空格（group + tree-file 同判）；目录项（dir + tree-dir）续浏览不闭合
+  const closing = node.type === "group" || node.type === "tree-file" ? " " : "";
   // 替换面 = 追踪 token 整段 [at, at+1+word)（光标漂移兑底：点击重定位不改 token 追踪面）
   const tokenEnd = Math.min(at + 1 + mentionWord.length, value.length);
   inputEl.value = value.slice(0, at) + "@" + insertText + closing + value.slice(tokenEnd);

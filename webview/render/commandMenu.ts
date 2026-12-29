@@ -71,6 +71,16 @@ export class CommandMenuState {
     this.highlighted = count - 1;
   }
 
+  /** Issue #189（批 P2）：高亮直达任意位（树行展开/折叠后操作行重锚——条目序变化时
+   *  保持操作行高亮位，键盘 →/← 连击不跳首项；纯追加公开方法，cmd/file/model 三消费
+   *  面既有行为零变化，#134 moveFirst/moveLast 同族口径）。越界位零动作（防御性收敛——
+   *  调用方传过滤后实时索引，序变化由调用方承担）。 */
+  setHighlighted(index: number): void {
+    if (!this.open) return;
+    if (index < 0 || index >= this.items.length) return;
+    this.highlighted = index;
+  }
+
   /** Esc / 选中后关闭：不发送、不改输入文本。 */
   close(): void {
     this.open = false;

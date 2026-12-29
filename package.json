@@ -298,7 +298,8 @@
     "verify:unit": "vitest run test/unit",
     "verify:integration": "vitest run test/integration",
     "record:golden": "node test/tooling/record-golden.mjs",
-    "gen:provider-icons": "node test/tooling/gen-provider-icons.mjs"
+    "gen:provider-icons": "node test/tooling/gen-provider-icons.mjs",
+    "gen:file-icons": "node test/tooling/gen-file-icons.mjs"
   },
   "dependencies": {
     "@earendil-works/pi-coding-agent": "1.8.0",
@@ -313,6 +314,7 @@
     "esbuild": "0.28.2",
     "jsdom": "31.0.1",
     "katex": "0.19.2",
+    "material-icon-theme": "5.41.0",
     "typescript": "7.0.2",
     "vitest": "5.1.0"
   },

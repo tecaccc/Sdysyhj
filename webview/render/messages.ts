@@ -27,6 +27,7 @@ import { openFenceMarkerOf } from "./blockSplitter";
 import { formatHHmm } from "./format";
 import {
   animateThinkingHeight,
+  animateToolcardHeight,
   countWords,
   ELAPSED_FLOW_TICK_MS,
   REVEAL_STAGGER_CAP_MS,
@@ -331,6 +332,30 @@ function buildToolGroupCard(members: ToolGroupMember[]): HTMLElement {
   details.appendChild(head);
   details.appendChild(body);
   wrap.appendChild(details);
+  // Issue #188（批 P2）：组卡展开/收回高度动画（animateDetailsHeight 家族消费面②——
+  // .toolcard-group body）。#181 拦截协议同构：summary click → preventDefault（取消原生
+  // 瞬时切换）→ 高度插值动画（门控关瞬间到位）→ 完成后置 open。真实浏览器 summary 键盘
+  // 激活（Enter/Space）同为 summary click 派发同被覆盖——ARIA disclosure 语义保持（open
+  // 程序化切换）。#185 展开态记忆/组头 toggle 语义零变化（toggle 事件仍随程序化 open 翻转
+  // 派发）；在途幂等（sd-toolcard-anim 类在位零重入——半截反转防叠加）。
+  let groupAnimInFlight = false;
+  head.addEventListener("click", (e) => {
+    e.preventDefault();
+    if (groupAnimInFlight) return; // 在途幂等（#181 heightAnimInFlight 同构）
+    if (details.open) {
+      groupAnimInFlight = true;
+      animateToolcardHeight(body, "closed", () => {
+        groupAnimInFlight = false;
+        details.open = false;
+      });
+    } else {
+      details.open = true; // 先置 open（内容在位）再动画（#181 调用契约）
+      groupAnimInFlight = true;
+      animateToolcardHeight(body, "open", () => {
+        groupAnimInFlight = false;
+      });
+    }
+  });
   return wrap;
 }
 
@@ -1096,6 +1121,10 @@ class ToolCardView extends BlockView implements FlowTickSubscriber {
     return this.timing.frozenMs;
   }
 
+  /** Issue #188（批 P2）：单卡高度动画在途标记（在途幂等——半截反转防叠加；
+   *  #181 heightAnimInFlight 同构）。 */
+  private heightAnimInFlight = false;
+
   constructor(
     private readonly toolCallId: string,
     private readonly toolName: string,
@@ -1132,9 +1161,36 @@ class ToolCardView extends BlockView implements FlowTickSubscriber {
     details.appendChild(body);
     card.appendChild(details);
     this.root.appendChild(card);
-    // Issue #53 阶段二：用户展开粘滞标记（原生 disclosure toggle 事件驱动）。
+    // Issue #53 阶段二：用户展开粘滞标记（原生 disclosure toggle 事件驱动；程序化 open
+    // 翻转仍派发本事件——#188 动画路径不改变标记语义）。
     details.addEventListener("toggle", () => {
       if (details.open) this.userExpanded = true;
+    });
+    // Issue #188（批 P2）：单卡展开/收回高度动画（animateDetailsHeight 家族消费面①——
+    // .toolcard-details 的 body）。#181 拦截协议同构：summary click → preventDefault
+    // （取消原生瞬时切换）→ 高度插值（门控关瞬间到位）→ 完成后置 open；键盘激活（Enter/
+    // Space）同为 summary click 派发同被覆盖——ARIA disclosure 语义保持。userExpanded
+    // 粘滞语义零变化（toggle 事件随程序化 open 翻转派发，展开置位路径保持）；分组豁免
+    // （#53）与 #185 记忆面零触碰（组卡独立消费面②见 buildToolGroupCard）。
+    // body 时点查询（终态 typed 重建兼容——rebuildBody 会 replaceWith 类型化 body，
+    // 构造期闭包引用会指向离线节点；点击时实时查询 = 当前 body 始终在位）。
+    const bodyAt = (): HTMLElement => this.root.querySelector(".toolcard-body") as HTMLElement;
+    summaryEl.addEventListener("click", (e) => {
+      e.preventDefault();
+      if (this.heightAnimInFlight) return; // 在途幂等（#181 同构）
+      if (details.open) {
+        this.heightAnimInFlight = true;
+        animateToolcardHeight(bodyAt(), "closed", () => {
+          this.heightAnimInFlight = false;
+          details.open = false;
+        });
+      } else {
+        details.open = true; // 先置 open（内容在位）再动画（#181 调用契约；toggle 派发 userExpanded）
+        this.heightAnimInFlight = true;
+        animateToolcardHeight(bodyAt(), "open", () => {
+          this.heightAnimInFlight = false;
+        });
+      }
     });
     this.refresh();
   }
