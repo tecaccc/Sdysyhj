@@ -38,6 +38,41 @@ export const window = {
 
 // ---------- Issue #76：@ 文件补全供给测试缝（visibleTextEditors 注入/变更事件派发） ----------
 
+// ---------- Issue #193：文件系统 watcher 测试缝（createFileSystemWatcher 注册 + 事件派发） ----------
+
+/** watcher 事件监听器形态（chatPanel 消费面仅 uri.fsPath——真 API Uri 结构子集）。 */
+type FsEventListener = (uri: { fsPath: string }) => void;
+
+/** 桩 watcher 实例（真 API FileSystemWatcher 同名三事件面 + dispose；glob 记录入册）。 */
+interface StubFileSystemWatcher {
+  onDidCreate(listener: FsEventListener): Disposable;
+  onDidChange(listener: FsEventListener): Disposable;
+  onDidDelete(listener: FsEventListener): Disposable;
+  dispose(): void;
+}
+
+/** 已创建 watcher 台账（glob 断言面 + dispose 状态 + 事件派发目标）。 */
+const fileSystemWatchers: Array<{
+  glob: unknown;
+  disposed: boolean;
+  listeners: { create: Set<FsEventListener>; change: Set<FsEventListener>; delete: Set<FsEventListener> };
+}> = [];
+
+/** createFileSystemWatcher 调用记录（glob 断言面——与 findFiles 同口径锚）。 */
+export function __testFileSystemWatcherCalls(): Array<{ glob: unknown; disposed: boolean }> {
+  return fileSystemWatchers.map((w) => ({ glob: w.glob, disposed: w.disposed }));
+}
+
+/** 派发 watcher 事件（create/change/delete；已 dispose 的 watcher 零派发）。 */
+export function __emitTestFsEvent(kind: "create" | "change" | "delete", fsPath: string): void {
+  for (const w of [...fileSystemWatchers]) {
+    if (w.disposed) continue;
+    for (const listener of [...w.listeners[kind]]) listener({ fsPath });
+  }
+}
+
+// ---------- Issue #76：@ 文件补全供给测试缝（visibleTextEditors 注入/变更事件派发） ----------
+
 /** 桩编辑器形态（hostActions.fileList 只消费 document.uri.fsPath）。 */
 export interface StubTextEditor {
   document: { uri: { fsPath: string } };
@@ -70,7 +105,42 @@ export function __setTestOpenDialogResult(picks?: Array<{ fsPath: string }>): vo
 export const workspace = {
   workspaceFolders: undefined,
   // Issue #76：file_list 供给测试缝（「工作区」组数据源；默认空 = 既有测试零扰动）。
-  findFiles: async (): Promise<Array<{ fsPath: string }>> => testFindFiles.slice(),
+  // Issue #193：findFiles 悬挂门缝（in-flight 亲证用）+ createFileSystemWatcher 注入面
+  // （watcher 增量通道；默认零事件派发 = 既有测试零扰动）。
+  findFiles: async (): Promise<Array<{ fsPath: string }>> => {
+    if (testFindFilesGate !== null) await testFindFilesGate;
+    return testFindFiles.slice();
+  },
+  createFileSystemWatcher: (glob: unknown): StubFileSystemWatcher => {
+    const entry = {
+      glob,
+      disposed: false,
+      listeners: {
+        create: new Set<FsEventListener>(),
+        change: new Set<FsEventListener>(),
+        delete: new Set<FsEventListener>(),
+      },
+    };
+    fileSystemWatchers.push(entry);
+    const subscribe = (kind: "create" | "change" | "delete", listener: FsEventListener): Disposable => {
+      const set = entry.listeners[kind];
+      set.add(listener);
+      return new Disposable(() => {
+        set.delete(listener);
+      });
+    };
+    return {
+      onDidCreate: (listener) => subscribe("create", listener),
+      onDidChange: (listener) => subscribe("change", listener),
+      onDidDelete: (listener) => subscribe("delete", listener),
+      dispose: () => {
+        entry.disposed = true;
+        entry.listeners.create.clear();
+        entry.listeners.change.clear();
+        entry.listeners.delete.clear();
+      },
+    };
+  },
   getConfiguration: (section?: string) => ({
     // Issue #59：设置屏宿主面测试缝 —— get/inspect/update 三面与真实 WorkspaceConfiguration
     // 同构（workspaceValue 优先 globalValue；update 第三参 ConfigurationTarget/bool 映射档位；
@@ -112,6 +182,15 @@ let testFindFiles: Array<{ fsPath: string }> = [];
 /** 注入 findFiles 返回集（Uri.fsPath 形态；替换语义）。 */
 export function __setTestFindFiles(uris: Array<{ fsPath: string }>): void {
   testFindFiles = uris;
+}
+
+/** Issue #193：findFiles 悬挂门缝（in-flight 亲证用）——非 null 时 findFiles 悬挂至该
+ *  Promise resolve（pushFileList 在途窗注入；默认 null = 既有零等待行为，既有测试零扰动）。 */
+let testFindFilesGate: Promise<void> | null = null;
+
+/** 注入/清除 findFiles 门（null = 清除）。 */
+export function __setTestFindFilesGate(gate: Promise<void> | null): void {
+  testFindFilesGate = gate;
 }
 
 const testConfigurationStore = new Map<string, { global?: unknown; workspace?: unknown }>();

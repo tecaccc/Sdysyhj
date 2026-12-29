@@ -33,6 +33,7 @@ export type BridgeEvent = Extract<
       | "stream_start"
       | "text_delta"
       | "thinking_delta"
+      | "thinking_end"
       | "toolcall_start"
       | "toolcall_delta"
       | "toolcall_status"
@@ -1187,6 +1188,19 @@ export class PiBridge extends TypedEmitter<BridgeEventMap> {
         const block = this.ensureBlock(message, index, { type: "thinking", text: "" });
         if (block.type === "thinking") block.text += delta.delta;
         this.emit("thinking_delta", { messageId: message.id, index, delta: delta.delta });
+        break;
+      }
+      case "thinking_end": {
+        // Issue #194（批 P4）：pi thinking_end（AssistantMessageEvent——text_end 同族块终界
+        // 事件）翻译转发：思考实际结束的单点信号 → webview 提前定格（计时停表 + 展开窗口
+        // 收回，不等整条消息 message_final——思考后接工具执行的数分钟空窗为主受益窗）。
+        // 仅 thinking 块索引转发（text 块终界不属本翻译面——范围严格限定任务单 §1）;
+        // 终稿兑底保持：thinking_end 丢失/旧 pi 不发时 message_final 既有 finalize 路径
+        // 原语义不变（webview freezeTiming 幂等——已 frozenMs 判据在位）。
+        const endedBlock = this.streamingBlocks.get(delta.contentIndex);
+        if (endedBlock && endedBlock.type === "thinking") {
+          this.emit("thinking_end", { messageId: message.id, index: delta.contentIndex });
+        }
         break;
       }
       case "toolcall_start": {

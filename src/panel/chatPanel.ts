@@ -44,6 +44,27 @@ const MODELS_RETRY_DELAYS_MS: readonly number[] = [500, 1500];
  * 只读 RPC 不干扰运行中会话；观察到非空即补发 models_list 并停——防重复推送）。 */
 const MODELS_MONITOR_DELAYS_MS: readonly number[] = [750, 1500, 3000, 5000, 8000];
 
+// ---------- Issue #193：@ 文件补全文件系统 watcher 增量通道（file_list 工作区组新鲜度） ----------
+
+/**
+ * Issue #193：watcher 事件 debounce 定值（研发定夺留痕）：正文区间 200~500ms 取 300ms
+ * 中值——①文件事件风暴（git checkout/build/npm install 批量变更）窗内合并恰一次重推
+ * （300ms 足以覆盖批量落盘的事件突发簇；500ms 上限对单新文件的 @ 补全感知延迟偏大）；
+ * ②单文件新建（终端 touch/模型 write 工具/外部进程落盘）→ @ 菜单可见延迟 ≤300ms，
+ * 与人重开菜单的交互节奏同量级。复用既有 fileListPushInFlight 防重入（debounce 窗外
+ * 在途吞并、下一事件自然补推——visibleTextEditors 通道同款语义留痕）。
+ */
+const FILE_WATCHER_DEBOUNCE_MS = 300;
+
+/**
+ * Issue #193：watcher glob（与 findFiles 同口径——hostActions.fileList 的全匹配通配
+ * 串，值见常量定义行；块注释内不重复字面——通配串含注释终止子序列，留痕）。排除集
+ * （node_modules/.git/out/dist 四目录段，findFiles 排除集同名同集）在事件处理面过滤
+ * （createFileSystemWatcher 单 glob 形态无独立 exclude 参数——目录段级判据同语义兑底；
+ * findFiles 2000 上限既有口径延续，数据面零变化——任务单 §1 留痕）。
+ */
+const FILE_WATCHER_GLOB = "**/*";
+
 // ---------- Issue #136/#137：命令面板模型通道（cycleModel 组合逻辑 + models.json 路径解析） ----------
 
 /**
@@ -191,6 +212,8 @@ export class ChatPanel implements vscode.WebviewViewProvider {
   private fileListPushed = false;
   /** 增量重推在途标志（防 visibleTextEditors 连续变更期间重入叠加；完成后复位）。 */
   private fileListPushInFlight = false;
+  /** Issue #193：watcher 事件 debounce 定时器（null = 空闲；dispose 随面板回收零残留）。 */
+  private fileWatcherDebounceTimer: ReturnType<typeof setTimeout> | null = null;
 
   // ---------- Issue #58 C-⑩：! Shell 直通宿主执行通道 ----------
 
@@ -284,6 +307,24 @@ export class ChatPanel implements vscode.WebviewViewProvider {
         void this.pushFileList();
       })
     );
+    // Issue #193：@ 文件补全文件系统 watcher 增量通道——新建/变更/删除文件（终端 touch/
+    // 模型 write 工具/外部进程落盘）不在 visibleTextEditors 事件域（原增量通道盲区，报障
+    // 根因）：createFileSystemWatcher 三事件（onDidCreate/onDidChange/onDidDelete）→
+    // 300ms debounce 合并 → pushFileList 全帧重推（复用 fileListPushInFlight 防重入 +
+    // fileListPushed 激活守卫——首帧请求前零推送，file_list_request 首帧语义零变化）。
+    // 范围声明：仅工作区组数据源（打开组 visibleTextEditors 既有通道零变化）；无工作区
+    // （noWorkspace）不注册——findFiles 空集零数据源，且免监听用户主目录全树（研发定夺
+    // 留痕任务单 §1）。dispose 随 disposables 回收 + debounce 定时器显式清场（零残留）。
+    if (!this.noWorkspace) {
+      const fileWatcher = vscode.workspace.createFileSystemWatcher(FILE_WATCHER_GLOB);
+      const onFsEvent = (uri: vscode.Uri): void => this.onFileListWatchEvent(uri.fsPath);
+      this.disposables.push(
+        fileWatcher,
+        fileWatcher.onDidCreate(onFsEvent),
+        fileWatcher.onDidChange(onFsEvent),
+        fileWatcher.onDidDelete(onFsEvent)
+      );
+    }
     this.disposables.push(
       vscode.window.registerWebviewViewProvider(ChatPanel.viewType, this, {
         webviewOptions: { retainContextWhenHidden: true },
@@ -985,6 +1026,38 @@ export class ChatPanel implements vscode.WebviewViewProvider {
     }
   }
 
+  /**
+   * Issue #193：watcher 单事件处理——激活守卫（未请求过零推送）→ 排除集过滤（findFiles
+   * 同集同名目录段；工作区外路径一并忽略——数据源域内收敛）→ debounce 调度重推。事件
+   * 风暴窗内后续事件并入同帧（在途 debounce 定时器在位即零动作——恰一次合并重推，
+   * 不逐事件重推；性能红线：重推本身重取 findFiles 快照，不逐事件 diff）。
+   */
+  private onFileListWatchEvent(fsPath: string): void {
+    if (!this.fileListPushed) return; // webview 未请求过文件列表 → 零增量推送（首帧语义保持）
+    if (this.isExcludedFileWatchPath(fsPath)) return;
+    if (this.fileWatcherDebounceTimer !== null) return; // 风暴窗内：并入同帧（恰一次合并）
+    this.fileWatcherDebounceTimer = setTimeout(() => {
+      this.fileWatcherDebounceTimer = null;
+      void this.pushFileList();
+    }, FILE_WATCHER_DEBOUNCE_MS);
+  }
+
+  /**
+   * Issue #193：watcher 事件域排除判定（单点）——工作区基（workspaceFolders[0]，
+   * hostActions.fileList 同源基）相对化后任一目录段命中排除集（node_modules/.git/
+   * out/dist——findFiles 排除集同名同集）→ true；工作区外（rel 出界）或根本身 → true
+   * （零动作面——findFiles 数据域同口径收敛）。
+   */
+  private isExcludedFileWatchPath(fsPath: string): boolean {
+    const root = vscode.workspace.workspaceFolders?.[0];
+    const base = root?.uri.fsPath ?? this.cwd;
+    const rel = path.relative(base, fsPath);
+    if (rel.length === 0 || rel.startsWith("..") || path.isAbsolute(rel)) return true;
+    return rel.split(path.sep).some(
+      (seg) => seg === "node_modules" || seg === ".git" || seg === "out" || seg === "dist"
+    );
+  }
+
   private async guard(fn: () => Promise<void> | void, label: string): Promise<void> {
     await this.actions.guard(fn, label);
   }
@@ -1193,6 +1266,12 @@ export class ChatPanel implements vscode.WebviewViewProvider {
     if (this.modelsMonitorTimer !== null) {
       clearTimeout(this.modelsMonitorTimer);
       this.modelsMonitorTimer = null;
+    }
+    // Issue #193：watcher debounce 定时器随面板回收（悬挂窗清场——定时器不再派发重推；
+    // watcher 本体与三事件订阅随 disposables 统一回收）
+    if (this.fileWatcherDebounceTimer !== null) {
+      clearTimeout(this.fileWatcherDebounceTimer);
+      this.fileWatcherDebounceTimer = null;
     }
     // R-91（第 60 轮处置）：图片暂存随面板生命周期回收（发送后 pi 已消费;面板关闭
     // 零残留——best-effort:失败仅日志不阻塞 dispose）

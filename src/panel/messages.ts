@@ -199,6 +199,19 @@ export type HostToWebview =
   | { kind: "stream_start"; messageId: string }
   | { kind: "text_delta"; messageId: string; index: number; delta: string }
   | { kind: "thinking_delta"; messageId: string; index: number; delta: string }
+  | {
+      /** Issue #194（批 P4）：思考块流式结束信号（pi AssistantMessageEvent thinking_end 翻译
+       *  转发——piBridge 翻译单点;text_end 为 pi 侧同族块终界事件，本成员为 HostToWebview
+       *  流式事件族**新 union 成员**（thinking_delta 邻位;新成员先例 = set_model_failed/
+       *  settings 域多例），协议扩容声明登记任务单 TASK-091 §0。消费面 = webview
+       *  ThinkingBlockView 提前定格（计时停表 +「思考了 N 秒」常驻）+ #181 展开态自动收回
+       *  提前兑现——主受益窗 = 思考后接工具执行的数分钟空窗（原定格全挂 message_final 终稿面）。
+       *  message_final 终稿路径幂等兜底（thinking_end 丢失/旧宿主不发 → 零回退，原语义保持）;
+       *  历史重放零影响（无流式时源不触发）。载荷 = 流式定位对（messageId + 块 index）。 */
+      kind: "thinking_end";
+      messageId: string;
+      index: number;
+    }
   | { kind: "toolcall_start"; messageId: string; index: number; id: string; tool: string; args: string; summary: string }
   | { kind: "toolcall_delta"; messageId: string; index: number; delta: string }
   | { kind: "toolcall_status"; messageId: string; toolCallId: string; status: ToolCallStatus; summary?: string; output?: string; outputTruncated?: boolean }

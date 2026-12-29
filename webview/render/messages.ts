@@ -1089,6 +1089,24 @@ class ThinkingBlockView extends BlockView implements StreamTextHost, FlowTickSub
     }
   }
 
+  /**
+   * Issue #194（批 P4）：思考结束提前定格（thinking_end 流式事件直达——pi 思考实际结束时
+   * 即收口，不等整条消息 message_final；主受益窗 = 思考后接工具执行的数分钟空窗）。定格
+   * 三面：①计时停表 + frozenMs 结算（freezeTiming 幂等：已 frozenMs 判据在位——终稿
+   * finalize/收养路径再调零副作用；旧宿主不发 thinking_end 时终稿兑底原语义保持）；
+   * ②完成词形「思考了 N 秒」常驻 + 呼吸/流式黄摘除 + snippet 首行摘要（applyFinalPresentation
+   * 终稿面共源——文本面取流式累计，终稿 message_final 权威覆盖/#149 收养比对零重放）；
+   * ③#181 自动收回提前兑现（userExpandedLive 在位 → 无条件收回[带动画]；未展开零动作；
+   * isLive 随定格翻 false——块内跟随/置位面自然停止，完成后重展开 = 历史语义置顶）。
+   * 无时源（历史重放——isLive 恒否）零动作零词形；重复调用幂等。
+   */
+  endThinkingEarly(): void {
+    if (!this.isLive()) return; // 幂等：已定格/无时源（历史重放）零动作
+    this.freezeTiming();
+    this.stream.forceFlush(); // 尾段悬挂渲染落地（收养路径 matchesFinalBlock 同款纪律）
+    this.applyFinalPresentation(this.stream.currentText);
+  }
+
   appendDelta(delta: string): void {
     this.charCount += delta.length; // Issue #164：流式增量计数（不重扫全量）
     this.charSmooth.setTarget(this.charCount); // Issue #176：权威目标到达（突发增量——显示值分窝追赶）
@@ -1784,6 +1802,19 @@ export class MessageView {
       return created;
     });
     if (view instanceof ThinkingBlockView) view.appendDelta(delta);
+  }
+
+  /**
+   * Issue #194（批 P4）：thinking_end 流式消费入口（宿主翻译转发——pi 思考实际结束信号）：
+   * 定位既有 ThinkingBlockView 提前定格（endThinkingEarly：freezeTiming 幂等[已 frozenMs
+   * 判据] + #181 自动收回提前兑现——不等整条消息 message_final）。视图缺席（迟到/乱序/
+   * index 未建/已终稿重放重建）零动作——message_final 终稿兑底路径保持（旧宿主零回退）；
+   * 迟到 delta 泵内 FIFO 后至零破坏（appendDelta 与定格面正交——文本照常落）。历史重放
+   * 无流式时源不触发本入口（isLive 恒否零动作）。
+   */
+  thinkingEnd(index: number): void {
+    const view = this.blocks.get(index);
+    if (view instanceof ThinkingBlockView) view.endThinkingEarly();
   }
 
   toolcallStart(index: number, toolCallId: string, toolName: string, args: string, summary: string): void {

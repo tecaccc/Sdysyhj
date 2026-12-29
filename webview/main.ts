@@ -2761,6 +2761,16 @@ function handleHostMessage(raw: unknown): void {
       renderPump.enqueue({ kind: "thinking_delta", messageId: msg.messageId, index: msg.index, delta: msg.delta });
       break;
     }
+    case "thinking_end": {
+      // Issue #194（批 P4）：thinking_end 流式事件接入（宿主翻译转发）——直达流式视图
+      // 消费面（低频块级事件：每思考块恰一次，非 delta 热路径；不经渲染事件泵——泵
+      // RenderPumpAction 面零扩容[renderPump.ts 写域外，事件泵零感知]，先序 delta 泵内
+      // FIFO 后至零破坏[appendDelta 与定格面正交]）。迟到（message_final 已派发 →
+      // streamingViews 已出册）零动作——终稿路径已定格，兑底语义幂等；旧宿主不发
+      // 本事件时 finalize 既有路径原语义保持（验收 4 兑底面）。
+      streamingViews.get(msg.messageId)?.thinkingEnd(msg.index);
+      break;
+    }
     case "toolcall_start": {
       renderPump.enqueue({ kind: "toolcall_start", messageId: msg.messageId, index: msg.index, id: msg.id, tool: msg.tool, args: msg.args, summary: msg.summary });
       break;

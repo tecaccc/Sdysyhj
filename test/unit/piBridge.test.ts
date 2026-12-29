@@ -1668,3 +1668,64 @@ describe("Issue #79 用量全量捕获与透出（usage_info.usage 扩容；成�
     expect(usageFrames(events)).toHaveLength(0); // 零 usage_info 派发（捕获面未变）
   });
 });
+
+// ---------- Issue #194（批 P4）：thinking_end 翻译转发（思考结束信号前移——TASK-091） ----------
+
+describe("Issue #194（批 P4）：thinking_end 翻译转发（思考结束信号前移）", () => {
+  it("① 流式 thinking 块 thinking_end → 转发 thinking_end {messageId,index}（pi text_end 同族块终界；终稿 message_final 照常兜底）", async () => {
+    const { bridge, fakes, events } = makeBridge();
+    await bridge.start();
+    const fake = fakes[0];
+    await bridge.sendPrompt("hi");
+    fake.emit({ type: "agent_start" });
+    fake.emit({ type: "message_start", message: { role: "assistant", content: [], stopReason: "pending" } });
+    const streamStart = events.find((e) => e.kind === "stream_start") as { messageId: string };
+    fake.emit({ type: "message_update", assistantMessageEvent: { type: "thinking_start", contentIndex: 0 } });
+    fake.emit({ type: "message_update", assistantMessageEvent: { type: "thinking_delta", contentIndex: 0, delta: "思考" } });
+    fake.emit({ type: "message_update", assistantMessageEvent: { type: "thinking_end", contentIndex: 0, content: "思考" } });
+    const endEvents = events.filter((e) => e.kind === "thinking_end");
+    expect(endEvents).toHaveLength(1); // 恰一次转发（重复/噪声零叠加）
+    expect(endEvents[0]).toMatchObject({ messageId: streamStart.messageId, index: 0 }); // 流式定位对（宿主单源 id + 块 index）
+    // 终稿兜底照常（thinking_end 前移不取代 message_final——webview 幂等定格 + 权威重建）
+    fake.emit({
+      type: "message_end",
+      message: { role: "assistant", content: [{ type: "thinking", thinking: "思考" }], stopReason: "stop", timestamp: 1 },
+    });
+    expect(kinds(events)).toContain("message_final");
+  });
+
+  it("② 无流式在位消息 → 零转发（message_update 早退守卫——历史重放/迟到事件零噪音）", async () => {
+    const { bridge, fakes, events } = makeBridge();
+    await bridge.start();
+    events.length = 0;
+    fakes[0].emit({ type: "message_update", assistantMessageEvent: { type: "thinking_end", contentIndex: 0 } });
+    expect(kinds(events)).not.toContain("thinking_end");
+  });
+
+  it("③ 非 thinking 块索引（text 块终界事件）→ 零转发（翻译面严格限定 thinking 域——范围锚）", async () => {
+    const { bridge, fakes, events } = makeBridge();
+    await bridge.start();
+    const fake = fakes[0];
+    await bridge.sendPrompt("hi");
+    fake.emit({ type: "agent_start" });
+    fake.emit({ type: "message_start", message: { role: "assistant", content: [], stopReason: "pending" } });
+    fake.emit({ type: "message_update", assistantMessageEvent: { type: "text_start", contentIndex: 0 } });
+    fake.emit({ type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "正文" } });
+    fake.emit({ type: "message_update", assistantMessageEvent: { type: "thinking_end", contentIndex: 0 } }); // text 块索引误配形态
+    expect(kinds(events)).not.toContain("thinking_end"); // 块型守卫拦截
+  });
+
+  it("④ text_end 同族对照：text_end 零转发（本批翻译面 = thinking_end 单点——范围锚留痕）", async () => {
+    const { bridge, fakes, events } = makeBridge();
+    await bridge.start();
+    const fake = fakes[0];
+    await bridge.sendPrompt("hi");
+    fake.emit({ type: "agent_start" });
+    fake.emit({ type: "message_start", message: { role: "assistant", content: [], stopReason: "pending" } });
+    fake.emit({ type: "message_update", assistantMessageEvent: { type: "text_start", contentIndex: 0 } });
+    fake.emit({ type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "正文" } });
+    fake.emit({ type: "message_update", assistantMessageEvent: { type: "text_end", contentIndex: 0, content: "正文" } });
+    expect(kinds(events)).toContain("text_delta");
+    expect(kinds(events)).not.toContain("thinking_end"); // text_end 不入本批翻译面（HostToWebview 无对应成员）
+  });
+});
