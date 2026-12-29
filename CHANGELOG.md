@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.55 — CSS 规范域批 P1 三连(#186/#187/#192)
+
+- **交互控件形态统一规范**(#186,三条规范人类确认口径零偏离):胶囊 999px 全量退役→--sd-radius-sm(14 面)+零圆角补齐(9 面)+盘层八规则退役(idle 透明底/running error 红呼吸保留)+次级钮 ghost 化八面+文字 chips 细描边六面
+- **输入面状态规范**(#187,人类确认):中性纸面底 --sd-input-surface(token 派生零字面色值——vscode-input-background 三层链;暗色主题不炸白)+灰阶描边+柔焦环 --sd-focus-ring
+- **[BUG] 内联 code 撑壳**(#192,人类报障 DevTools 取证):overflow-wrap: anywhere+max-width 100%+#app-shell overflow-x hidden 兜底(#103 横轴防护缺口补齐)+同类面七组审计清单
+- token 退役 7(--sd-disc-*/--sd-chip-bg/--sd-chip-border/--sd-btn-secondary 族)/新增 2/豁免 2(退役注记节+复活须新 Issue)
+- +30 例;重锚 10 文件(断言语义重锚非放宽;visual-spacing 值域哨兵正则收严)
+- 追溯:任务单 TASK-088;核验 report-batchP1-t186-192 PASS(r38;变异 9 轮全红全还原含 M6 字面色值注入;concat 守恒 144542 字节逐字节等价;media/main.css 语义级全等价定性;src 零触碰亲证——两次 403/429 瞬断 resume 续跑收口)
+
 ## 0.1.54 — 计量+组卡域批 O3 双连·8 张队列全清(#178/#185)
 
 - **计量表秒表化**(#178,人类 12-25 指令):运行期按实测速率连续走秒(速率外推单源纯函数+追赶外推共乘单帧环+静止零开销/隐藏冻结)+权威校正(外推基点重定不回跳;超 Shoot 回落 snap)+防虚增三纪律(null 不外推/30s 停摆/封顶包络)+语义纪律(视觉三属性外推;valuetext/title/信息卡恒权威)
