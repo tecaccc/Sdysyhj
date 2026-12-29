@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.58 — 人类报障双连批 P4(#193/#194)
+
+- **[BUG] @ 文件菜单新文件不出现**(#193,人类报障):文件系统 watcher 增量通道(createFileSystemWatcher 三事件→300ms debounce 风暴合并→pushFileList 重推;排除集段级过滤;dispose 清场零残留;打开组既有通道零变化)
+- **[BUG] 思考停止后计时不停+窗口不收回**(#194,人类报障):thinking_end 翻译单点+协议成员(HostToWebview 32→33,流式事件族)+endThinkingEarly 提前定格(freezeTiming 幂等;自动收回提前触发——工具执行空窗主受益;message_final 终稿兜底)
+- +29 例;变异 9 向 18 红(研发)+自创 2 向(含 watcher dispose R-91 家族防线)
+- 追溯:任务单 TASK-091;核验 report-batchP4-t193-194 PASS(r41;HostToWebview 33 python 亲数;对抗回归 371 例;src 三文件授权面完全一致;429 瞬断 resume 零降质)
+
 ## 0.1.57 — 聚合时机前移批 P3 收官单件(#191)·7 张队列全清
 
 - **流式期工具组卡聚合时机前移**(#191,人类定夺 B+两轮追加指令):收拢点从轮 finalize 前移至 tool_execution_start(宿主既有事件,每工具恰一次;事件即事实,收拢后永不回退平铺);dispositions 冻结面前移(基础面判据「块类型+未手动展开」;status 后到组卡内就地刷新);thinking 折入分界(中间轮折入置工具卡上方——177 条数据亲证 151/151 轮位天然分界;终轮零新规则);终稿面五函数判据零漂移(#89/#185 回归面零变化)
