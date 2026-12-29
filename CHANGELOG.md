@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.56 — @文件树+动画域批 P2 三连(#188/#189/#190)
+
+- **工具卡高度动画**(#188,#181 机制泛化):animateDetailsHeight 家族(animateThinkingHeight 改薄包装+animateToolcardHeight);max-height 0↔scrollHeight 形态;单卡+组卡双消费面;userExpanded/分组豁免/#185 记忆/ARIA 全零变化
+- **@ 文件选择弹层树形化**(#189,ABC 三点人类确认):工作区组建树(默认全折叠仅根层)+树过滤(匹配保留+祖先链自动展开+非匹配隐藏+清空回树)+键盘协议(→/← 展开折叠)+打开组扁平保持+Material 图标树行消费
+- **Material 文件图标集打包**(#190,改道方案人类确认):gen-file-icons.mjs 生成器(fail-fast 校验)+fileIcons.ts 产物(164 键/102 glyph);material-icon-theme 5.41.0 devDep(授权链=#128 先例同构;仅构建期,运行时零依赖零 CDN)
+- +25 例;重锚 7 文件;门禁全绿 1477/48/tsc 0
+- 追溯:任务单 TASK-089;核验 report-batchP2-t188-190 PASS(r39;生成器沙箱复现 md5 逐字节一致+102 glyph 零不一致亲证;变异 11 轮全红全复原含自创 5;src 零触碰;三次上游瞬断 resume+P-23 人类指示跳过全程零降质)
+
 ## 0.1.55 — CSS 规范域批 P1 三连(#186/#187/#192)
 
 - **交互控件形态统一规范**(#186,三条规范人类确认口径零偏离):胶囊 999px 全量退役→--sd-radius-sm(14 面)+零圆角补齐(9 面)+盘层八规则退役(idle 透明底/running error 红呼吸保留)+次级钮 ghost 化八面+文字 chips 细描边六面
