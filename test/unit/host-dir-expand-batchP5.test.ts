@@ -1,21 +1,27 @@
-// Issue #196（批 P5 人类反馈②）@ 文件树文件夹选择宿主面单测：@dir/ 目录引用发送时
-// 宿主展开为直属文本文件集组帧（方案①——pi RPC 不扩展 @token 亲证在案）。
-// 断言面（Issue #196 正文验收 2/3 映射 + 纯函数单测锚定）：
-//   ① 纯函数 expandDirectoryReferencesInText：直属一层展开（非递归）+ 二进制排除 +
-//      尺寸上限 + 空集/不存在原样保留 + 多引用并存 + 字典序确定性；
-//   ② ChatPanel 发送链路：prompt 文本 @dir/ 引用 → 展开后 sendPrompt（FakeRpcClient
-//      .prompts 断言缝——真实临时工作区目录文件面）；
-//   ③ 语义边界：非引用目录 token（无闭合空格——浏览态）零展开；普通文件 @a.ts 零
-//      干扰；imagePaths 拼接链（Issue #171 既有）与目录展开叠加序。
+// Issue #203（微批快验通道）@ 文件树文件夹引用发送面单测：@dir/ 目录引用发送时
+// **原文透传**（零展开——pi 收到原文 token）。#196 批 P5 的宿主展开组帧（方案①）被
+// 人类口径修正退役：实测支撑 = pi read 对目录 EISDIR（真进程亲证）→ 模型可自转
+// bash ls，路径直发即可闭环，宿主零干预。
+// 断言面（Issue #203 正文验收映射）：
+//   ① 发送链路：prompt 文本 @dir/ 引用 → sendPrompt 收到**原文** token（FakeRpcClient
+//      .prompts 断言缝——含 @dir/ 字面，零展开零吞）；
+//   ② 语义边界：普通文件 @a.ts 零干扰；imagePaths 拼接链（Issue #171 既有）与
+//      直发透传叠加序；插话（running 态）路径同透传；
+//   ③ 退役锄（源码面负锚）：chatPanel 可执行源零 expandDirectoryReferencesInText /
+//      DIRECTORY_EXPAND_BINARY_EXTENSIONS / DIRECTORY_EXPAND_MAX_FILE_BYTES /
+//      DIRECTORY_REFERENCE_PATTERN 命中——#196 展开面全退役（回退即红）。
 // P-10 变异自证红点锚定（/tmp 备份→变异→定向跑→还原，结果留痕
-//   docs/tasks/TASK-092-batchP5-brandfix.md §2）：变异 1「展开退役（原样透传）」→ ①② 红；
-//   变异 2「深度改递归」→ ① 递归例红。
+//   docs/tasks/TASK-092-batchP5-brandfix.md §2 与本单 TASK-093-micro203-dirpass.md）：
+//   #203 变异「展开复活（透传改回展开）」→ ① 例红。
+// 【#203 重锚归因】本文件原锚 #196 展开语义（① 纯函数六例 + ② 展开断言四例）——
+//   Issue #203 人类口径最小修正后全部改锚透传语义：纯函数已随实现面退役，① 组
+//   退役锄锚（源码零命中）承接死代码零残留判据，② 组断言原文含 @dir/。
 
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { ChatPanel, expandDirectoryReferencesInText } from "../../src/panel/chatPanel";
+import { ChatPanel } from "../../src/panel/chatPanel";
 import { PiBridge } from "../../src/bridge/piBridge";
 import type { HostToWebview } from "../../src/panel/messages";
 import { FakeRpcClient } from "../helpers/fake-rpc-client";
@@ -32,77 +38,32 @@ const flush = async () => {
   await new Promise((resolve) => setTimeout(resolve, 15));
 };
 
-/** 纯函数目录读取注入缝（in-memory 目录模型——确定性零 fs 依赖）。 */
-interface Entry {
-  name: string;
-  /** 缺省 = true（文件条目简写）；目录条目显式 false。 */
-  isFile?: boolean;
-  size?: number;
+// ---------- ③ 退役锄（#196 展开面源码零命中——死代码零残留判据） ----------
+
+/** import.meta.url 字符串归一（fileURLToPath 品牌检查不兼容先例——file-menu 同口径）。 */
+function fileUrlToDir(u: string): string {
+  let p = decodeURIComponent(u.replace(/^file:\/\//, ""));
+  if (/^\/[A-Za-z]:\//.test(p)) p = p.slice(1);
+  return p.replace(/\/[^/]*$/, "");
 }
-const dirModel = (dirs: Record<string, Entry[] | null>): ((dir: string) => ReadonlyArray<Entry> | null) => {
-  const read = (dir: string): ReadonlyArray<Entry> | null => {
-    const entries = dirs[dir];
-    if (entries === undefined || entries === null) return null;
-    // 缺省 isFile = true（文件条目简写形态；目录条目显式 isFile: false）
-    return entries.map((e) => ({ name: e.name, isFile: e.isFile ?? true, size: e.size ?? 100 }));
-  };
-  return read;
-};
+const rootDir = path.join(fileUrlToDir(import.meta.url), "..", "..");
+const readSource = (rel: string): string => fs.readFileSync(path.join(rootDir, rel), "utf8");
 
-describe("Issue #196 ① 纯函数：目录引用展开（直属一层 + 文本过滤 + 兑底保留）", () => {
-  it("①-1 直属一层展开（非递归）：@src/ → 直属文件集引用序列（子目录不展开）", () => {
-    const read = dirModel({
-      "src/": [
-        { name: "b.ts" },
-        { name: "a.md" },
-        { name: "sub", isFile: false }, // 子目录（一层外——不展开不引用）
-      ],
-    });
-    const out = expandDirectoryReferencesInText("帮我看 @src/ ", read);
-    // 字典序确定性（a.md < b.ts）；子目录 sub 不入集（深度 = 一层）
-    expect(out).toBe("帮我看 @src/a.md @src/b.ts ");
+describe("Issue #203 ③ 退役锄：#196 宿主展开面全退役（源码零命中——回退即红）", () => {
+  it("③-1 chatPanel 源码零展开面：纯函数 + 常量族 + fs 注入面全零命中", () => {
+    const src = readSource("src/panel/chatPanel.ts");
+    expect(src).not.toContain("expandDirectoryReferencesInText");
+    expect(src).not.toContain("DIRECTORY_REFERENCE_PATTERN");
+    expect(src).not.toContain("DIRECTORY_EXPAND_BINARY_EXTENSIONS");
+    expect(src).not.toContain("DIRECTORY_EXPAND_MAX_FILE_BYTES");
+    expect(src).not.toContain("expandDirectoryReferences");
   });
 
-  it("①-2 二进制排除 + 尺寸上限：图像/压缩/字体成员出列 + 超限跳过", () => {
-    const read = dirModel({
-      "assets/": [
-        { name: "logo.png", size: 1024 }, // 图像二进制 → 排除
-        { name: "doc.md", size: 100 }, // 文本 → 收
-        { name: "big.txt", size: 600 * 1024 }, // 超过 512KB 上限 → 跳过
-        { name: "no-ext", size: 50 }, // 无扩展名未知面 → 按文本收（保守白名单判定）
-      ],
-    });
-    const out = expandDirectoryReferencesInText("@assets/ ", read);
-    expect(out).toBe("@assets/doc.md @assets/no-ext ");
-  });
-
-  it("①-3 空集/不存在/不可读 → 原样保留 token（零静默丢失——模型可自行浏览）", () => {
-    const read = dirModel({ "empty/": [], "gone/": null });
-    expect(expandDirectoryReferencesInText("看 @empty/ ", read)).toBe("看 @empty/ ");
-    expect(expandDirectoryReferencesInText("看 @gone/ ", read)).toBe("看 @gone/ ");
-  });
-
-  it("①-4 全二进制目录 → 空集同兑底（原样保留）", () => {
-    const read = dirModel({ "imgs/": [{ name: "a.png" }, { name: "b.jpg" }] });
-    expect(expandDirectoryReferencesInText("@imgs/ ", read)).toBe("@imgs/ ");
-  });
-
-  it("①-5 多引用并存 + 普通文件引用零干扰 + 非引用目录 token（无闭合空格）零展开", () => {
-    const read = dirModel({
-      "a/": [{ name: "x.ts" }],
-      "b/": [{ name: "y.md" }],
-    });
-    const out = expandDirectoryReferencesInText("@a/ 和 @b/ 与 @a/x.ts 直达", read);
-    expect(out).toBe("@a/x.ts 和 @b/y.md 与 @a/x.ts 直达");
-    // 浏览态目录 token（尾 / 后无空格定界——串中非引用形态）不误展开
-    const browse = expandDirectoryReferencesInText("@src/pa", read); // @src/pa 无尾 / 定界
-    expect(browse).toBe("@src/pa"); // 零展开（非目录引用形态）
-  });
-
-  it("①-6 串尾/行首定界（@dir/ 在串尾也命中——选中插入后即发送的常见形态）", () => {
-    const read = dirModel({ "src/": [{ name: "main.ts" }] });
-    expect(expandDirectoryReferencesInText("@src/", read)).toBe("@src/main.ts ");
-    expect(expandDirectoryReferencesInText("前文 @src/", read)).toBe("前文 @src/main.ts ");
+  it("③-2 发送链路直发回归：case \"prompt\" 无展开调用（sendPrompt 直传 text）", () => {
+    const src = readSource("src/panel/chatPanel.ts");
+    // 展开调用退役 + 直传形态在位（锚点：sendPrompt(text) 直发——imagePaths 拼接后零展开）
+    expect(src).toContain("await this.bridge.sendPrompt(text, msg.mode)");
+    expect(src).not.toContain("await this.bridge.sendPrompt(expanded");
   });
 });
 
@@ -118,7 +79,7 @@ beforeAll(() => {
   (vscodeStub.workspace as { workspaceFolders?: Array<{ uri: { fsPath: string } }> }).workspaceFolders = [
     { uri: { fsPath: workDir } },
   ];
-  // 真实目录文件面（宿主 fs 读取路径——与纯函数 in-memory 面互补）
+  // 真实目录文件面（若展开复活，这些文件即为展开产物——断言「未出现」即红）
   fs.mkdirSync(path.join(workDir, "src"), { recursive: true });
   fs.mkdirSync(path.join(workDir, "src", "nested"), { recursive: true });
   fs.writeFileSync(path.join(workDir, "src", "main.ts"), "export {};\n");
@@ -163,7 +124,7 @@ beforeAll(() => {
     },
     onDidReceiveMessage: (cb: (raw: unknown) => void): { dispose(): void } => {
       hostHandler = cb;
-      return { dispose(): void {} };
+      return { dispose: () => undefined };
     },
   };
   panel.resolveWebviewView({ webview: fakeWebview } as never);
@@ -178,6 +139,8 @@ afterAll(() => {
 
 afterEach(() => {
   client.prompts.length = 0;
+  client.steers.length = 0;
+  client.followUps.length = 0;
 });
 
 const dispatch = async (raw: unknown): Promise<void> => {
@@ -191,34 +154,36 @@ const settleRun = async (): Promise<void> => {
   await flush();
 };
 
-describe("Issue #196 ② 发送链路：@dir/ 引用 → 直属文本文件集组帧（FakeRpcClient 断言缝）", () => {
-  it("②-1 @src/ 引用 → sendPrompt 收到展开后的直属文本文件序列（二进制排除 + 一层深度）", async () => {
+describe("Issue #203 ② 发送链路：@dir/ 引用 → 原文透传（FakeRpcClient 断言缝）", () => {
+  it("②-1 @src/ 引用 → sendPrompt 收到原文 token（零展开——含 @dir/ 字面，直属文件名零混入）", async () => {
     await dispatch({ kind: "prompt", text: "帮我审 @src/ ", mode: "auto" });
     await settleRun();
     expect(client.prompts.length).toBeGreaterThanOrEqual(1);
     const last = client.prompts[client.prompts.length - 1];
-    // 直属一层：main.ts + util.ts（字典序）；nested/ 子目录不展开（深度一层）；logo.png
-    // 二进制排除（「仅收文本可读」保守口径——总调度代答裁决留痕）
-    expect(last.message).toBe("帮我审 @src/main.ts @src/util.ts"); // 尾空格经 piBridge sendPrompt trim（既有语义）
+    // 原文透传：token 原样在位（尾空格经 piBridge sendPrompt trim——既有语义）
+    expect(last.message).toBe("帮我审 @src/");
+    // 零展开：直属文件名/子目录/二进制排除面全部零混入（展开复活即红）
+    expect(last.message).not.toContain("@src/main.ts");
+    expect(last.message).not.toContain("@src/util.ts");
     expect(last.message).not.toContain("nested");
     expect(last.message).not.toContain("logo.png");
   });
 
-  it("②-2 普通文件引用零干扰（@a.ts 单文件引用不经目录展开——既有 @file 语义保持）", async () => {
+  it("②-2 普通文件引用零干扰（@src/main.ts 单文件引用原样直达——既有 @file 语义保持）", async () => {
     await dispatch({ kind: "prompt", text: "看 @src/main.ts 细节", mode: "auto" });
     await settleRun();
     const last = client.prompts[client.prompts.length - 1];
-    expect(last.message).toBe("看 @src/main.ts 细节"); // 零展开（无尾 / 目录形态）
+    expect(last.message).toBe("看 @src/main.ts 细节"); // 原样直达（零处理——直发语义统一）
   });
 
-  it("②-3 不存在目录 → 原样保留（发送链路零吞——模型可见原引用自行兜底）", async () => {
+  it("②-3 不存在目录引用 → 原样透传（零吞零展开——模型收到原 token 自行兜底）", async () => {
     await dispatch({ kind: "prompt", text: "查 @ghost/ ", mode: "auto" });
     await settleRun();
     const last = client.prompts[client.prompts.length - 1];
-    expect(last.message).toBe("查 @ghost/"); // 尾空格 trim（原 token 原样保留零吞）
+    expect(last.message).toBe("查 @ghost/"); // 尾空格 trim（原 token 原样透传零吞）
   });
 
-  it("②-4 imagePaths 拼接链叠加（Issue #171 既有通道 + 目录展开共存序）", async () => {
+  it("②-4 imagePaths 拼接链叠加（Issue #171 既有通道 + 透传共存序）", async () => {
     await dispatch({
       kind: "prompt",
       text: "分析 @src/ ",
@@ -226,7 +191,35 @@ describe("Issue #196 ② 发送链路：@dir/ 引用 → 直属文本文件集�
       imagePaths: ["/tmp/img-a.png"],
     });
     const last = client.prompts[client.prompts.length - 1];
-    // 目录展开先于 imagePaths 拼接（case prompt 内序：text 展开 → imagePaths 尾拼）
-    expect(last.message).toBe("分析 @src/main.ts @src/util.ts \n@/tmp/img-a.png"); // trim 后拼接形态（imagePaths 尾拼保持）
+    // 原文 token 原样 + imagePaths 尾拼（case prompt 内序：text 组装 → imagePaths 尾拼 → 直发）
+    expect(last.message).toBe("分析 @src/ \n@/tmp/img-a.png"); // trim 后拼接形态（imagePaths 尾拼保持）
+  });
+
+  it("②-5 多目录引用并存 → 全部原文透传（@a/ 与 @b/ 序保持零重组）", async () => {
+    await settleRun(); // 前例②-4 未 settle（running 态）——归位后走正常链路
+    await dispatch({ kind: "prompt", text: "对比 @a/ 和 @b/ 两个目录", mode: "auto" });
+    await settleRun();
+    const last = client.prompts[client.prompts.length - 1];
+    expect(last.message).toBe("对比 @a/ 和 @b/ 两个目录"); // 双 token 原序原位（零重组零展开）
+  });
+
+  it("②-6 running 态插话路径同透传（steer 队列收到原文——展开退役不分支路径）", async () => {
+    await dispatch({ kind: "prompt", text: "首轮运行中 @src/ 待插话", mode: "auto" });
+    // 未 settle：runState 保持 running → 后续 prompt 走插话队列（steer）
+    await dispatch({ kind: "prompt", text: "插话 @src/ 补充", mode: "auto" });
+    await flush();
+    // 直发与插话两路径文本必须都原文透传（展开面退役 = 全路径退役）
+    expect(client.steers).toContain("插话 @src/ 补充");
+    expect(client.steers.some((t) => t.includes("@src/main.ts"))).toBe(false); // 零展开
+    await settleRun();
+  });
+
+  it("②-7 webview chip 交互产物直发（@dir/ chip 插入形态 `@src/ ` 发送——语义回归 #196 交互面）", async () => {
+    // chip 交互零变化（#196 交互面保持）：Enter 选中目录 → 插入 `@src/ ` 闭合空格形态；
+    // 发送该形态 → 原文透传（闭合空格经 trim——交互产物直发闭环）
+    await dispatch({ kind: "prompt", text: "看下 @src/ 这个目录", mode: "auto" });
+    await settleRun();
+    const last = client.prompts[client.prompts.length - 1];
+    expect(last.message).toBe("看下 @src/ 这个目录"); // 串中 @dir/ token 原样（零替换）
   });
 });
