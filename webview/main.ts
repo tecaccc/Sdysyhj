@@ -2337,8 +2337,8 @@ function animateTreeExpand(treeGroup: HTMLElement, targets: ReadonlySet<string>)
  * 选中插入（@token 整段替换，行内引用单载体）：文件项（group 既有 + Issue #189 tree-file
  * 同语义）→ token 替换为 `@` + 相对路径 + 空格（光标归位尾后，与既有插入终态同形）；
  * 目录项（dir 既有浏览态 + tree-dir 树行）→ Issue #196 批 P5 语义分双轨：asReference
- * = true（Enter 通道）→ `@` + 目录路径（尾 /）+ 闭合空格（菜单关——发送时宿主直发(#203 透传口径)为
- * 直属文本文件集组帧）；asReference = false（mousedown 缺省）→ 续浏览不闭合（tree-dir
+ * = true（Enter 通道）→ `@` + 目录路径（尾 /）+ 闭合空格（菜单关——#203 人类口径：发送侧
+ * 原样透传 @dir/ token 零展开——宿主展开组帧已随微批 TASK-094 退役）；asReference = false（mousedown 缺省）→ 续浏览不闭合（tree-dir
  * 的 mousedown = 展开/折叠独立路径不经本函数；缺省形态仅旧目录浏览态 dir 行命中）。
  * Issue #189：选中语义既有 @file chip 通道零改动（树行同走本单源）。
  * Issue #93（U-02）：行内替换后不再 addAttachChip——sendInput chipPrefix 会把同串再拼
