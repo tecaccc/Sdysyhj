@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.60 — 耗时展示双连批 P6(#198/#199)
+
+- **会话轮耗时秒表**(#198,人类反馈):runElapsed.ts 域体(span#run-elapsed 挂 usage-line 环后——b 载体定夺:与 tok/s 同族信息密度;#107 零回潮)+setRunState 起表/定格(starting 起表→running 流动→终态定格「本轮 Ns」;aborted/error 同定格;下轮清零)
+- **组卡聚合耗时流动**(#199,人类反馈):buildToolGroupCard elapsed 接 createFlowElapsed 共享底座——read() 求和面 Σ(终态 frozenMs+在途 now-startAt) 每拍重算;#D-04 迟到 status 下一拍自然刷新;全终态定格退订;isConnected 自清理 #177 同构
+- createFlowElapsed 共享底座(FlowTickSubscriber 家族第三/四消费面;formatElapsed 单源导出;零新增 setInterval——全域剥注释恰 1 处亲证)
+- +22 例;变异六向 37 红
+- 追溯:任务单 TASK-093;核验 report-batchP6-t198-199 PASS(r43;37 红全数复现+自创三向;视觉计数重锚算术自洽;计时显示族三面同构亲证)
+
 ## 0.1.59 — 人类反馈三连批 P5(#195/#196/#197)
 
 - **[BUG] 文件图标黑白单色**(#195):彩色形态契约(生成器 fill 提取序+218 path 直存品牌色;Material 色板双主题兼容;#128 域零牵连)
