@@ -59,7 +59,7 @@ describe("① package.json 单面板结构断言（还原后契约面）", () =>
       { command: "sdysyhj.renameSession", title: "Rename Session", category: "Sdysyhj" },
       { command: "sdysyhj.switchModel", title: "Switch Model", category: "Sdysyhj" },
       { command: "sdysyhj.switchThinking", title: "Switch Thinking Level", category: "Sdysyhj" },
-      { command: "sdysyhj.sendToPi", title: "Send to Pi", category: "Sdysyhj" },
+      { command: "sdysyhj.sendToPi", title: "发送到 Sdysyhj", category: "Sdysyhj" }, // 【批 P5（#197）】title 中文化 + Sdysyhj 品牌（id 保持不变——破坏性变更留人类裁决；命令基线合法演进归因）
       { command: "sdysyhj.cycleModel", title: "Cycle Model", category: "Sdysyhj" }, // 【批 M2（#136）】合法新增（同款先例：合法新增即基线更新+归因）
       { command: "sdysyhj.openModelsJson", title: "Open pi models.json", category: "Sdysyhj" }, // 【批 M2（#137）】合法新增
     ];

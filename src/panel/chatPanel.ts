@@ -65,6 +65,62 @@ const FILE_WATCHER_DEBOUNCE_MS = 300;
  */
 const FILE_WATCHER_GLOB = "**/*";
 
+// ---------- Issue #196（批 P5）：@dir/ 目录引用发送展开（直属一层文本文件集组帧） ----------
+
+/**
+ * Issue #196：目录引用 token 识别正则（@尾/路径 + 空白/串尾定界消费——选中为引用的
+ * 插入形态 `@src/ ` 闭合空格锚定，定界空白随 token 消费（替换面逐文件引用重建尾空白
+ * ——零双空格残留）；非引用的目录浏览 token（无闭合空白）不命中，浏览语义不受牵连。
+ * 插入面 selectFileMenuItem(asReference=true) 的闭合空格 = 引用形态的可判定判据。
+ */
+const DIRECTORY_REFERENCE_PATTERN = /@(\S+\/)(\s|$)/g; // 尾空白/串尾随 token 消费（替换面重建定界——零双空格）
+
+/**
+ * Issue #196：二进制扩展排除集（目录展开文件集过滤——「仅收文本可读、排除已知二进制」
+ * 保守口径，总调度代答裁决 2026-12-30 人类确认待补）。收录面 = 常见图像/音视频/字体/
+ * 压缩/可执行/字节码族；未知扩展名按文本收（空白名单判定零杜擅）。
+ */
+const DIRECTORY_EXPAND_BINARY_EXTENSIONS: ReadonlySet<string> = new Set([
+  "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "tiff", "avif",
+  "mp3", "mp4", "wav", "avi", "mov", "mkv", "flac", "ogg", "webm",
+  "zip", "tar", "gz", "tgz", "bz2", "xz", "7z", "rar",
+  "exe", "dll", "so", "dylib", "bin", "wasm", "class", "jar", "pyc", "o", "a",
+  "pdf", "woff", "woff2", "ttf", "otf", "eot", "sqlite", "db",
+]);
+
+/**
+ * Issue #196：目录展开文件成员尺寸上限（512KB——与 pi read 工具 50KB 截断同量级的安全
+ * 上限防大文件炸上下文；超限成员静默跳过留原始目录引用兑底）。
+ */
+const DIRECTORY_EXPAND_MAX_FILE_BYTES = 512 * 1024;
+
+/**
+ * Issue #196：目录引用展开纯函数（单测锚定面——文本面替换不依赖 vscode/fs）：
+ * `@src/ ` → 直属一层文本文件集 `@src/a.ts @src/b.md ` 序列（path 拼接保序）；
+ * 目录不存在/非目录/空集（全被二进制过滤/无直属文件）→ 原样保留 token（模型可自行
+ * 浏览——零静默丢失语义）；子目录不再展开（深度 = 一层非递归，嵌套目录可再 @ 选中）。
+ */
+export function expandDirectoryReferencesInText(
+  text: string,
+  readDir: (dir: string) => ReadonlyArray<{ name: string; isFile?: boolean; size?: number }> | null
+): string {
+  return text.replace(DIRECTORY_REFERENCE_PATTERN, (token, dir: string) => {
+    const entries = readDir(dir);
+    if (entries === null) return token; // 目录不存在/不可读 → 原样保留（零杜撰展开面）
+    const files = entries
+      .filter((e) => e.isFile !== false) // 缺省 = 文件（注入面简写形态；目录显式 false）
+      .filter((e) => {
+        const dot = e.name.lastIndexOf(".");
+        const ext = dot > 0 ? e.name.slice(dot + 1).toLowerCase() : "";
+        return !DIRECTORY_EXPAND_BINARY_EXTENSIONS.has(ext);
+      })
+      .filter((e) => (e.size ?? 0) <= DIRECTORY_EXPAND_MAX_FILE_BYTES)
+      .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)); // 字典序（确定性）
+    if (files.length === 0) return token; // 空集 → 原样保留
+    return files.map((e) => `@${dir}${e.name} `).join("");
+  });
+}
+
 // ---------- Issue #136/#137：命令面板模型通道（cycleModel 组合逻辑 + models.json 路径解析） ----------
 
 /**
@@ -421,7 +477,13 @@ export class ChatPanel implements vscode.WebviewViewProvider {
           const text = msg.imagePaths?.length
             ? `${msg.text}\n${msg.imagePaths.map((ip) => `@${ip}`).join(" ")}`
             : msg.text;
-          await this.bridge.sendPrompt(text, msg.mode);
+          // Issue #196（批 P5）：目录引用展开（@dir/ 选中为引用的发送语义——方案①组帧：
+          // pi RPC prompt 消息文本不扩展 @token（亲证 agent-session.js _preparePrompt 仅
+          // 扩 /skill 与 /template，cli.md/rpc.md「RPC mode rejects @file」），目录引用由
+          // 宿主展开为直属文本文件集 @a.ts @b.ts 序列；深度 = 直属一层非递归；仅收文本
+          // 可读、排除已知二进制扩展（保守口径——总调度代答裁决 2026-12-30，人类确认待补））
+          const expanded = await this.expandDirectoryReferences(text);
+          await this.bridge.sendPrompt(expanded, msg.mode);
         }, "发送失败");
         break;
       case "attach_image": {
@@ -1024,6 +1086,34 @@ export class ChatPanel implements vscode.WebviewViewProvider {
     } finally {
       this.fileListPushInFlight = false;
     }
+  }
+
+  /**
+   * Issue #196（批 P5）：prompt 文本目录引用展开（async 包装——fs 目录读取注入纯函数
+   * expandDirectoryReferencesInText；工作区基相对路径拼接为绝对路径读取；目录读取失败
+   * → 纯函数兑底原样保留 token）。发送链路 case "prompt" 消费。
+   */
+  private async expandDirectoryReferences(text: string): Promise<string> {
+    const root = vscode.workspace.workspaceFolders?.[0];
+    const base = root?.uri.fsPath ?? this.cwd;
+    return expandDirectoryReferencesInText(text, (dir) => {
+      try {
+        const entries = fs.readdirSync(path.join(base, dir), { withFileTypes: true });
+        return entries
+          .filter((e) => e.isFile())
+          .map((e) => {
+            let size = 0;
+            try {
+              size = fs.statSync(path.join(base, dir, e.name)).size;
+            } catch {
+              size = Number.MAX_SAFE_INTEGER; // stat 失败按超限处理（静默跳过——零杜撰成员）
+            }
+            return { name: e.name, isFile: true, size };
+          });
+      } catch {
+        return null; // 不存在/非目录/不可读 → 原样保留 token（纯函数兑底）
+      }
+    });
   }
 
   /**

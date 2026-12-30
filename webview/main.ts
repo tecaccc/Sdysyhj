@@ -1671,7 +1671,9 @@ inputEl.addEventListener("keydown", (event) => {
       const node = picked ? fileMenuNodes.find((n) => fileMenuEntryName(n) === picked.name) : undefined;
       if (node) {
         event.preventDefault();
-        selectFileMenuItem(node);
+        // Issue #196（批 P5）：目录行 Enter = 选中为引用（@dir/ 闭合 + 菜单关；总调度代答
+        // 裁决 2026-12-30 人类确认待补）。续浏览由单击承担——browsing/selecting 双通道。
+        selectFileMenuItem(node, true);
       }
       return; // 菜单在开：Enter 恒不发送（高亮空面不可达——状态机 open ⇔ 条目非空）
     }
@@ -1867,9 +1869,9 @@ function resolveFileIcon(path: string, isDir: boolean, expanded: boolean): FileI
   return FILE_NAME_ICONS[base] ?? FILE_EXTENSION_ICONS[base.split(".").pop() ?? ""] ?? DEFAULT_FILE_ICON;
 }
 
-/** Issue #190：文件图标节点（mono 变体：fill=currentColor 随 VS Code 主题前景色自适应；
- *  源视框按需 setAttribute——三档 16/24/32 零归一；尺寸 13——#128 provider 图标同档口径；
- *  aria-hidden 装饰面。渲染逻辑与数据分离（数据 = 生成产物 fileIcons.ts，升级仅重生成）。 */
+/** Issue #190（#195 彩色形态修正）：文件图标节点（path 级 fill 品牌色上色——注册表
+ *  色值内嵌（生成产物），退役 currentColor 统一注入；Material 色板兼顾双主题不派生）；
+ *  三档 16/24/32 零归一；尺寸 13——#128 同档；aria-hidden 装饰面；数据分离仅重生成。 */
 export function fileIconNode(path: string, isDir: boolean, expanded: boolean): Element {
   const icon = resolveFileIcon(path, isDir, expanded);
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -1878,10 +1880,10 @@ export function fileIconNode(path: string, isDir: boolean, expanded: boolean): E
   svg.setAttribute("height", "13");
   svg.setAttribute("aria-hidden", "true");
   svg.setAttribute("focusable", "false");
-  svg.setAttribute("fill", "currentColor");
   for (const p of icon.paths) {
     const el = document.createElementNS("http://www.w3.org/2000/svg", "path");
     el.setAttribute("d", p.d);
+    el.setAttribute("fill", p.fill); // Issue #195：path 级品牌色（源料色直存——非 currentColor）
     svg.appendChild(el);
   }
   return svg;
@@ -2234,8 +2236,8 @@ function renderFileMenu(): void {
     option.className = active ? `cmd-item cmd-item-active${depthClass}` : `cmd-item${depthClass}`;
     option.setAttribute("role", "option");
     if (active) option.setAttribute("aria-selected", "true");
-    // Issue #190：行首 Material 文件图标（#189 树行消费面——生成产物 fileIcons.ts 单源；
-    // mono 契约 fill=currentColor 随主题；aria-hidden 装饰面——行语义由 name 文本承载）。
+    // Issue #190/#195：行首 Material 文件图标（#189 树行消费面——path 级源料品牌色上色；
+    // aria-hidden 装饰面——行语义由 name 文本承载）。
     const icon = document.createElement("span");
     icon.className = "sd-file-icon";
     icon.setAttribute("aria-hidden", "true");
@@ -2332,14 +2334,16 @@ function animateTreeExpand(treeGroup: HTMLElement, targets: ReadonlySet<string>)
 /**
  * 选中插入（@token 整段替换，行内引用单载体）：文件项（group 既有 + Issue #189 tree-file
  * 同语义）→ token 替换为 `@` + 相对路径 + 空格（光标归位尾后，与既有插入终态同形）；
- * 目录项（dir 既有浏览态 + tree-dir 树行）→ token 替换为 `@` + 目录路径（尾 /，不闭合
- * ——续浏览态）。选中后经 updateFileMenu 自源重算（文件项 token 闭合 → 菜单关；目录项
- * → 子项列取）。Issue #189：选中语义既有 @file chip 通道零改动（树行同走本单源）。
+ * 目录项（dir 既有浏览态 + tree-dir 树行）→ Issue #196 批 P5 语义分双轨：asReference
+ * = true（Enter 通道）→ `@` + 目录路径（尾 /）+ 闭合空格（菜单关——发送时宿主展开为
+ * 直属文本文件集组帧）；asReference = false（mousedown 缺省）→ 续浏览不闭合（tree-dir
+ * 的 mousedown = 展开/折叠独立路径不经本函数；缺省形态仅旧目录浏览态 dir 行命中）。
+ * Issue #189：选中语义既有 @file chip 通道零改动（树行同走本单源）。
  * Issue #93（U-02）：行内替换后不再 addAttachChip——sendInput chipPrefix 会把同串再拼
  * 一份（2N 行双载）。@ 选中正文即为载体，与粘贴展开先例（展开 = 原文回输入框 + 撤 chip）
  * 同构单载体；chip 通道保留给无光标语语境（拖放 file_ref(source:"drop")/粘贴折叠/草稿恢复）。
  */
-function selectFileMenuItem(node: FileMenuNode): void {
+function selectFileMenuItem(node: FileMenuNode, asReference = false): void {
   const value = inputEl.value;
   const cursor = inputEl.selectionStart ?? value.length;
   const at = value.slice(0, cursor).lastIndexOf("@");
@@ -2348,8 +2352,9 @@ function selectFileMenuItem(node: FileMenuNode): void {
     return;
   }
   const insertText = fileMenuEntryName(node);
-  // 文件项闭合空格（group + tree-file 同判）；目录项（dir + tree-dir）续浏览不闭合
-  const closing = node.type === "group" || node.type === "tree-file" ? " " : "";
+  // 文件项闭合空格（group + tree-file 同判）；目录项（dir + tree-dir）：Enter 选中为引用
+  // 闭合（Issue #196），mousedown 续浏览不闭合（既有语义）
+  const closing = node.type === "group" || node.type === "tree-file" || asReference ? " " : "";
   // 替换面 = 追踪 token 整段 [at, at+1+word)（光标漂移兑底：点击重定位不改 token 追踪面）
   const tokenEnd = Math.min(at + 1 + mentionWord.length, value.length);
   inputEl.value = value.slice(0, at) + "@" + insertText + closing + value.slice(tokenEnd);

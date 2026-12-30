@@ -9,10 +9,13 @@
 // 方案明示（Material Icon Theme 打包方案 A——宿主 UI 侧结构性不可见，构建期消费源料生成注册
 // 表）+#128 先例同构；仅构建期消费、非运行时依赖（产物入库）。
 // 升级路径 = 改本文件映射表（或依赖版本）后重跑本脚本；生成物头部带「生成文件勿手改」标记。
-// 校验面（fail fast，不静默产出漂移面）：① 每枚 SVG 零 <defs/gradient（mono 契约）；② ≥1
-// path 且 d 非空；③ fill 属性剥离（mono 变体 = fill=currentColor 消费侧统一注入——源料品牌
-// 色全部退役，见 FILE_ICON_MONO_NOTE）；④ 匹配表键与图标文件存在性双向核对；⑤ 产物引用的
-// 每个图标名在 icons/ 目录真实在位（miss 即抛错）。
+// 校验面（fail fast，不静默产出漂移面）：① 每枚 SVG 零 <defs/gradient（扁平填充契约）；② ≥1
+// path 且 d 非空；③ fill 色值提取与校验（Issue #195 彩色形态契约：源料 path 级 fill 属性
+// 逐枚保留进注册表（fill 缺省时回退源料 svg 根级 fill，仍缺省 = "#90a4ae" 中性灰兜底——
+// Material 源料实测：95/102 glyph 全 path 带 fill、7 枚部分 path 缺 fill（svg 根 fill=none
+// 形态的空 path 骨架），色值须匹配 /^#[0-9a-fA-F]{3,8}$/ 字面 hex——非 hex（如 url() 引用）
+// 即抛错）；④ 匹配表键与图标文件存在性双向核对；⑤ 产物引用的每个图标名在 icons/ 目录
+// 真实在位（miss 即抛错）。
 
 import * as fs from "node:fs";
 import * as path from "node:path";
@@ -218,22 +221,44 @@ const DEFAULT_FILE_ICON = "file";
 const DEFAULT_FOLDER_ICON = "folder";
 const DEFAULT_FOLDER_OPEN_ICON = "folder-open";
 
-/** 单枚 SVG 提取 + mono 契约校验；返回 path d 序列（fill 属性全部剥离——源料品牌色退役，
- *  消费侧统一 fill=currentColor 随 VS Code 主题前景色自适应，mono 变体契约）。 */
+/** Issue #195 彩色形态契约：fill 缺省兑底色（Material 源料中性灰 file/folder 同族——
+ *  部分 glyph 存在无 fill 的空 path 骨架（svg 根 fill=none 形态的裁切框），消费侧仍需
+ *  可判定色值；兑底色 = #90a4ae（Material 默认 file 图标源料色——蓝灰中性，双主题可读）。 */
+const FALLBACK_FILL = "#90a4ae";
+
+/** Issue #195 彩色形态契约色值校验：hex 字面（#RGB/#RRGGBB/#RRGGBBAA——SVG paint 字面
+ *  面排陝 url()/currentColor 等引用形态，引用形态需 defs 支撑已被校验面①拦截）。 */
+const HEX_FILL_PATTERN = /^#[0-9a-fA-F]{3,8}$/;
+
+/** 单枚 SVG 提取 + 彩色形态契约校验；返回 path 几何序列（d + fill 源料品牌色逐枚保留——
+ *  Issue #195 修正：#190 期 mono 契约（fill=currentColor 统一注入）剥离了源料品牌色，
+ *  Material 彩色预期被破坏（typescript #0288d1 蓝 / folder-src #4caf50 绿等亲证）；
+ *  修正口径 = fill 属性直存注册表（色值内嵌产物，离线纪律保持——零运行时依赖），消费侧
+ *  fileIconNode 按 path 级 fill 上色。fill 解析序：path 自带 fill → svg 根级 fill →
+ *  FALLBACK_FILL（空骨架 path 兑底）。 */
 function extractPaths(iconName) {
   const file = path.join(pkgRoot, "icons", `${iconName}.svg`);
   if (!fs.existsSync(file)) throw new Error(`missing icon file: ${file}`);
   const text = fs.readFileSync(file, "utf8");
-  if (/<defs|gradient|url\(/.test(text)) throw new Error(`${iconName}: 含 defs/gradient（mono 契约破坏）`);
-  const paths = [...text.matchAll(/<path\b[^>]*>/g)].map((m) => m[0]);
-  if (paths.length === 0) throw new Error(`${iconName}: 零 path`);
-  const ds = [];
-  for (const tag of paths) {
+  if (/<defs|gradient|url\(/.test(text)) throw new Error(`${iconName}: 含 defs/gradient（扁平填充契约破坏）`);
+  const svgRootFill = text.match(/<svg\b[^>]*\sfill="([^"]*)"/)?.[1] ?? null;
+  const pathTags = [...text.matchAll(/<path\b[^>]*>/g)].map((m) => m[0]);
+  if (pathTags.length === 0) throw new Error(`${iconName}: 零 path`);
+  const entries = [];
+  for (const tag of pathTags) {
     const d = tag.match(/\sd="([^"]*)"/);
     if (!d || d[1].length === 0) throw new Error(`${iconName}: path d 缺失/空`);
-    ds.push(d[1]);
+    const ownFill = tag.match(/\sfill="([^"]*)"/)?.[1] ?? null;
+    // fill="none" = 空骨架 path（裁切框/透明占位——changelog/document/log/readme/settings 等源料
+    // 形态亲证）：几何仍在（d 序列渲染零像素）但色值无意义 → 兑底色填充（渲染面无视觉差，
+    // 注册表色值契约保持「逐 path 必有 hex 字面」可判定）。
+    const fill = ownFill !== null && ownFill !== "none" ? ownFill : svgRootFill !== null && svgRootFill !== "none" ? svgRootFill : FALLBACK_FILL;
+    if (!HEX_FILL_PATTERN.test(fill)) {
+      throw new Error(`${iconName}: fill 色值非法（非 hex 字面）: ${fill}`);
+    }
+    entries.push({ d: d[1], fill });
   }
-  return ds;
+  return entries;
 }
 
 /** material-icons.json 匹配表载入（校验面④——映射表值须与官方表键一致，防手滑杜撰图标名）。 */
@@ -302,10 +327,11 @@ const constName = (iconName) => `ICON_${iconName.replace(/-/g, "_").toUpperCase(
 // ---------- 生成 TS ----------
 
 const lines = [];
-lines.push("// 【生成文件——勿手改】Issue #190 文件 Material 图标注册表（FILE_ICONS）。");
-lines.push("// 来源：material-icon-theme@5.41.0（MIT License，Philipp Kief——VS Code 最流行文件图标主题）");
-lines.push("// mono 变体：源料 path d 序列 + viewBox（fill 属性剥离——品牌色退役，消费侧统一");
-lines.push("// fill=currentColor 随 VS Code 主题前景色自适应，mono 契约；128 视框三档 16/24/32 按源视框渲染）。");
+lines.push("// 【生成文件——勿手改】Issue #190 文件 Material 图标注册表（FILE_ICONS）；Issue #195 彩色形态修正。");
+lines.push("// 来源：material-icon-theme@5.41.0（MIT License，Philipp Kief——VS Code 最流行文件图标主题）。");
+lines.push("// 彩色形态：源料 path d 序列 + viewBox + path 级 fill 品牌色逐枚保留（色值内嵌产物——");
+lines.push("// 离线纪律保持零运行时拉取；Material 色板本身兼顾浅/暗双主题可读，直接源料色不派生；");
+lines.push("// 视框三档 16/24/32 按源视框渲染零归一）。");
 lines.push("// 生成命令：npm run gen:file-icons（test/tooling/gen-file-icons.mjs——扩展名/特殊文件名/");
 lines.push("// 专用文件夹三映射表 + 默认图标三态在脚本内；升级 = 改表/依赖后重跑，产物提交入库随 esbuild");
 lines.push("// 打包——零 CDN 零运行时拉取）。授权链：material-icon-theme devDependency 精确版本——Issue");
@@ -314,9 +340,12 @@ lines.push("// 先例同构（仅构建期消费非运行时依赖）。");
 lines.push("// 消费面：fileIconNode(path)（#189 @ 文件树行首图标——webview/main.ts fileMenu 域）；");
 lines.push("// 未命中（未知扩展名/目录名）→ DEFAULT 兜底图标（file/folder/folder-open 三态）。");
 lines.push("");
-lines.push("/** 单 path 几何（d 必有；viewBox = 源视框字面——三档 16/24/32 按源渲染零归一）。 */");
+lines.push("/** 单 path 几何（d 必有；fill = 源料品牌色字面 hex——path 自带 fill → svg 根");
+lines.push(" *  fill → #90a4ae 中性灰兑底序（Issue #195 彩色形态契约）；viewBox = 源视框字面");
+lines.push(" *  ——三档 16/24/32 按源渲染零归一）。 */");
 lines.push("export interface FileIconPath {");
 lines.push("  readonly d: string;");
+lines.push("  readonly fill: string;");
 lines.push("}");
 lines.push("");
 lines.push("/** 单图标几何集（viewBox + path 序列——多 path 分层 glyph 如 python 双层）。 */");
@@ -326,12 +355,12 @@ lines.push("  readonly paths: ReadonlyArray<FileIconPath>;");
 lines.push("}");
 lines.push("");
 for (const iconName of [...byIcon.keys()].sort()) {
-  const ds = byIcon.get(iconName);
+  const entries = byIcon.get(iconName);
   const vb = viewBoxOf.get(iconName);
   lines.push(`const ${constName(iconName)}: FileIcon = {`);
   lines.push(`  viewBox: ${JSON.stringify(vb)},`);
   lines.push("  paths: [");
-  for (const d of ds) lines.push(`    { d: ${JSON.stringify(d)} },`);
+  for (const p of entries) lines.push(`    { d: ${JSON.stringify(p.d)}, fill: ${JSON.stringify(p.fill)} },`);
   lines.push("  ],");
   lines.push("};");
   lines.push("");

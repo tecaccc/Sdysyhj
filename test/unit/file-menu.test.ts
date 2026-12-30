@@ -377,13 +377,31 @@ describe("Issue #76 ④ 目录语义（尾 / 浏览态 + ./ 根语义）", () =>
     expect(paths).not.toContain("panel/"); // 非根级子项不列
   });
 
-  it("④-4 选中目录项 → 续浏览不闭合（无尾空格 + 菜单保持开 + 子项列取）", () => {
+  it("④-4 【批 P5/#196 重锚】Enter 目录项 = 选中为引用（闭合空格 + 菜单关——续浏览由单击承担）", () => {
+    // 【#196 重锚归因】原断言锚定「Enter 续浏览不闭合」——Issue #196（批 P5）交互形态
+    // 经总调度代答裁决 2026-12-30（人类确认待补）：目录行 Enter = 选中为引用（@dir/ 闭合
+    // 空格 + 菜单关——发送时宿主展开直属文本文件集）；续浏览通道由 mousedown 承担（单击
+    // 目录项 → 选中续列子项，既有语义保持——下方 ④-4b 断言）。重锚语义不减：Enter 引用
+    // 终态 + 单击续浏览双通道各有断言。
     pushFileList(OPEN, WORKSPACE);
     typeTo("@./"); // 根语义列根级子项（目录优先）
     const active = fileMenuEl().querySelector(".cmd-item-active");
     expect(active?.getAttribute("title")).toBe("src/"); // 首项 = 首个根级目录（高亮重置面）
     pressKey("Enter");
-    expect(inputEl().value).toBe("@src/"); // 尾 / 续浏览、无闭合空格
+    expect(inputEl().value).toBe("@src/ "); // 尾 / 引用 + 闭合空格（Issue #196 选中为引用）
+    expect(fileMenuEl().hidden).toBe(true); // 菜单关（引用形态 token 闭合）
+  });
+
+  it("④-4b 【批 P5/#196】单击目录项 → 续浏览保持（无闭合空格 + 子项列取——browsing 双通道）", () => {
+    // 续浏览通道回归锚：mousedown 选中目录项仍为续浏览语义（Enter 引用/单击浏览双通道
+    // 不冲突——Issue #196 正文口径「browsing 与 selecting 双通道不冲突」）
+    pushFileList(OPEN, WORKSPACE);
+    typeTo("@./");
+    const row = [...fileMenuEl().querySelectorAll<HTMLElement>("button.cmd-item")].find(
+      (b) => b.getAttribute("title") === "src/"
+    );
+    (row as HTMLElement).dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+    expect(inputEl().value).toBe("@src/"); // 尾 / 续浏览、无闭合空格（既有语义保持）
     expect(fileMenuEl().hidden).toBe(false); // 菜单保持开（子项已列）
     expect(menuItemPaths()).toContain("src/panel/");
   });
@@ -704,6 +722,46 @@ describe("Issue #189 ⑧ 键盘树协议（→/← 展开/折叠 + ↑/↓ 可�
     expect(fileMenuEl().querySelector(".cmd-item-active")?.getAttribute("title")).toBe("src/panel/"); // 折叠后操作行保持
   });
 
+  it("⑧-1b 【批 P5/#196】树目录行 Enter = 选中为引用（@dir/ 闭合 + 菜单关——展开浏览零牵连）", () => {
+    // Issue #196 验收 1（文件夹可被选中为引用——交互通道断言）：树目录行 Enter 选中后
+    // 输入框出现 @dir/ 引用（尾 / + 闭合空格）+ 菜单关。交互形态经总调度代答裁决
+    // 2026-12-30（人类确认待补）：单击 = 展开/折叠（浏览）、Enter = 选中（引用）。
+    typeTo("x"); // 前例展开位清场
+    inputEl().value = "";
+    typeTo("@");
+    pushFileList([], WORKSPACE);
+    expect(fileMenuEl().querySelector(".cmd-item-active")?.getAttribute("title")).toBe("src/"); // 高亮首项（树目录行）
+    pressKey("Enter");
+    expect(inputEl().value).toBe("@src/ "); // @dir/ 引用 + 闭合空格（选中为引用）
+    expect(fileMenuEl().hidden).toBe(true); // 菜单关（引用形态 token 闭合）
+    // 展开态下的树目录行 Enter 同语义（展开/折叠状态不改变选中语义）
+    typeTo("x");
+    inputEl().value = "";
+    typeTo("@");
+    pushFileList([], WORKSPACE);
+    clickTreeRow("src/"); // 展开（子级列出）
+    pressKey("ArrowDown"); // 高亮移到 src/panel/
+    expect(fileMenuEl().querySelector(".cmd-item-active")?.getAttribute("title")).toBe("src/panel/");
+    pressKey("Enter"); // 展开目录行 Enter = 选中为引用（不折叠——选中与展开正交）
+    expect(inputEl().value).toBe("@src/panel/ ");
+    expect(fileMenuEl().hidden).toBe(true);
+  });
+
+  it("⑧-1c 【批 P5/#196】树目录行单击 = 展开/折叠保持（浏览语义零回归——选中与浏览双通道）", () => {
+    // Issue #196 验收 3（续浏览/展开折叠既有行为零回归）：单击树目录行仍为展开/折叠
+    // （Enter 选中通道引入零干扰——mousedown 分派路径不变）
+    typeTo("x");
+    inputEl().value = "";
+    typeTo("@");
+    pushFileList([], WORKSPACE);
+    clickTreeRow("src/");
+    expect(treeRowAriaExpanded("src/")).toBe("true"); // 单击 = 展开
+    expect(inputEl().value).toBe("@"); // 值面零选中写入（浏览语义——不插入引用）
+    clickTreeRow("src/");
+    expect(treeRowAriaExpanded("src/")).toBe("false"); // 再单击 = 折叠
+    expect(inputEl().value).toBe("@");
+  });
+
   it("⑧-2 非目录行 →/← 零动作（文件行无展开语义——浏览键不劫持）", () => {
     typeTo("@");
     pushFileList([], ["README.md"]);
@@ -732,30 +790,47 @@ describe("Issue #189 ⑧ 键盘树协议（→/← 展开/折叠 + ↑/↓ 可�
   });
 });
 
-describe("Issue #190 ⑨ Material 文件图标消费面（生成产物 + 匹配规则 + mono 契约）", () => {
-  it("⑨-1 树行行首图标在位：mono 契约（fill=currentColor + aria-hidden）+ 源视框", () => {
+describe("Issue #190 ⑨ Material 文件图标消费面（生成产物 + 匹配规则 + Issue #195 彩色形态契约）", () => {
+  it("⑨-1 树行行首图标在位：彩色形态契约（path 级源料品牌色 fill + aria-hidden）+ 源视框", () => {
     typeTo("@");
-    pushFileList([], WORKSPACE);
-    // 文件行图标（README.md → readme 图标；src/ → folder-src 图标——专用目录）
+    // 根级载荷（README.md + main.ts 根文件 + src/ 根目录——默认全折叠下三行均直接可见，
+    // #195 彩色断言免展开依赖）
+    pushFileList([], ["README.md", "main.ts", "src/a.ts"]);
     const readmeIcon = treeRowIcon("README.md");
     expect(readmeIcon).not.toBeNull();
-    expect(readmeIcon?.getAttribute("fill")).toBe("currentColor"); // mono 契约（随主题）
+    // readme 源料双 path：首 path = 空骨架裁切框（fill=none → 兑底色 #90a4ae——生成器
+    // 契约：色值字段逐 path 必有 hex 字面）、次 path = 品牌形（#42a5f5）——取末 path 断言
+    const readmePaths = [...(readmeIcon?.querySelectorAll("path") ?? [])];
+    expect(readmePaths.length).toBe(2);
+    expect(readmePaths[0]?.getAttribute("fill")).toBe("#90a4ae"); // 空骨架兑底色（fill=none 归一）
+    expect(readmePaths[1]?.getAttribute("fill")).toBe("#42a5f5"); // 彩色契约（源料品牌色）
     expect(readmeIcon?.getAttribute("aria-hidden")).toBe("true"); // 装饰面
     expect(readmeIcon?.getAttribute("viewBox")).toBe("0 0 16 16"); // 源视框（readme 源料 16 档——三档零归一）
-    expect(readmeIcon?.querySelectorAll("path").length).toBeGreaterThanOrEqual(1);
-    // 目录行图标（src/ → folder-src——专用文件夹匹配）
+    // svg 根不设 fill（色值全部在 path 级——currentColor 统一注入的 mono 回归防护）
+    expect(readmeIcon?.getAttribute("fill")).toBe(null);
+    const tsIcon = treeRowIcon("main.ts");
+    expect(tsIcon?.querySelector("path")?.getAttribute("fill")).toBe("#0288d1"); // typescript 蓝（源料品牌色）
+    // 目录行图标（src/ → folder-src——专用文件夹；folder 层 #4caf50 绿 + motive 层 #c8e6c9
+    // 浅绿——多 path 分层色逐枚核对，Issue #195 验收 1 folder 绿夹具）
     const srcIcon = treeRowIcon("src/");
     expect(srcIcon?.getAttribute("viewBox")).toBe("0 0 16 16"); // folder 源料 16 档
-    expect(srcIcon?.querySelectorAll("path").length).toBe(2); // folder + motive 双层（专用目录）
+    const srcPaths = [...(srcIcon?.querySelectorAll("path") ?? [])];
+    expect(srcPaths.length).toBe(2); // folder + motive 双层（专用目录）
+    expect(srcPaths[0]?.getAttribute("fill")).toBe("#4caf50"); // folder 绿（源料品牌色）
+    expect(srcPaths[1]?.getAttribute("fill")).toBe("#c8e6c9"); // motive 浅绿（源料分层色）
   });
 
-  it("⑨-2 未知扩展名/目录名 → 默认图标兜底（file/folder——零杜撰）", () => {
+  it("⑨-2 未知扩展名/目录名 → 默认图标兜底（file/folder——零杜撰；源料色随形态携带）", () => {
+    typeTo("x"); // 前例树过滤态清场（⑨-1 载荷含 WORKSPACE 全集）
+    inputEl().value = "";
     typeTo("@");
     pushFileList([], ["weird.xyz", "unknowndir/file.txt"]);
     const weirdIcon = treeRowIcon("weird.xyz");
     expect(weirdIcon?.getAttribute("viewBox")).toBe("0 0 16 16"); // file 默认（16 档）
+    expect(weirdIcon?.querySelector("path")?.getAttribute("fill")).toBe("#90a4ae"); // 默认 file 源料色（蓝灰中性）
     const dirIcon = treeRowIcon("unknowndir/");
     expect(dirIcon?.querySelectorAll("path").length).toBe(1); // folder 默认（单 path——无 motive 层）
+    expect(dirIcon?.querySelector("path")?.getAttribute("fill")).toBe("#90a4ae"); // 默认 folder 源料色
   });
 
   it("⑨-3 扩展名 + 特殊文件名匹配规则（fileNames 优先于 fileExtensions）", () => {
@@ -797,6 +872,19 @@ describe("Issue #190 ⑨ Material 文件图标消费面（生成产物 + 匹配�
     expect(pkg.scripts["gen:file-icons"]).toBe("node test/tooling/gen-file-icons.mjs");
     // devDep 精确版本（授权链 = Issue 正文口径 + #128 先例——ui-versions PINNED 面同锚）
     expect(pkg.devDependencies["material-icon-theme"]).toBe("5.41.0");
+  });
+
+  it("⑨-4b Issue #195 彩色形态生成器契约（产物 fill 携带 + 非空 path 兑底序 + 源料逐枚核对）", () => {
+    // 产物面：注册表 path 序列逐枚携带 fill（hex 字面——#195 彩色形态契约）
+    const generated = read("webview/main/fileIcons.ts");
+    expect(generated).toContain("readonly fill: string"); // 接口契约（FileIconPath.fill 必有）
+    // 全量 path 序列带 fill（非 hex 漏配 = 生成面缺口——非零 fill 路径面计数 = 全 path 计数）
+    const pathEntries = generated.match(/\{ d: "[^"]*", fill: "[^"]*" \}/g) ?? [];
+    expect(pathEntries.length).toBe(218); // 102 glyph 的 path 总量（P-18 独立字面锚——重生成漂移即红）
+    expect(generated).not.toMatch(/\{ d: "[^"]*" \},/); // 零「无 fill 的 path 残留」（mono 期产物形态回归防护）
+    // #128 providerIcons 域零牵连（Issue #195 验收 4：两域独立——provider 域 mono 口径保持）
+    const providerIcons = read("webview/main/providerIcons.ts");
+    expect(providerIcons).toContain("fill=currentColor"); // provider 域 mono 契约在位（不随本批牵连）
   });
 
   it("⑨-5 源料依赖面（node_modules 读取仅生成期——运行时零依赖零 CDN）", () => {
