@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.61 — 微批快验·@目录引用改路径直发(#203)
+
+- **[BUG] @目录引用改路径直发**(#203,人类口径最小修——#196 过重组帧修正[EISDIR 实测]):发送时 @dir/ token 原样透传(expandDirectoryReferences 退役;prompt case 直发);webview chip 交互零变化;pi 侧 EISDIR 模型自转 bash 零宿主干预
+- 退役面 85 行(纯函数+DIRECTORY 常量族 4+fs 注入)——四域 grep 零命中+build 产物 0 亲证
+- 测试改锚 10→9(纯函数六例随实现退役[P-09 能力去向]+透传 7 例承接)
+- 追溯:任务单 TASK-094(093 被批 P6 占用,P-21 防撞顺延);核验 report-micro203-t094 PASS(r44 微批 45 分钟;变异 MUT-V1/V2/V3 全红;webview 0 行改动亲证;残留文字债当批清偿)
+
 ## 0.1.60 — 耗时展示双连批 P6(#198/#199)
 
 - **会话轮耗时秒表**(#198,人类反馈):runElapsed.ts 域体(span#run-elapsed 挂 usage-line 环后——b 载体定夺:与 tok/s 同族信息密度;#107 零回潮)+setRunState 起表/定格(starting 起表→running 流动→终态定格「本轮 Ns」;aborted/error 同定格;下轮清零)
