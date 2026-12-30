@@ -275,9 +275,12 @@ describe("A-③ 上下文计量表（【#109 重锚】圆形进度指示器照�
     expect((el.querySelector(".usage-ring") as unknown as SVGElement).getAttribute("aria-valuetext")).toContain("剩 190k");
     expect(el.getAttribute("aria-valuetext")).toBeNull(); // 【#122 重锚】ARIA 1.2 button ∉ valuetext 支持角色——钮上复活即红
     // Issue #109：可见文本退役（原微文本对 10k/200k 删除——零文本节点；数值入 title）
+    // 【批 P6 重锚（TASK-093/#198）】断言面收紧至环本体：usage-line 内新增 #run-elapsed 附段
+    // （会话轮耗时秒表——流动态/定格态短窗在位，非 #109 微文本对回潮）；环本体零文本节点
+    // = 原判据意图（常驻文本退役）零变化。
     expect(el.querySelector(".usage-label")).toBeNull(); // 【#109 重锚】常驻文本退役
     expect(el.querySelector(".usage-remaining")).toBeNull(); // 元素退役（余量入 aria-valuetext）
-    expect(el.textContent).toBe(""); // 零文本占宽（验收 4 净收益）
+    expect((el.querySelector(".usage-ring") as unknown as SVGElement).textContent).toBe(""); // 环本体零文本（原 el.textContent 断言面随 #198 附段收紧至此——intent 不变）
     expect(el.title).toContain("10,000");
     const fill = el.querySelector(".usage-ring-fill") as unknown as SVGElement;
     expect(fill.getAttribute("class")).toBe("usage-ring-fill"); // <75：accent 基档（描边色）

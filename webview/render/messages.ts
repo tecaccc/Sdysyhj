@@ -15,6 +15,9 @@
 // Issue #177（批 M）：计时显示秒表式连续流动——工具卡 elapsed + thinking 标签两在计面
 // 共乘单源 flowTicker（100ms 拍，0.1s 显示位每拍必变；#53 500ms / #164 1s 阶跳退役；
 // stalled 检测挂点随迁；定格 snap / 跨终稿交接 / 无时源零显示语义零变化）。
+// Issue #199（批 P6）：组卡聚合耗时流动——flowTicker 家族第四消费面（组头 elapsed 段经
+// createFlowElapsed 公共底座订阅：运行期成卡空窗与无 tick 链恒不刷新缺口闭合；求和口径 =
+// 终态成员 frozenMs + 在途成员 now−startAt；#110/#129/#185/#191 既有组卡语义零改动）。
 // 批次 C 工具卡视觉三连（Issue #96/#88/#89，TASK-056）：#96 状态图标 SVG 化（emoji 六字符
 // 残留全清）、#88 工具身份图标注册表 TOOL_ICONS（按 toolName 分派 + 扳手兜底）、#89 聚合升级
 // （同名连续段 + 阈值 2 + 组头信息密度四要素）→ #110 聚合 v2（跨工具名混排均聚 + 分布
@@ -241,9 +244,71 @@ function isTerminalToolStatus(status: string): boolean {
 }
 
 /** Issue #53 阶段二耗时格式：秒一位小数（#177：0.1s 精度显示位 + 100ms 流动刷新 = 每拍必变位，
- *  秒表连续判据；精度格式零变化，仅刷频升级）。 */
-function formatElapsed(ms: number): string {
+ *  秒表连续判据；精度格式零变化，仅刷频升级）。【批 P6/#198/#199 导出单源】run 级秒表
+ *  （main.ts 载体）与组卡聚合求和（本模块 buildToolGroupCard）共同消费——格式单源防漂移
+ *  （一处改动两消费面同漂）。 */
+export function formatElapsed(ms: number): string {
   return `${(ms / 1000).toFixed(1)}s`;
+}
+
+/** Issue #198/#199（批 P6）：flowTicker 家族公共流动底座读值——ms = 当前应显毫秒数，
+ *  live = 是否仍有在计成员（true = 保持订阅流动；false = 全员终态定格，退订停摆）；
+ *  null = 零计时面（清空显示 + 退订）。 */
+export interface FlowElapsedRead {
+  ms: number;
+  live: boolean;
+}
+
+/** Issue #198/#199（批 P6）：flowTicker 家族第三/四消费面公共底座（#177 共乘纪律零新
+ *  计时器——订阅 flowSubscribers 单源，实例仅持读函数 + 显示元素）。
+ *  · read() 每拍重算（非累计增量——显形后首拍即权威值，#177 降级面口径延续）；
+ *  · isConnected 自清理（#177 ToolCardView.tick 同构：脱离文档自退订防悬挂长鸣——组卡
+ *    销毁路径 resetToolFlowAggregation/clearMessages 旧卡整链丢弃后至多 100ms 自清）；
+ *  · live=false 终态定格：终值常驻 + 退订（末订阅停表）；
+ *  · null：零计时面清空（历史重放无时源不杜撰语义——#53 口径延续）。 */
+class FlowElapsedView implements FlowTickSubscriber {
+  constructor(
+    private readonly target: HTMLElement,
+    private readonly read: () => FlowElapsedRead | null,
+    private readonly format: (ms: number, live: boolean) => string
+  ) {}
+
+  /** 评估一次 + 按需挂/退订（构造点与状态翻转点直调——start/freeze 两态单源入口）。 */
+  refresh(): void {
+    const value = this.read();
+    if (value === null) {
+      this.stop();
+      this.target.textContent = "";
+      return;
+    }
+    this.target.textContent = this.format(value.ms, value.live);
+    if (value.live) flowSubscribe(this);
+    else this.stop();
+  }
+
+  /** 流动拍回调（共乘 ticker 驱动——elapsed 重算 + 脱离文档自退订）。 */
+  onFlowTick(): void {
+    if (!this.target.isConnected) {
+      this.stop(); // 组卡销毁/会话清场：脱离文档即停（#177 同构——悬挂长鸣防线）
+      return;
+    }
+    this.refresh();
+  }
+
+  private stop(): void {
+    flowUnsubscribe(this);
+  }
+}
+
+/** Issue #198/#199（批 P6）：流动 elapsed 视图工厂——返回 refresh 句柄（调用方生命周期
+ *  单源：#198 = setRunState 起表/定格；#199 = buildToolGroupCard 构造点 + 每拍自续）。 */
+export function createFlowElapsed(
+  target: HTMLElement,
+  read: () => FlowElapsedRead | null,
+  format: (ms: number, live: boolean) => string
+): { refresh(): void } {
+  const view = new FlowElapsedView(target, read, format);
+  return { refresh: (): void => view.refresh() };
 }
 
 /** Issue #129 聚合 v3 混排段成员条目（原始块序）：toolcall 成员（组头计数/摘要/耗时/图标
@@ -312,9 +377,41 @@ function buildToolGroupCard(members: ToolGroupMember[]): HTMLElement {
   }
   head.appendChild(chips);
   head.appendChild(el("span", "toolcard-group-summary", toolMembers[toolMembers.length - 1]!.view.memberSummary));
-  const frozenMs = toolMembers.map((m) => m.view.memberFrozenMs).filter((v): v is number => v !== null);
+  // 【#199（批 P6）重锚】组卡 elapsed 接 flowTicker 家族（共乘单源零新计时器）：
+  // 修向 = 运行期成卡 elapsed 空窗 + 无 tick 链恒不刷新（#191 前移聚合暴露的缺口——
+  //  成卡时成员全 running（frozenMs=null）旧一次性渲染恒空文本，成员逐个完成也无 relayout
+  //  触发永不刷新）。新口径：running 成员在位 = Σ(终态成员 frozenMs + 在途成员 now−startAt)
+  //  流动求和（每拍 0.1s 位必变——#177 秒表口径）；全成员终态定格终值退订；无计时成员
+  //  （历史重放）零显示不杜撞（#53 口径零变化）。求和面读成员视图实时读取器
+  //  （memberFrozenMs/memberLiveMs——#D-04 迟到 status 经组内就地刷新后下一拍自然重算）；
+  //  段生长重建卡 = 新订阅者随新卡（旧卡脱离文档 isConnected 自退订——#177 同构）；
+  //  卡复用（成员序列全等）= 同一订阅者持续在表（成员视图恒等——实时读取器照常新鮮）。
   const elapsedEl = el("span", "toolcard-group-elapsed");
-  if (frozenMs.length > 0) elapsedEl.textContent = formatElapsed(frozenMs.reduce((a, b) => a + b, 0));
+  const groupElapsed = createFlowElapsed(
+    elapsedEl,
+    (): FlowElapsedRead | null => {
+      let sum = 0;
+      let hasTiming = false;
+      let anyLive = false;
+      for (const member of toolMembers) {
+        const frozen = member.view.memberFrozenMs;
+        if (frozen !== null) {
+          sum += frozen;
+          hasTiming = true;
+          continue;
+        }
+        const liveMs = member.view.memberLiveMs;
+        if (liveMs !== null) {
+          sum += liveMs;
+          hasTiming = true;
+          anyLive = true;
+        }
+      }
+      return hasTiming ? { ms: sum, live: anyLive } : null;
+    },
+    (ms: number): string => formatElapsed(ms)
+  );
+  groupElapsed.refresh(); // 构造点首评（终态/无时源面恒零订阅；运行期成卡即起表流动）
   head.appendChild(elapsedEl);
   const toggle = el("span", "toolcard-group-toggle");
   const setToggle = (): void => {
@@ -1212,6 +1309,15 @@ class ToolCardView extends BlockView implements FlowTickSubscriber {
 
   get memberFrozenMs(): number | null {
     return this.timing.frozenMs;
+  }
+
+  /** Issue #199（批 P6）组头流动求和读取面：在计成员实时毫秒（running × 有时源 × 未定格 →
+   *  now−startAt；否则 null——终态成员走 memberFrozenMs、无时源成员两读零值）。与单卡
+   *  refreshElapsed 流动分支同源判据（三重判据逐项对齐——组头求和面与单卡面零分叉）。 */
+  get memberLiveMs(): number | null {
+    if (this.status !== "running") return null;
+    if (this.timing.startAt === null || this.timing.frozenMs !== null) return null;
+    return Math.max(0, Date.now() - this.timing.startAt);
   }
 
   /** Issue #188（批 P2）：单卡高度动画在途标记（在途幂等——半截反转防叠加；

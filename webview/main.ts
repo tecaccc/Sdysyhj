@@ -78,6 +78,7 @@ import {
   rerenderUsageCardIfOpen,
   snapUsageMeterOnRunEnd,
 } from "./main/usageMeter";
+import { runElapsedFreeze, runElapsedStart } from "./main/runElapsed"; // Issue #198（批 P6）：会话轮耗时秒表域体
 export { compactTokenCount } from "./main/usageMeter"; // 【批 N 接线】原 main.ts 导出面——modelMenu ../main 消费链保持（再导出零改名）
 import "./styles/styles.css";
 // Issue #151（批 M3b）：KaTeX 样式随 esbuild 入库（media/main.css 同名输出——离线纪律：
@@ -1034,8 +1035,9 @@ function setRunState(state: RunState): void {
   if ((!running || state === "starting") && stopAbortInFlight) {
     stopAbortInFlight = false;
   }
-  if (state === "starting") resetUsageSpeedBaseline(); // 【批 N 域搬迁】A-④ 速度基线重置归 ./main/usageMeter.ts
+  if (state === "starting") { resetUsageSpeedBaseline(); runElapsedStart(); } // 【批 N 域搬迁】A-④ 速度基线重置归 usageMeter.ts；Issue #198（批 P6）起表（定格清零重启——域体驻 ./main/runElapsed.ts）
   if (wasRunning && !running) {
+    runElapsedFreeze(); // Issue #198：终态定格「本轮 Ns」（aborted/error 同定格）
     // A-④ 完成定格「上轮 N tok/s」：定格 = 本轮最后实测（无测量轮 → null → 无段，不杜撰）
     freezeUsageSpeedOnRunEnd(); // 【批 N 域搬迁】A-④ 完成定格两行归 ./main/usageMeter.ts（值语义零变更）
     // 批 M5（#172）：回复结束后 N 秒去抖调度 ghost 建议（条件面在调度内重验：空输入 + 开关）

@@ -122,7 +122,7 @@ describe("Issue #69 ② 五档全量采用（71 处硬编码收敛）", () => {
     // 【#86 重锚】37 → 36：#session-sidebar-title（会话标题行）随侧栏形态整体退役；
     // 其余 sm 消费面零增减（.session-empty 等迁移面改名不改档）。
     // 【#107 重锚】36 → 35：.status-line（状态行 font-sm 消费）随状态行整行退役。
-    expect(count("--sd-font-sm")).toBe(40); // 【批 L 重锚（TASK-081/#175）】39→40：.model-menu-locknote 提示行字号 sm +1（运行中锁定提示行——Issue #175 信令重设计） // 【批 M5 重锚（TASK-079）】37→39：#170 右键菜单分组标签/条目 font-sm +2 // 【#125 重锚】35→36：.message-error-hint font-size sm +1；【批 M3b 重锚（TASK-077）】36→37：.md-img-omitted 图片省略占位字号 sm +1
+    expect(count("--sd-font-sm")).toBe(41); // 【批 P6 重锚（TASK-093/#198）】40→41：.usage-run-elapsed 会话轮耗时秒表附段字号 sm +1（与 .toolcard-elapsed / .toolcard-group-elapsed 计时显示族三面同档） // 【批 L 重锚（TASK-081/#175）】39→40：.model-menu-locknote 提示行字号 sm +1（运行中锁定提示行——Issue #175 信令重设计） // 【批 M5 重锚（TASK-079）】37→39：#170 右键菜单分组标签/条目 font-sm +2 // 【#125 重锚】35→36：.message-error-hint font-size sm +1；【批 M3b 重锚（TASK-077）】36→37：.md-img-omitted 图片省略占位字号 sm +1
     // 【#86 重锚】22 → 21：#session-sidebar-toggle（折叠钮）随侧栏形态整体退役；
     // .session-item 迁移面改名不改档（md 消费保持）。
     // 【Issue #106 重锚】21 → 18：三处代码文本面 mono 载体（.md pre.code-block 组块/
@@ -218,8 +218,8 @@ describe("Issue #87 ① font-size-adjust 跨平台 x-height 归一（body + #inp
   it("mono 载体复位对锁：font-family: var(--sd-font-mono) 载体数 == font-size-adjust: none 复位数（代码区不参与归一——继承拦截零漂移）", () => {
     const monoCarriers = componentRules.match(/font-family:\s*var\(--sd-font-mono\)/g) ?? [];
     const resets = css.match(/font-size-adjust:\s*none/g) ?? [];
-    expect(monoCarriers.length).toBe(25); // 现值精确锚（漂移即红）【#110 重锚】24→25：.toolcard-group-label 随单名计数面退役 -1，.toolcard-group-chip/.toolcard-group-icons-more +2（对锁同步保持）
-    expect(resets.length).toBe(25);
+    expect(monoCarriers.length).toBe(26); // 现值精确锚（漂移即红）【批 P6 重锚（TASK-093/#198）】25→26：.usage-run-elapsed 会话轮耗时秒表附段 mono 载体 +1（复位对锁同步——计时显示族三面 mono 同档） // 【#110 重锚】24→25：.toolcard-group-label 随单名计数面退役 -1，.toolcard-group-chip/.toolcard-group-icons-more +2（对锁同步保持）
+    expect(resets.length).toBe(26);
     // 对锁：新增 mono 规则不同步复位即红（漂移防护——不匹配数即计数失衡）
     expect(resets.length).toBe(monoCarriers.length);
   });

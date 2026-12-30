@@ -388,6 +388,20 @@ body.sd-motion-off * {
   border-radius: var(--sd-radius-sm);
 }
 
+/* Issue #198（批 P6）：会话轮耗时秒表附段（usage-line 环后追加 span#run-elapsed——载体
+   研发定夺：与 tok/s 同族信息密度，#107 退役口径零回潮）。字号/字体/降调透明度与
+   .toolcard-elapsed / .toolcard-group-elapsed 同档对齐（计时显示族三面同口径）；空态由
+   JS hidden 切换零占位（[hidden] 全局守卫生效——display:flex 容器内 span 守卫依赖
+   tokens.css #82 规则）。 */
+.usage-run-elapsed {
+  margin-left: var(--sd-space-xs);
+  font-family: var(--sd-font-mono);
+  font-size: var(--sd-font-sm);
+  font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
+  opacity: 0.75;
+  white-space: nowrap;
+}
+
 .input-bottom-spacer {
   flex: 1;
 }
