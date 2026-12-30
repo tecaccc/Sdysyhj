@@ -288,6 +288,12 @@ export class PiBridge extends TypedEmitter<BridgeEventMap> {
   private thinkingLevel = "";
   private sessionFile: string | null = null;
 
+  /** Issue #200（批 P7）：当前会话 id 只读面（BridgePool 池主键/活动指针承接——
+   *  refreshState 单源更新；get_state 未返回（启动中/全新会话未落盘）= 空串）。 */
+  get currentSessionId(): string {
+    return this.sessionId;
+  }
+
   /** 待回声账本（§10.12 D2）：未消费/未出账的用户发送 */
   private pendingUserEchoes: PendingUserEcho[] = [];
   private pendingEchoSeq = 0;

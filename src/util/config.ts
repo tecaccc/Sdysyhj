@@ -26,6 +26,12 @@ export interface SdysyhjConfig {
    * （默认 = 界面字阶 md 档——现状继承口径）。越界钳制同上。
    */
   monospaceFontSize: number | null;
+  /**
+   * Issue #200（批 P7）：桥池同时在位的会话实例上限（LRU 驱逐阈值）。默认 3
+   * （MAX_ACTIVE_BRIDGES 同源）；非法/越界回退/钳制入合法域 [1, 16]。
+   * 激活期一次性读取（重载窗口后生效——与 piRuntime 同档）。
+   */
+  maxSessionProcesses: number;
 }
 
 export const DEFAULT_CONFIG: SdysyhjConfig = {
@@ -37,6 +43,7 @@ export const DEFAULT_CONFIG: SdysyhjConfig = {
   rpcSessionOpTimeoutMs: 90_000,
   fontSize: null,
   monospaceFontSize: null,
+  maxSessionProcesses: 3,
 };
 
 const TAIL_MIN = 10;
@@ -48,6 +55,10 @@ const FONT_SIZE_MIN = 12;
 const FONT_SIZE_MAX = 18;
 const MONO_FONT_SIZE_MIN = 10;
 const MONO_FONT_SIZE_MAX = 16;
+/** Issue #200（批 P7）：桥池实例上限合法域（下限 1 = 池不可空转；上限 16 = 资源护栏——
+ * 222MB/实例实测调研链，16 实例 ≈ 3.5GB 宿主内存占用红线）。 */
+const MAX_SESSION_PROCESSES_MIN = 1;
+const MAX_SESSION_PROCESSES_MAX = 16;
 
 /**
  * Issue #106：字号读取归一——非数值 = null（继承态）；越界钳制入合法域（宿主校验面）。
@@ -92,5 +103,25 @@ export function readConfig(get: (key: string) => unknown): SdysyhjConfig {
   const fontSize = readFontSize(get("fontSize"), FONT_SIZE_MIN, FONT_SIZE_MAX);
   const monospaceFontSize = readFontSize(get("monospaceFontSize"), MONO_FONT_SIZE_MIN, MONO_FONT_SIZE_MAX);
 
-  return { piRuntime, piPath, thinkingDefault, outputTailLines, sendMode, rpcSessionOpTimeoutMs, fontSize, monospaceFontSize };
+  // Issue #200（批 P7）：桥池实例上限；非法/非正值回退默认，钳制入 [1, 16]
+  const maxProcessesRaw = get("maxSessionProcesses");
+  let maxSessionProcesses = DEFAULT_CONFIG.maxSessionProcesses;
+  if (typeof maxProcessesRaw === "number" && Number.isFinite(maxProcessesRaw) && maxProcessesRaw > 0) {
+    maxSessionProcesses = Math.min(
+      MAX_SESSION_PROCESSES_MAX,
+      Math.max(MAX_SESSION_PROCESSES_MIN, Math.round(maxProcessesRaw))
+    );
+  }
+
+  return {
+    piRuntime,
+    piPath,
+    thinkingDefault,
+    outputTailLines,
+    sendMode,
+    rpcSessionOpTimeoutMs,
+    fontSize,
+    monospaceFontSize,
+    maxSessionProcesses,
+  };
 }

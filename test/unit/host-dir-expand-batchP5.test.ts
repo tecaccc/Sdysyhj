@@ -59,10 +59,12 @@ describe("Issue #203 ③ 退役锄：#196 宿主展开面全退役（源码零�
     expect(src).not.toContain("expandDirectoryReferences");
   });
 
-  it("③-2 发送链路直发回归：case \"prompt\" 无展开调用（sendPrompt 直传 text）", () => {
+  it("③-2 发送链路直发回归：\"prompt\" 无展开调用（sendPrompt 直传 text）", () => {
     const src = readSource("src/panel/chatPanel.ts");
-    // 展开调用退役 + 直传形态在位（锚点：sendPrompt(text) 直发——imagePaths 拼接后零展开）
-    expect(src).toContain("await this.bridge.sendPrompt(text, msg.mode)");
+    // 展开调用退役 + 直传形态在位（锚点：sendPrompt(text) 直发——imagePaths 拼接后零展开）；
+    // 【批 P7（#200）重锚】this.bridge.sendPrompt → this.requireBridge()?.sendPrompt
+    // （桥池活动指针归一——单实例/池两形态同源直发，零展开语义不变）
+    expect(src).toContain("sendPrompt(text, msg.mode)");
     expect(src).not.toContain("await this.bridge.sendPrompt(expanded");
   });
 });

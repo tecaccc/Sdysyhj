@@ -4,7 +4,9 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import * as vscode from "vscode";
+import type { BridgeEvent } from "./bridge/piBridge";
 import { PiBridge } from "./bridge/piBridge";
+import { BridgePool, MAX_ACTIVE_BRIDGES } from "./bridge/bridgePool";
 import { RpcClient } from "./bridge/rpcClient";
 import { PiRuntimeError, resolvePiRuntime, type ResolvedRuntime } from "./bridge/rpcTransport";
 import { cycleModelCommand, ChatPanel, resolvePiModelsJsonPath, type StartupError } from "./panel/chatPanel";
@@ -24,6 +26,10 @@ const STATE_LABELS: Record<string, string> = {
 };
 
 let bridge: PiBridge | null = null;
+/** Issue #200（批 P7）：桥池（多实例 LRU 容器）；deactivate 兑底全池 dispose。 */
+let pool: BridgePool | null = null;
+/** 池事件透传面板引用（onBridgeEvent 回调时面板尚未构造——后置接线）。 */
+let poolPanel: ChatPanel | null = null;
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   // 输出通道（FR-CMD-02 / NFR-05）：stderr、协议异常、关键路径日志统一写入，写前脱敏（NFR-03）
@@ -62,29 +68,48 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const resume = runtime ? mostRecentSession(cwd) : null;
   if (resume) logger.info(`续接最近会话：${resume.path}`);
 
-  bridge = new PiBridge({
-    cwd,
-    runtime: runtime ?? { source: "explicit", command: "__unavailable__", baseArgs: [], detail: "运行时不可用" },
-    createClient: ({ command, args, cwd: clientCwd }) =>
-      new RpcClient({
-        command,
-        args,
-        cwd: clientCwd,
-        env: process.env,
-        // Issue #102：会话重建类命令独立超时档（sdysyhj.rpcSessionOpTimeoutMs → RpcClient
-        // options；每次 spawn 重读——激活期与子进程自动重启时按最新设置生效）。
-        sessionOpTimeoutMs: getConfig().rpcSessionOpTimeoutMs,
-      }),
+  // Issue #200（批 P7·阶段一桥层）：单 bridge → BridgePool（Map<sessionId, PiBridge> + 活动指针）。
+  // 池实例工厂 = 既有 PiBridge 构造面（RpcClient spawn 参数带 --session 目标会话入池）；
+  // LRU 上限 = sdysyhj.maxSessionProcesses（缺省 MAX_ACTIVE_BRIDGES=3，激活期一次性读取——
+  // 与 piRuntime/piPath 同档「重载窗口后生效」边界，package.json 描述同源）。
+  // 池事件流入面（onBridgeEvent）：事件携带活动判据透传 ChatPanel（非活动实例事件静默面
+  // 由面板转发域门控——阶段一最小改动面；sessionId 全量路由 = #201 域零触碰）。
+  const createPoolBridge = (args: { resumeSessionPath?: string }): PiBridge =>
+    new PiBridge({
+      cwd,
+      runtime: runtime ?? { source: "explicit", command: "__unavailable__", baseArgs: [], detail: "运行时不可用" },
+      createClient: ({ command, args: clientArgs, cwd: clientCwd }) =>
+        new RpcClient({
+          command,
+          args: clientArgs,
+          cwd: clientCwd,
+          env: process.env,
+          // Issue #102：会话重建类命令独立超时档（sdysyhj.rpcSessionOpTimeoutMs → RpcClient
+          // options；每次 spawn 重读——激活期与子进程自动重启时按最新设置生效）。
+          sessionOpTimeoutMs: getConfig().rpcSessionOpTimeoutMs,
+        }),
+      logger,
+      tailLines: getConfig().outputTailLines,
+      sendMode: getConfig().sendMode,
+      thinkingDefault: getConfig().thinkingDefault,
+      ...(args.resumeSessionPath ? { resumeSessionPath: args.resumeSessionPath } : {}),
+    });
+
+  pool = new BridgePool({
+    createBridge: createPoolBridge,
+    onActiveChange: ({ bridge: nextBridge }) => {
+      bridge = nextBridge; // 状态栏/命令面板既有单引用面随活动指针换向（零重构）
+    },
+    onBridgeEvent: (event, source) => {
+      poolPanel?.onPoolBridgeEvent(event, source.active);
+    },
     logger,
-    tailLines: getConfig().outputTailLines,
-    sendMode: getConfig().sendMode,
-    thinkingDefault: getConfig().thinkingDefault,
-    resumeSessionPath: resume?.path,
+    maxActive: getConfig().maxSessionProcesses,
   });
 
   if (runtime) {
     try {
-      await bridge.start();
+      await pool.activateInitial(resume?.path);
     } catch (err) {
       startupError = toStartupError(err);
       logger.error(`PiBridge 启动失败：${startupError.message}`);
@@ -97,7 +122,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   // retainContextWhenHidden = true 显式声明（注册历史值不变）
   const panel = new ChatPanel(
     context,
-    bridge,
+    pool,
     logger,
     getConfig,
     cwd,
@@ -105,6 +130,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     undefined,
     () => startupError
   );
+  poolPanel = panel;
   context.subscriptions.push(panel);
 
   // Issue #106：字号双键外部直改即时热更（config 推送通道——设置屏 stepper 写入与 VS Code
@@ -141,7 +167,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     statusBar.show();
   };
   refreshStatusBar();
-  bridge.onAny(() => refreshStatusBar());
+  bridge?.onAny(() => refreshStatusBar());
+  // Issue #200（批 P7）：活动指针换向时状态栏随动（新实例事件订阅在池内已建，指针变更回鱼一次）
+  pool?.onActiveChangeSub(() => refreshStatusBar());
 
   // 命令面板（FR-CMD-01）：唯一聊天面板（自研经典实现）为对象
   context.subscriptions.push(
@@ -232,8 +260,15 @@ function stamp(): string {
 }
 
 export async function deactivate(): Promise<void> {
+  // Issue #200（批 P7）：全池 dispose（含非活动后台 run 实例——abort 后停子进程，防僵尸/泄漏）
+  if (pool) {
+    await pool.dispose();
+    pool = null;
+  }
   if (bridge) {
-    await bridge.dispose(); // 强制停止子进程，防僵尸/泄漏
+    // 兑底：池 dispose 已停全部实例；引用面置空（异常路径下 activateInitial 失败实例兜底）
+    await bridge.dispose();
     bridge = null;
   }
+  poolPanel = null;
 }

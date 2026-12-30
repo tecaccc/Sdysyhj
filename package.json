@@ -281,6 +281,14 @@
           "default": false,
           "description": "空态 ghost 后续提示：回复结束后输入框为空时请求模型生成一条续接建议（弱化 ghost 文本，Tab 接受、Esc 取消；失败静默）。默认关闭（主动消耗 token 的功能 opt-in）。语言跟随界面语言。设置屏「对话」分组可调。即时生效（config 推送热更，零重载）。",
           "order": 16
+        },
+        "sdysyhj.maxSessionProcesses": {
+          "type": "number",
+          "default": 3,
+          "minimum": 1,
+          "maximum": 16,
+          "description": "会话桥池同时在位的实例上限（多会话并行）：切换到池内会话零子进程冷启（零 RPC 零延迟）；超出上限时最久未活动的后台会话实例被回收（回收前会中止其运行中任务）。每个实例为一个 pi 子进程（占用内存较大），默认 3。重载窗口后生效（激活期一次性读取）。",
+          "order": 17
         }
       }
     },

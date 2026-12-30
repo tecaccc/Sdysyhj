@@ -156,7 +156,9 @@ describe("Issue #60 request_thinking_levels：thinkingDefault combobox 选项实
 
   it("与状态栏/命令面板 thinking 选择器同一数据面（chatPanel 路由 → bridge.listThinkingLevels 源码锚）", () => {
     const src = readRepo("src/panel/chatPanel.ts");
-    expect(src).toContain("this.bridge.listThinkingLevels()");
+    // 【批 P7（#200）重锚】this.bridge.listThinkingLevels() → requireBridge 归一
+    // （桥池活动指针——单实例/池两形态同源数据面）
+    expect(src).toContain("this.requireBridge()?.listThinkingLevels()");
     expect(src).toContain("thinking_levels"); // 宿主回推面
   });
 });

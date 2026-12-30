@@ -180,6 +180,8 @@ describe("协议演进留痕（恰一条新成员 + config 载荷扩展示先例
   it("chatPanel.ts：request_compact 路由分支 + 桥层 compact 通道挂接（源码锚）", () => {
     const src = readRepo("src/panel/chatPanel.ts");
     expect(src).toContain('case "request_compact"');
-    expect(src).toContain("this.bridge.compact()");
+    // 【批 P7（#200）重锚】this.bridge.compact() → this.requireBridge()?.compact()
+    // （桥池活动指针归一——单实例/池两形态同源通道，挂接语义不变）
+    expect(src).toContain("this.requireBridge()?.compact()");
   });
 });

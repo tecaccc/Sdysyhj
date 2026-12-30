@@ -11,7 +11,8 @@ import * as os from "os";
 import * as crypto from "crypto";
 import * as path from "path";
 import * as vscode from "vscode";
-import type { PiBridge } from "../bridge/piBridge";
+import type { PiBridge, BridgeEvent } from "../bridge/piBridge";
+import type { BridgePool } from "../bridge/bridgePool";
 import { createHostActions, type HostActions, type StartupError } from "./hostActions";
 import type { SdysyhjConfig } from "../util/config";
 import type { Logger } from "../util/log";
@@ -184,6 +185,17 @@ const SETTINGS_CONFIG_PUSH_KEYS = new Set<string>([
  *  rpcClient SpawnFn 注入缝先例同构）。 */
 export type ShellSpawnFn = (command: string, options: childProcess.SpawnOptions) => childProcess.ChildProcess;
 
+/**
+ * Issue #200（批 P7·阶段一）：会话文件路径 → 会话 id（池主键口径：pi 会话 id = JSONL
+ * 文件名去 .jsonl 后缀——sessionStore SessionSummary.id 同源；与 BridgePool 启动期
+ * 主键推导同语义，池路由面单点留在面板侧（池侧不导出私有推导——两处同口径零漂移风险留痕任务单 §1）。
+ */
+function sessionPathId(sessionPath: string): string {
+  const base = sessionPath.replace(/[\\/]+$/, "");
+  const idx = Math.max(base.lastIndexOf("/"), base.lastIndexOf("\\"));
+  return (idx >= 0 ? base.slice(idx + 1) : base).replace(/\.jsonl$/, "");
+}
+
 export class ChatPanel implements vscode.WebviewViewProvider {
   public static readonly viewType = "sdysyhj.chatView";
 
@@ -247,7 +259,9 @@ export class ChatPanel implements vscode.WebviewViewProvider {
 
   constructor(
     private readonly context: vscode.ExtensionContext,
-    private readonly bridge: PiBridge,
+    /** Issue #200（批 P7·阶段一）：单实例（PiBridge——既有测试/单会话路径零变化）或桥池
+     *  （BridgePool——多会话装配面）。所有消费点经 activeBridge() 访问器归一。 */
+    private readonly bridge: PiBridge | BridgePool,
     private readonly logger: Logger,
     private readonly getConfig: () => SdysyhjConfig,
     /** 工作区绑定目录（FR-FILE-01） */
@@ -260,33 +274,41 @@ export class ChatPanel implements vscode.WebviewViewProvider {
     private readonly shellSpawn: ShellSpawnFn = (command, options) => childProcess.spawn(command, options)
   ) {
     this.actions = createHostActions({
-      bridge: this.bridge,
+      bridge: this.activeBridge() ?? (undefined as unknown as PiBridge),
       logger: this.logger,
       cwd: this.cwd,
       ...(this.sessionsRoot ? { sessionsRoot: this.sessionsRoot } : {}),
       post: (message) => this.post(message),
       reveal: () => this.reveal(),
     });
-    this.disposables.push(new vscode.Disposable(this.bridge.onAny((event) => this.post(event))));
-    // 阶段四：桥事件驱动的列表刷新（外部修改提示（FR-SESS-07）与重命名（session_name）等
-    // 桥内已吸收的信号直接带动列表同步；run_state/run 域事件不触发重扫，保持轮询为唯一文件面）
-    this.disposables.push(
-      new vscode.Disposable(
-        this.bridge.onAny((event) => {
-          if (event.kind === "session_reset") {
-            this.activeSessionAuthoritative = true; // 权威承接后停用启动续接推断
-            // Issue #62/R-52 F-3：会话切换复位 shell 在途守卫——原无 session_reset 钩子，
-            // 执行中切会话（≤30s 窗）新会话首条 shell 被旧在途吞并；复位后新会话可即时执行
-            // （旧 child 照常收敛回发，迟达结果按 shellSessionChanged 仅本地查看）。
-            if (this.shellInFlight) this.shellSessionChanged = true;
-            this.shellInFlight = false;
-          }
-          if (event.kind === "session_reset" || event.kind === "session_name" || event.kind === "external_change") {
-            this.pushSessionsList(event.kind === "session_reset" ? event.sessionId : undefined);
-          }
-        })
-      )
-    );
+    // Issue #200（批 P7·阶段一）：hostActions 桥面为构造期固定引用（hostActions.ts 不在本批
+    // 写域）——池形态对桥引用敏感的入口（showHistory 内 switchSession / showRenameInput 内
+    // getModelInfo+renameSession）以面板侧覆写承接：QuickPick/输入框呈现与 hostActions 同源
+    // 口径（同文案同守卫），桥面改走活动实例/池路由；单实例形态零变化（覆写体仅在池形态挂接）。
+    if (this.isPool) {
+      const base = this.actions;
+      this.actions = {
+        ...base,
+        showHistory: (): Promise<void> => this.poolShowHistory(),
+        showRenameInput: (): Promise<void> => this.poolShowRenameInput(),
+      };
+    }
+    // Issue #200（批 P7·阶段一）：桥池装配面——事件转发域不重构（阶段二 #201 域）。
+    // 池形态 = 池统一事件流入面（onPoolBridgeEvent）逐事件门控（非活动实例事件静默——
+    // 后台 run 不推 webview）；单实例形态 = 既有 onAny 直连（行为零变化，向下兼容）。
+    // 权威活动桥引用在构造期固定（PiBridge）或随池活动指针活取（BridgePool——
+    // hostActions 桥面同源经 activeBridge() 归一）。
+    if (this.isPool) {
+      // 池内事件转发：onActiveChange 时桥 pointer 变化，事件订阅面在池内已建（registerEntry
+      // onAny）——本面板经 onPoolBridgeEvent 接收全部池实例事件并按 active 判据门控转发。
+    } else {
+      this.disposables.push(new vscode.Disposable(this.singleBridge.onAny((event) => this.post(event))));
+      this.disposables.push(
+        new vscode.Disposable(
+          this.singleBridge.onAny((event) => this.handleSessionListEvent(event))
+        )
+      );
+    }
     // 阶段四：会话目录监视器（复用既有 SessionFileWatcher 能力，零新建存储）；随扩展生命周期
     // 轮询（桥内当前会话文件 watcher 同款口径），dispose 随面板回收。activeSessionId 于 ready
     // 时以 mostRecentSession 启动续接推断（FR-SESS-03 续接最近会话；推断窗漂移面如实登记任务单
@@ -351,6 +373,156 @@ export class ChatPanel implements vscode.WebviewViewProvider {
     );
   }
 
+  // ---------- Issue #200（批 P7·阶段一）：桥池装配面（activeBridge 归一 + 池事件门控） ----------
+
+  /** 池形态判定（构造期固定——单实例/池两形态零动态互转；BridgePool 结构性判据：
+   *  activeBridge 只读属性为池独有成员（PiBridge 无同名成员——结构窄化零 instanceof
+   *  依赖，两形态构造类型即权威）。 */
+  private get isPool(): boolean {
+    return typeof (this.bridge as BridgePool).activeBridge === "object";
+  }
+
+  /** 单实例形态窄化访问器（isPool = false 时构造类型即 PiBridge）。 */
+  private get singleBridge(): PiBridge {
+    return this.bridge as PiBridge;
+  }
+
+  /** 池形态窄化访问器（isPool = true 时构造类型即 BridgePool）。 */
+  private get pool(): BridgePool {
+    return this.bridge as BridgePool;
+  }
+
+  /**
+   * 活动桥归一访问器（所有桥消费点单源）：
+   * - 单实例：返回构造传入的 PiBridge（行为零变化——向下兼容验收 ⑥）。
+   * - 池：返回池活动指针实例（非活动实例事件静默面由池事件门控独立承担，本访问器
+   *   只服务操作面——sendPrompt/abort/listModels 等均应落在当前活动会话）。
+   *   池无活动实例（activateInitial 启动失败——运行时不可用）：返回 null，
+   *   调用面 ready 时已由 startupError 错误卡承接，操作面经 requireBridge 守卫归零。
+   */
+  private activeBridge(): PiBridge | null {
+    return this.isPool ? (this.bridge as BridgePool).activeBridge : (this.bridge as PiBridge);
+  }
+
+  /** 操作面守卫：无活动桥（启动失败路径）时发可行动错误并返回 null（零未定义崩溃）。 */
+  private requireBridge(): PiBridge | null {
+    const bridge = this.activeBridge();
+    if (!bridge) {
+      this.post({
+        kind: "error",
+        message: "pi 运行时尚未就绪（无活动会话实例）。",
+        hint: "请检查 sdysyhj.piRuntime / sdysyhj.piPath 设置，或重载窗口。",
+      });
+      return null;
+    }
+    return bridge;
+  }
+
+  /**
+   * Issue #200（批 P7·阶段一）：池事件流入面（池内全部实例事件逐个透传——非活动实例
+   * 静默，Issue 验收 ③「事件流入池但不推 webview」）。
+   * 调用方 = extension.ts 池 onBridgeEvent 回调（active 判据由池在事件到达时点取值）；
+   * 阶段二 #201 域（sessionId 全量路由/非活动事件聚合）零触碰——本面仅转发/丢弃二值。
+   */
+  onPoolBridgeEvent(event: BridgeEvent, active: boolean): void {
+    if (!this.isPool) return; // 单实例形态零到达（构造面未接线）
+    if (!active) return; // 非活动实例事件静默（后台 run 继续跑，不推 webview）
+    this.post(event);
+    this.handleSessionListEvent(event);
+  }
+
+  /** 桥事件驱动的会话列表刷新（阶段四既有逻辑提取单源——两装配形态共源消费）。 */
+  private handleSessionListEvent(event: BridgeEvent): void {
+    if (event.kind === "session_reset") {
+      this.activeSessionAuthoritative = true; // 权威承接后停用启动续接推断
+      // Issue #62/R-52 F-3：会话切换复位 shell 在途守卫——原无 session_reset 钩子，
+      // 执行中切会话（≤30s 窗）新会话首条 shell 被旧在途吞并；复位后新会话可即时执行
+      // （旧 child 照常收敛回发，迟达结果按 shellSessionChanged 仅本地查看）。
+      if (this.shellInFlight) this.shellSessionChanged = true;
+      this.shellInFlight = false;
+    }
+    if (event.kind === "session_reset" || event.kind === "session_name" || event.kind === "external_change") {
+      this.pushSessionsList(event.kind === "session_reset" ? event.sessionId : undefined);
+    }
+  }
+
+  /**
+   * Issue #200（批 P7·阶段一）：会话切换路由（池形态入口）——
+   * - 池内命中：指针换向零 RPC 零延迟（Issue 验收 ①），随后权威快照合成回推 webview
+   *   （session_reset + history_loaded + model_info + run_state + usage_info——与冷启后
+   *   webview ready 重建同源面；快照来自目标实例池内存量，零 RPC）。
+   * - 池外冷启：pool.switchSession 起新实例（--session 目标入池，LRU 保上限）→ 指针换向
+   *   → 快照回推（Issue 验收 ②）；冷启失败原样上抛（guard error 卡承接，指针不动）。
+   * - 单实例形态：既有 bridge.switchSession 同一 RPC 通道（行为零变化——阶段四原路径）。
+   */
+  private async routeSwitchSession(sessionPath: string): Promise<void> {
+    if (!this.isPool) {
+      await this.singleBridge.switchSession(sessionPath);
+      return;
+    }
+    const targetId = sessionPathId(sessionPath);
+    const pool = this.pool;
+    // 池外冷启先行（池内命中与否由池判定——两分支统一入口）
+    const result = await pool.switchSession(sessionPath, targetId);
+    this.pushActiveBridgeSnapshot(result.bridge);
+    if (result.kind === "in-pool") {
+      this.logger.info(`池内会话切换零 RPC：${sessionPath}`);
+    } else {
+      this.logger.info(`池外会话冷启入池：${sessionPath}`);
+    }
+  }
+
+  /** 活动桥权威快照合成回推（池内切换/冷启后统一兑底——webview 视图重建面）。 */
+  private pushActiveBridgeSnapshot(bridge: PiBridge): void {
+    const info = bridge.getModelInfo();
+    this.post({ kind: "session_reset", sessionId: bridge.currentSessionId, name: info.sessionName });
+    this.post({ kind: "model_info", model: info.model, thinkingLevel: info.thinkingLevel, sessionName: info.sessionName });
+    this.post({ kind: "usage_info", ...bridge.getUsageInfo() });
+    this.post({ kind: "run_state", state: bridge.getRunState() });
+    this.post({ kind: "history_loaded", messages: bridge.getUiMessages() });
+  }
+
+  /**
+   * Issue #200（批 P7·阶段一）：池形态会话历史 QuickPick（hostActions.showHistory 同源呈现，
+   * 选中后改走池路由 routeSwitchSession——池内零 RPC / 池外冷启入池）。
+   */
+  private async poolShowHistory(): Promise<void> {
+    const sessions = listSessions(this.cwd, this.sessionsRoot);
+    if (sessions.length === 0) {
+      void vscode.window.showInformationMessage("Sdysyhj：当前工作区暂无历史会话。");
+      return;
+    }
+    const items = sessions.map((s) => ({
+      label: `$(comment-discussion) ${s.title}`,
+      description: `${new Date(s.modifiedAt).toLocaleString()} · ${s.messageCount} 条消息`,
+      detail: s.name ? s.path : undefined,
+      sessionPath: s.path,
+    }));
+    const picked = await vscode.window.showQuickPick(items, {
+      placeHolder: "选择会话切换（上下文将完整恢复）",
+      matchOnDescription: true,
+      matchOnDetail: true,
+    });
+    if (!picked) return;
+    await this.guard(() => this.routeSwitchSession(picked.sessionPath), "切换会话失败");
+  }
+
+  /** Issue #200（批 P7·阶段一）：池形态重命名（活动实例面——hostActions 固定引用指不到指针后续实例）。 */
+  private async poolShowRenameInput(): Promise<void> {
+    const active = this.activeBridge();
+    if (!active) return;
+    const current = active.getModelInfo().sessionName;
+    const name = await vscode.window.showInputBox({
+      prompt: "会话名称",
+      value: current,
+      placeHolder: "例如：重构鉴权模块",
+    });
+    if (name === undefined) return;
+    await this.guard(async () => {
+      await active.renameSession(name.trim());
+    }, "重命名会话失败");
+  }
+
   /** 供命令/菜单调用：聚焦并显示聊天面板。 */
   reveal(): void {
     void vscode.commands.executeCommand(`${ChatPanel.viewType}.focus`);
@@ -397,11 +569,14 @@ export class ChatPanel implements vscode.WebviewViewProvider {
             text: "未打开工作区：仍可聊天，但文件工具受限（cwd = 用户主目录）。",
           });
         }
-        const info = this.bridge.getModelInfo();
-        this.post({ kind: "model_info", model: info.model, thinkingLevel: info.thinkingLevel, sessionName: info.sessionName });
-        this.post({ kind: "usage_info", ...this.bridge.getUsageInfo() });
-        this.post({ kind: "run_state", state: this.bridge.getRunState() });
-        this.post({ kind: "history_loaded", messages: this.bridge.getUiMessages() });
+        const readyBridge = this.activeBridge();
+        if (readyBridge) {
+          const info = readyBridge.getModelInfo();
+          this.post({ kind: "model_info", model: info.model, thinkingLevel: info.thinkingLevel, sessionName: info.sessionName });
+          this.post({ kind: "usage_info", ...readyBridge.getUsageInfo() });
+          this.post({ kind: "run_state", state: readyBridge.getRunState() });
+          this.post({ kind: "history_loaded", messages: readyBridge.getUiMessages() });
+        }
         // Issue #53 阶段四：ready 后主动推首帧会话列表（勿等 watcher 事件才填侧栏）；
         // activeSessionId 未获 session_reset 权威值前以 mostRecentSession 启动续接推断
         // （FR-SESS-03 续接最近会话；推断窗漂移面登记任务单 §断点）
@@ -424,7 +599,7 @@ export class ChatPanel implements vscode.WebviewViewProvider {
           // Issue #203（微批）：@dir/ 目录引用原文透传——#196 宿主展开组帧退役（人类口径
           // 「只需要在上下文中给文件夹路径」；pi read 对目录 EISDIR → 模型自转 bash ls，
           // 零宿主干预）；@dir/ chip 插入语义不变（#196 交互面零变化，仅发送语义改直发）。
-          await this.bridge.sendPrompt(text, msg.mode);
+          await this.requireBridge()?.sendPrompt(text, msg.mode);
         }, "发送失败");
         break;
       case "attach_image": {
@@ -442,7 +617,7 @@ export class ChatPanel implements vscode.WebviewViewProvider {
         break;
       }
       case "abort":
-        await this.guard(() => this.bridge.abort(), "中止失败");
+        await this.guard(() => this.requireBridge()?.abort(), "中止失败");
         break;
       case "open_history":
         await this.showHistory();
@@ -486,7 +661,7 @@ export class ChatPanel implements vscode.WebviewViewProvider {
       }
       case "request_commands": {
         // FR-CMD-03 ⑤：不可用/空 → 空列表回发，webview 不显示菜单
-        const commands = await this.bridge.listCommands();
+        const commands = (await this.requireBridge()?.listCommands()) ?? [];
         this.post({ kind: "commands", commands });
         break;
       }
@@ -530,7 +705,7 @@ export class ChatPanel implements vscode.WebviewViewProvider {
         // + toast，文案沿用既有「切换模型失败」族），不再叠 guard error 卡（回执通道自带失败面，
         // #132 双错误面去重同构）；错误详情入日志留痕 + detail 携 toast 可行动面。
         try {
-          await this.bridge.setModel(msg.provider, msg.modelId);
+          await this.requireBridge()?.setModel(msg.provider, msg.modelId);
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           this.logger.error(`切换模型失败（Issue #135）：${message}`);
@@ -571,7 +746,7 @@ export class ChatPanel implements vscode.WebviewViewProvider {
         //（webview combobox 退化为纯文本输入，建议面缺席不阻塞自由输入）。失败经 guard error 卡承接。
         let levels: string[] = [];
         await this.guard(async () => {
-          levels = await this.bridge.listThinkingLevels();
+          levels = await (await this.requireBridge()?.listThinkingLevels()) ?? [];
         }, "读取 thinking 等级失败");
         this.post({ kind: "thinking_levels", levels });
         break;
@@ -598,7 +773,7 @@ export class ChatPanel implements vscode.WebviewViewProvider {
         void vscode.env.openExternal(vscode.Uri.parse(msg.url));
         break;
       case "refresh_session":
-        await this.guard(() => this.bridge.reloadHistory(), "刷新会话失败");
+        await this.guard(() => this.requireBridge()?.reloadHistory(), "刷新会话失败");
         break;
       case "copy_output": {
         await this.actions.copyOutput(msg.toolCallId);
@@ -606,13 +781,15 @@ export class ChatPanel implements vscode.WebviewViewProvider {
       }
       case "switch_session":
         // 阶段四：侧栏点击切换 —— 既有 bridge.switchSession 同一 RPC 通道（QuickPick 同源；
-        // #46 防重入由桥 sessionOpInFlight 覆盖三入口，宿主零新增守卫）
-        await this.guard(() => this.bridge.switchSession(msg.sessionPath), "切换会话失败");
+        // #46 防重入由桥 sessionOpInFlight 覆盖三入口，宿主零新增守卫）；
+        // Issue #200（批 P7·阶段一）：池形态改走 routeSwitchSession（池内零 RPC 换向 / 池外冷启
+        // 入池），单实例形态保持原通道（行为零变化）
+        await this.guard(() => this.routeSwitchSession(msg.sessionPath), "切换会话失败");
         break;
       case "request_compact":
         // Issue #58 B-⑧：一键压缩 —— 宿主路由桥层 compact 通道（#46 防重入由桥
         // sessionOpInFlight 覆盖，宿主零新增守卫；失败 = error 卡承接，成功 = compaction 事件 toast）
-        await this.guard(() => this.bridge.compact(), "上下文压缩失败");
+        await this.guard(() => this.requireBridge()?.compact(), "上下文压缩失败");
         break;
       case "run_shell":
         // Issue #58 C-⑩：! shell 直通 —— 宿主 child_process 工作区直跑（不入 pi 子进程；
@@ -629,7 +806,7 @@ export class ChatPanel implements vscode.WebviewViewProvider {
   /** listModels 安全包装：RPC 失败收敛为空列表 + 日志留痕（不炸消息循环；空与失败同走补推路径）。 */
   private async fetchModelsSafe(): Promise<RichModelInfo[]> {
     try {
-      return (await this.bridge.listModels()) as RichModelInfo[];
+      return (await this.requireBridge()?.listModels()) as RichModelInfo[];
     } catch (err) {
       this.logger.warn(`listModels 失败（Issue #130 补推面按空处理）：${err instanceof Error ? err.message : String(err)}`);
       return [];
@@ -701,7 +878,7 @@ export class ChatPanel implements vscode.WebviewViewProvider {
     try {
       const cfg = vscode.workspace.getConfiguration("sdysyhj");
       if (!cfg.get<boolean>("chat.promptSuggestions", false)) return; // 开关关 = 零请求零 token
-      const msgs = this.bridge.getUiMessages();
+      const msgs = this.activeBridge()?.getUiMessages() ?? [];
       const lastUser = [...msgs].reverse().find((m) => m.role === "user");
       const lastAssistant = [...msgs].reverse().find((m) => m.role === "assistant");
       const userText = lastUser
@@ -719,13 +896,13 @@ export class ChatPanel implements vscode.WebviewViewProvider {
             .slice(0, 600)
         : "";
       if (!userText && !asstText) return; // 空会话无上下文 → 不生成（首条建议无意义）
-      const model = this.bridge.getModelInfo().model;
+      const model = this.activeBridge()?.getModelInfo().model ?? "";
       const instruction =
         "你是输入框后续提示生成器。根据以下对话最近一轮,输出一条用户接下来最可能输入的简短后续提示(不超过 60 个字符,与对话同语言,直接可发送的形态)。只输出提示文本本身,不要引号、不要解释、不要前缀。\n\n用户: " +
         userText +
         "\n\n助手: " +
         asstText;
-      const { command, baseArgs } = this.bridge.piRuntimeCommand;
+      const { command, baseArgs } = this.activeBridge()?.piRuntimeCommand ?? { command: "", baseArgs: [] as readonly string[] };
       const args = [...baseArgs];
       if (model) args.push("--model", model);
       args.push("--print", instruction);
@@ -860,10 +1037,17 @@ export class ChatPanel implements vscode.WebviewViewProvider {
   async newSessionWithDefaultModel(): Promise<void> {
     let sessionCreated = false;
     await this.guard(async () => {
-      await this.bridge.newSession();
+      await this.requireBridge()?.newSession();
       sessionCreated = true;
     }, "新建会话失败");
     if (!sessionCreated) return; // RPC 失败/#46 防重入吞并——新会话未建立，默认模型零应用
+    // Issue #200（批 P7·阶段一）：池形态新建会话后主键平移（new_session 后 pi 自行建号——
+    // 池活动条目 sessionId 陈旧，新号随下次 refreshState 写入 currentSessionId；
+    // 空号过渡 = 以临时键平移，首个 session_reset 事件权威承接后正确归位）。
+    if (this.isPool) {
+      const newId = this.activeBridge()?.currentSessionId || `__new-${Date.now()}`;
+      this.pool.rekeyActive(newId);
+    }
     await this.applyDefaultModelAfterNewSession();
   }
 
@@ -884,10 +1068,10 @@ export class ChatPanel implements vscode.WebviewViewProvider {
     const ref = this.readDefaultModelConfig();
     if (ref.length === 0) return; // 空 = 不干预（零配置行为与现状完全一致）
     try {
-      const models = (await this.bridge.listModels()) as RichModelInfo[];
+      const models = (await this.requireBridge()?.listModels()) as RichModelInfo[];
       const hit = models.find((m) => `${m.provider}/${m.id}` === ref);
       if (hit !== undefined) {
-        await this.bridge.setModel(hit.provider, hit.id);
+        await this.requireBridge()?.setModel(hit.provider, hit.id);
         this.logger.info(`新会话默认模型应用（Issue #138）：${ref}`);
         return;
       }

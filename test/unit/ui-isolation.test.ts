@@ -74,6 +74,7 @@ describe("① package.json 单面板结构断言（还原后契约面）", () =>
         "sdysyhj.chat.promptSuggestions", // 【批 M5 归因】#172 空态后续提示开关（默认关 = opt-in）
         "sdysyhj.defaultModel", // 【批 M2 重锚（#138）】10 → 11 项：新会话默认模型合法新增（contributes 声明面；空 = 不干预）
         "sdysyhj.fontSize", // 【Issue #106 重锚】8 → 10 项：字号两键合法新增（contributes 声明面）
+        "sdysyhj.maxSessionProcesses", // 【批 P7 重锚（TASK-095 #200）】16 → 17 项：桥池实例上限合法新增（contributes 声明面 + config.ts 钳制 [1,16]；LRU 驱动缺省 3）
         "sdysyhj.monospaceFontSize", // 【Issue #106 归因】同上（批 G2 字体可配置）
         "sdysyhj.outputTailLines",
         "sdysyhj.pasteBadgeThreshold",
