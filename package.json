@@ -319,7 +319,7 @@
     "vitest": "5.1.0"
   },
   "overrides": {
-    "minimatch": "11.0.10",
+    "minimatch": "11.0.31",
     "semver": "7.8.6"
   },
   "icon": "media/icon.png",
