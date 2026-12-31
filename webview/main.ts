@@ -80,6 +80,11 @@ import {
 } from "./main/usageMeter";
 import { runElapsedFreeze, runElapsedStart } from "./main/runElapsed"; // Issue #198（批 P6）：会话轮耗时秒表域体
 import { bindSessionRoute, post, setRoutedSessionId } from "./main/sessionRoute"; // Issue #201（批 P8）：动作路由构造面（post 函数体迁出——路由字段附着）
+import {
+  activeMessageViews, activePartitionRoot, activeStreamingViews, appendMessageView, applySessionActivity,
+  attachSessionPartition, bindSessionView, clearMessages, dropNonDisplayedSessionFrame, loadHistory,
+  revertProvisionalSwap, shouldSkipHistoryReload,
+} from "./main/sessionView"; // Issue #202（批 P9）：多会话视图域（消息分区/缓存/LRU/活动快照——三函数体迁入，调用名零变化）
 export { compactTokenCount } from "./main/usageMeter"; // 【批 N 接线】原 main.ts 导出面——modelMenu ../main 消费链保持（再导出零改名）
 export { post }; // Issue #201（批 P8）：sessionRoute post 再导出保 ../main 消费链（compactTokenCount 同构）
 import "./styles/styles.css";
@@ -105,8 +110,6 @@ export const messagesWrapEl = document.getElementById("messages") as HTMLElement
  *  #app-shell 承接滚动（原 #messages 内层滚动退役）；距底判定自然含输入区高度
  *  （拉到底 = 输入框完整可见为流末元素），阈值 40px 语义零改动（仅容器锄点迁移）。 */
 const shellScrollEl = document.getElementById("app-shell") as HTMLElement;
-/** 消息内容列（FR-CHAT-10 ①：与输入区共享同一 960px 居中列；消息追加在此层） */
-const messagesEl = document.getElementById("messages-col") as HTMLElement;
 export const errorsEl = document.getElementById("errors-col") as HTMLElement;
 export const inputEl = document.getElementById("input") as HTMLTextAreaElement;
 const sendBtn = document.getElementById("btn-send") as HTMLButtonElement;
@@ -236,8 +239,7 @@ const inputCol = document.getElementById("input-col") as HTMLElement;
 
 // ---------- 状态 ----------
 
-const messageViews = new Map<string, MessageView>();
-const streamingViews = new Map<string, MessageView>();
+// 【#202 批 P9 迁出】消息视图册（messageViews/streamingViews）与 appendMessageView/clearMessages/loadHistory 三函数体归 ./main/sessionView.ts（分区化——活动分区面；调用名零变化经 import 消费）
 let runState: RunState = "idle";
 /** Issue #77 合并单钮双态：停止在途（已 post abort、等待 run_state 回置）——在途 disabled
  * +「正在停止…」；回非运行态/新轮 starting 归零（失败恢复；#58 A-⑤ 停止钮同口径迁移）。 */
@@ -507,7 +509,7 @@ function appendShellResultCard(entry: {
     ? "将随下一条消息发送（标记块附加，发送后清除）"
     : "仅本地查看（不发送给模型）";
   card.appendChild(note);
-  messagesEl.appendChild(card);
+  activePartitionRoot().appendChild(card); // 【#202 批 P9】shell 输出卡入活动分区根（分区化——切离随分区冻结/清场随分区 wipe）
   applyFollowScroll();
 }
 
@@ -655,33 +657,6 @@ shellScrollEl.addEventListener("scroll", () => {
   }
   follow.onUserScroll(distanceFromBottom()); // >40px 打断（②）；≤40px 恢复（③）
 });
-
-function appendMessageView(view: MessageView): void {
-  messageViews.set(view.id, view);
-  messagesEl.appendChild(view.root);
-  applyFollowScroll(); // 消息追加后的滚动决策统一走跟随模块（idle 不自动滚动，④）
-}
-
-function clearMessages(): void {
-  messageViews.clear();
-  streamingViews.clear();
-  messagesEl.innerHTML = "";
-  // Issue #180（批 O1）：会话权威重建点撤销直发回声滚动标记（一次性标记不跨会话残留——
-  // 回声未达即切会话时，下一条无标记回声不得被误消费为直发回声滚底）。
-  directSendEchoScrollPending = false;
-  // Issue #143：会话权威重建点同步清泵——丢弃旧会话陈旧渲染条目（迟至 final 不得落入新会话消息流），
-  // 悬挂排干调度一并撤销；同目标合并保证队列深度有界，丢弃零丢失面（新会话终稿由 history 回放权威重建）。
-  renderPump.reset();
-}
-
-function loadHistory(messages: UiMessage[]): void {
-  clearMessages();
-  for (const message of messages) {
-    appendMessageView(MessageView.fromUiMessage(message, requestCopy));
-  }
-  // 会话载入/切换的一次性初始定位（滚到底部）：不属“自动跟随”范畴（④ 排除项），不走向量决策
-  scrollMessagesToBottom();
-}
 
 // ---------- 渲染：错误与提示 ----------
 // Issue #99（U-08）：三通道动态反馈补齐 aria 语义（对 AT 零静默）——错误卡 role=alert（即时
@@ -2634,28 +2609,28 @@ function dispatchRenderAction(action: RenderPumpAction): void {
       // 每轮流式开始默认置跟随态（FR-CHAT-09 ①）：先置态，后追加，追加后的滚动决策即走跟随模块
       follow.onStreamStart();
       const view = new MessageView(action.messageId, "assistant", requestCopy);
-      streamingViews.set(action.messageId, view);
+      activeStreamingViews().set(action.messageId, view); // 【#202 批 P9】活动分区流式册（分区化——迁出册访问器）
       appendMessageView(view);
       break;
     }
     case "text_delta": {
-      streamingViews.get(action.messageId)?.textDelta(action.index, action.delta);
+      activeStreamingViews().get(action.messageId)?.textDelta(action.index, action.delta);
       break; // 滚动决策在渲染点（renderObserver），delta 到达时 DOM 尚未变化
     }
     case "thinking_delta": {
-      streamingViews.get(action.messageId)?.thinkingDelta(action.index, action.delta);
+      activeStreamingViews().get(action.messageId)?.thinkingDelta(action.index, action.delta);
       break;
     }
     case "toolcall_start": {
-      streamingViews.get(action.messageId)?.toolcallStart(action.index, action.id, action.tool, action.args, action.summary);
+      activeStreamingViews().get(action.messageId)?.toolcallStart(action.index, action.id, action.tool, action.args, action.summary);
       break;
     }
     case "toolcall_delta": {
-      streamingViews.get(action.messageId)?.toolcallDelta(action.index, action.delta);
+      activeStreamingViews().get(action.messageId)?.toolcallDelta(action.index, action.delta);
       break;
     }
     case "toolcall_status": {
-      const view = streamingViews.get(action.messageId) ?? messageViews.get(action.messageId);
+      const view = activeStreamingViews().get(action.messageId) ?? activeMessageViews().get(action.messageId);
       view?.toolcallStatus(action.toolCallId, action.status, action.summary, action.output, action.outputTruncated);
       break; // 工具输出增量同属流式增量，渲染点统一走跟随决策（②：打断时不得推动滚动位置）
     }
@@ -2663,10 +2638,10 @@ function dispatchRenderAction(action: RenderPumpAction): void {
       // §10.12 D4：查视图顺序 streamingViews → messageViews；append 兑底收敛为两条合法场景
       // （①账本空的全新 user 回声，如扩展 custom_message；②重载/恢复后视图缺失的迟到终稿），
       // 幂等键 = 消息 id（appendMessageView 以 message.id 注册，同 id 重复 final → 就地 finalize 不再追加）
-      let view = streamingViews.get(action.messageId) ?? messageViews.get(action.messageId);
+      let view = activeStreamingViews().get(action.messageId) ?? activeMessageViews().get(action.messageId);
       if (view) {
         view.finalize(action.message);
-        streamingViews.delete(action.messageId);
+        activeStreamingViews().delete(action.messageId);
         applyRunErrorHint(view, action.message); // Issue #125：hint 并入消息内错误行（先于滚动决策——次行高度计入跟随面）
         applyFollowScroll(); // 终稿重排后的滚动决策（此时仍在运行态，跟随则保持底部）
       } else {
@@ -2691,6 +2666,7 @@ const renderPump = createRenderPump({
 function handleHostMessage(raw: unknown): void {
   const msg = raw as HostToWebview;
   if (!msg || typeof msg !== "object" || typeof (msg as { kind?: unknown }).kind !== "string") return;
+  if (dropNonDisplayedSessionFrame(msg)) return; // Issue #202（批 P9）：非显示会话在途帧丢弃（分区冻结语义；未知会话帧照旧渲染，session_reset 恒放行）
   switch (msg.kind) {
     case "config": {
       sendModeEl.value = msg.sendMode;
@@ -2722,7 +2698,7 @@ function handleHostMessage(raw: unknown): void {
       break;
     }
     case "session_reset": {
-      clearMessages();
+      if (!attachSessionPartition(msg.sessionId)) clearMessages(); // Issue #202（批 P9）：分区权威承接——缓存命中=即时交换零清场；冷建/同会话重置=清场重建（边界语义恒随 attach）
       setRoutedSessionId(msg.sessionId); // Issue #201（批 P8）：活动会话权威承接（动作路由字段单源更新——sessionReset 后出站动作携目标）
       sessionNameEl.textContent = msg.name || "未命名会话";
       invalidateSlashCommands(); // 会话切换后命令全集重取（prompt 模板/skills 随会话）
@@ -2741,7 +2717,7 @@ function handleHostMessage(raw: unknown): void {
       break;
     }
     case "history_loaded": {
-      loadHistory(msg.messages);
+      if (!shouldSkipHistoryReload(msg.messages, msg.sessionId)) loadHistory(msg.messages); // Issue #202（批 P9）：切回缓存会话零重载（id 序列一致且无在途流式视图；漂移→权威重建）
       invalidateSlashCommands();
       endNewSessionFeedback(); // Issue #46：权威重建到达即复位（成功路径兑底——含崩溃重启后的历史重放）
       endSwitchSessionFeedback(); // Issue #165（批 M4）：切换在途加载面复位
@@ -2772,10 +2748,11 @@ function handleHostMessage(raw: unknown): void {
       // Issue #194（批 P4）：thinking_end 流式事件接入（宿主翻译转发）——直达流式视图
       // 消费面（低频块级事件：每思考块恰一次，非 delta 热路径；不经渲染事件泵——泵
       // RenderPumpAction 面零扩容[renderPump.ts 写域外，事件泵零感知]，先序 delta 泵内
-      // FIFO 后至零破坏[appendDelta 与定格面正交]）。迟到（message_final 已派发 →
-      // streamingViews 已出册）零动作——终稿路径已定格，兑底语义幂等；旧宿主不发
+      // FIFO 后至零破坏[appendDelta 与定格面正交]）。视图查序 streamingViews → messageViews
+      // 【#202 批 P9】经活动分区访问器（分区化——非显示会话在途帧由 handleHostMessage 守卫先丢弃）。
+      // 迟到（message_final 已派发 → 流式册已出册）零动作——终稿路径已定格，兑底语义幂等；旧宿主不发
       // 本事件时 finalize 既有路径原语义保持（验收 4 兑底面）。
-      streamingViews.get(msg.messageId)?.thinkingEnd(msg.index);
+      activeStreamingViews().get(msg.messageId)?.thinkingEnd(msg.index);
       break;
     }
     case "toolcall_start": {
@@ -2823,6 +2800,7 @@ function handleHostMessage(raw: unknown): void {
       break;
     }
     case "error": {
+      revertProvisionalSwap(); // Issue #202（批 P9）：乐观切换窗内错误 = 切换失败征兆——显示回退权威活动分区
       endNewSessionFeedback(); // Issue #46/#127：失败路径复位按钮 + 隐藏占位条（sticky 槽位恒驻）；消息列表不动（保守版②不空屏）
       // Issue #58 B-⑧：压缩失败（RPC 拒绝——Already compacted / Nothing to compact / 未知错误）
       // → error 卡到达即收敛 busy 态（compaction_end 非必达：请求失败时 pi 侧不补发事件）
@@ -2970,6 +2948,10 @@ function handleHostMessage(raw: unknown): void {
       applySettingsPathPicked(msg.key, msg.path);
       break;
     }
+    case "session_activity": {
+      applySessionActivity(msg.sessions); // Issue #202（批 P9）：非活动聚合快照——分区缓存驱逐同步 + 侧栏运行态联动（sessionsMenu 监听）
+      break;
+    }
     default:
       break;
   }
@@ -2996,4 +2978,9 @@ refreshShellMode(); // 批 M5（#169）：占位符状态族 + overlay 初始收
 autoGrowInput(); // Issue #117：初始高度归一（模板 rows=2 两行初值 → 一行基线/拖拽偏好，首帧即正确高）
 refreshSendEnabled(); // Issue #48：初始空输入即禁用（HTML disabled 属性同初值，双保险；#77 双态初始 idle=发送）
 applyPopoverAlphaFloor(); // Issue #126：弹层背景 alpha 地板（boot 一次性——玻璃/透明主题低 alpha 实色覆写）
+// Issue #202（批 P9）：多会话视图域接线（./main/sessionView——迁入函数依赖注入；会话边界钩子：#143 清泵 + #180 标记撤销）
+bindSessionView({
+  requestCopy, applyFollowScroll, scrollMessagesToBottom,
+  onSessionBoundary: () => { directSendEchoScrollPending = false; renderPump.reset(); },
+});
 post({ kind: "ready" });

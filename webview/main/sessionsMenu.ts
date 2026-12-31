@@ -5,8 +5,9 @@
 // main.ts 消费导出（run_state 翻转联动 + sessions_list 快照接入）。
 import { CommandMenuState } from "../render/commandMenu";
 import { flashHit, motionEnter, motionExit } from "../render/motion";
-import type { SessionSidebarItem } from "../../src/panel/messages";
-import { beginSwitchSessionFeedback, isRunning, newBtn, post } from "../main";
+import type { RunState, SessionSidebarItem } from "../../src/panel/messages";
+import { beginSwitchSessionFeedback, isRunning, newBtn, post, sessionNameEl } from "../main";
+import { getSessionActivity, onSessionActivityChange, tryInstantSessionSwap } from "./sessionView"; // Issue #202（批 P9）：多会话视图域（池热分区即时交换 + activity 快照侧栏消费）
 
 // ---------- 会话头部下拉（Issue #86：#session-sidebar 侧栏退役，导航收敛头部） ----------
 
@@ -53,29 +54,67 @@ function syncSessionsMenuEntries(): void {
   sessionsMenu.setCommands([...orderedSessions().map((s) => ({ name: s.id })), { name: SESSION_NEW_COMMAND }]);
 }
 
-/** 运行中置顶排序（单活动会话 FR-SESS-06：当前会话且运行态置顶；渲染与键盘条目同源）。 */
+/** 运行中置顶排序（单活动会话 FR-SESS-06 +【#202 批 P9】池内后台运行实例同入置顶组；
+ *  渲染与键盘条目同源对齐）。 */
 function orderedSessions(): SessionSidebarItem[] {
   const items = sessionsCache;
-  if (isRunning() && activeSessionId !== null) {
+  const activeRunning = isRunning() && activeSessionId !== null;
+  const bgRunning = backgroundRunningIds();
+  if (!activeRunning && bgRunning.length === 0) return items; // 无运行实例：原序（既有行为零变化）
+  // 置顶组序：活动运行会话首位（既有序）→ 后台运行实例（快照序）→ 其余平铺
+  const top: SessionSidebarItem[] = [];
+  const used = new Set<string>();
+  if (activeRunning && activeSessionId !== null) {
     const idx = items.findIndex((s) => s.id === activeSessionId);
-    if (idx > 0) return [items[idx], ...items.slice(0, idx), ...items.slice(idx + 1)];
+    if (idx >= 0) {
+      top.push(items[idx]);
+      used.add(items[idx].id);
+    }
   }
-  return items;
+  for (const id of bgRunning) {
+    if (used.has(id)) continue;
+    const item = items.find((s) => s.id === id);
+    if (item) {
+      top.push(item);
+      used.add(id);
+    }
+  }
+  if (top.length === 0) return items;
+  return [...top, ...items.filter((s) => !used.has(s.id))];
 }
 
-/** 徽标点补偿（Issue #86）：运行中脉动 / 完成未读实心（运行优先）；计数入 aria-label
- *  （「会话列表（1 运行中，2 未读）」口径）——不打开面板也能感知多会话状态。 */
+/** 【#202 批 P9】池内后台运行实例 id 集（activity 聚合帧——运行态成员且非活动会话）。 */
+function backgroundRunningIds(): string[] {
+  const frame = getSessionActivity();
+  if (frame === null) return [];
+  const ids: string[] = [];
+  for (const item of sessionsCache) {
+    const entry = frame.get(item.id);
+    if (entry !== undefined && isRunningState(entry.state) && item.id !== activeSessionId) ids.push(item.id);
+  }
+  return ids;
+}
+
+/** 【#202 批 P9】运行态判定（run_state 同族枚举——starting/streaming 为运行中）。 */
+function isRunningState(state: RunState): boolean {
+  return state === "starting" || state === "streaming";
+}
+
+/** 徽标点补偿（Issue #86 +【#202 批 P9】运行计数聚合：活动运行 + 池内后台运行实例）：
+ *  运行中脉动 / 完成未读实心（运行优先）；计数入 aria-label
+ *  （「会话列表（N 运行中，M 未读）」口径）——不打开面板也能感知多会话状态。 */
 function updateSessionsBadge(): void {
-  const running = isRunning() && activeSessionId !== null;
+  const activeRunning = isRunning() && activeSessionId !== null;
+  const runningCount = (activeRunning ? 1 : 0) + backgroundRunningIds().length;
   const unread = unreadSessionIds.size;
-  sessionBadgeEl.hidden = !running && unread === 0;
-  sessionBadgeEl.className = running
+  sessionBadgeEl.hidden = runningCount === 0 && unread === 0;
+  sessionBadgeEl.className = runningCount > 0
     ? "session-badge session-badge-running"
     : unread > 0
       ? "session-badge session-badge-unread"
       : "session-badge";
   const parts: string[] = [];
-  if (running) parts.push("1 运行中");
+  if (runningCount > 0) parts.push(`${runningCount} 运行中`);
   if (unread > 0) parts.push(`${unread} 未读`);
   sessionsBtnEl.setAttribute("aria-label", parts.length > 0 ? `会话列表（${parts.join("，")}）` : "会话列表");
 }
@@ -107,8 +146,15 @@ function selectSessionRow(name: string, hitRow?: HTMLElement): void {
   const item = sessionsCache.find((s) => s.id === name);
   if (!item) return; // 快照已刷新的晚到选中（防御性丢弃）
   unreadSessionIds.delete(item.id); // 切换即清除未读（点击意向即时生效；权威清除随切换后快照）
+  // Issue #202（批 P9）：池热分区命中 → 即时视图交换（零等待零 RPC——Pendant 换 tab 同感；
+  // switch_session 照发指针换向，显示不等回程；头部名即时随切，权威名随 session_reset 收敛）；
+  // 未命中 → 冷路径既有 #165 占位通道（占位条 + history_loaded 权威重建）
+  if (tryInstantSessionSwap(item.id)) {
+    sessionNameEl.textContent = item.title;
+  } else {
+    beginSwitchSessionFeedback(); // Issue #165（批 M4）：切换在途反馈（session_reset/history_loaded 复位）
+  }
   post({ kind: "switch_session", sessionPath: item.path });
-  beginSwitchSessionFeedback(); // Issue #165（批 M4）：切换在途反馈（session_reset/history_loaded 复位）
   renderSessions();
 }
 
@@ -128,11 +174,18 @@ function closeSessionsMenu(): void {
 
 /** 单条目构建：两行卡式结构（Issue #108 参考对齐）——主行（状态点 + 会话名 ellipsis +
  *  当前态 ✓ 同行）+ 次行（相对时间 + 消息数 muted 小字）；键盘高亮行（#97：↑/↓ 环绕位——
- *  selection 视觉档，与 :hover 同块）；点击发既有 switch_session 消息（数据面零改动）。 */
+ *  selection 视觉档，与 :hover 同块）；点击发既有 switch_session 消息（数据面零改动）。
+ *  【#202 批 P9】池内非活动实例运行态显示于会话行：后台运行点闪烁（运行点 =
+ *  .session-dot-running 脉冲类族复用——后台完成时侧栏态收敛即退灯）+ 活消息数
+ *  （activity 聚合帧 messageCount——快照陈旧值的活值覆写；Pendant「A working session
+ *  shows the step it is on」同感→数据面承载 = 运行态+活计数）。 */
 function buildSessionRow(item: SessionSidebarItem): HTMLButtonElement {
   const isActive = item.id === activeSessionId;
-  const running = isActive && isRunning();
+  const activity = getSessionActivity()?.get(item.id);
+  const bgRunning = !isActive && activity !== undefined && isRunningState(activity.state);
+  const running = (isActive && isRunning()) || bgRunning;
   const unread = !isActive && unreadSessionIds.has(item.id);
+  const count = activity?.messageCount ?? item.messageCount; // 池内实例活计数（未收帧/非池成员 = 快照值）
   const row = document.createElement("button");
   row.type = "button";
   row.className = isActive
@@ -140,10 +193,11 @@ function buildSessionRow(item: SessionSidebarItem): HTMLButtonElement {
     : "session-item";
   row.setAttribute("role", "option");
   row.setAttribute("aria-selected", isActive ? "true" : "false");
-  row.title = item.messageCount > 0 ? `${item.title} · ${item.messageCount} 条消息` : item.title;
+  row.title = count > 0 ? `${item.title} · ${count} 条消息` : item.title;
   const dot = document.createElement("span");
   dot.className = running ? "session-dot session-dot-running" : unread ? "session-dot session-dot-unread" : "session-dot";
-  if (running) dot.title = "运行中";
+  if (bgRunning) dot.title = "后台运行中";
+  else if (running) dot.title = "运行中";
   else if (unread) dot.title = "完成未读（点击切换后清除）";
   if (sessionsMenu.highlightedItem?.name === item.id) row.classList.add("session-item-highlight");
   row.appendChild(dot);
@@ -168,10 +222,12 @@ function buildSessionRow(item: SessionSidebarItem): HTMLButtonElement {
   main.appendChild(titleRow);
   const metaEl = document.createElement("span");
   metaEl.className = "session-item-meta";
-  // Issue #108：次行 = 相对时间 + 消息数（muted 小字——条目内信息密度补强；0 条不杜撰段）
-  metaEl.textContent =
-    item.messageCount > 0
-      ? `${formatRelativeTime(item.modifiedAt, Date.now())} · ${item.messageCount} 条消息`
+  // Issue #108：次行 = 相对时间 + 消息数（muted 小字——条目内信息密度补强；0 条不杜撰段）；
+  // 【#202 批 P9】后台运行实例次行 = 「运行中 · 活消息数」（步骤标记承载——运行态+活计数）
+  metaEl.textContent = bgRunning
+    ? `运行中 · ${count} 条消息`
+    : count > 0
+      ? `${formatRelativeTime(item.modifiedAt, Date.now())} · ${count} 条消息`
       : formatRelativeTime(item.modifiedAt, Date.now());
   main.appendChild(metaEl);
   row.appendChild(main);
@@ -199,11 +255,16 @@ function renderSessionRows(): void {
     empty.className = "session-empty";
     empty.textContent = "暂无历史会话";
     sessionsMenuEl.appendChild(empty);
-  } else if (isRunning() && activeSessionId !== null) {
+  } else if ((isRunning() && activeSessionId !== null) || backgroundRunningIds().length > 0) {
     // 运行中会话置顶分组：单活动会话（FR-SESS-06）下 = 当前会话且运行态；置顶重排 +
     // 「运行中」分组标签（Issue #183：组头随组入 role=group 分节——listbox 持 group/option
     // 合规成员；wrapper display:contents 布局透明）。
+    // 【#202 批 P9】聚合扩容：池内后台运行实例同入「运行中」组（侧栏运行态聚合——置顶选项
+    // 兑现；组序 = orderedSessions[活动运行首位 → 后台运行]；无运行实例不建组原序平铺）。
+    const bgRunningIds = backgroundRunningIds();
     const ordered = orderedSessions();
+    const runningIds = new Set<string>(bgRunningIds);
+    if (isRunning() && activeSessionId !== null) runningIds.add(activeSessionId); // 活动运行若在列表内则入组；不在（快照空窗边缘）仅标签照示（原形态不变）
     const section = document.createElement("div");
     section.className = "sessions-menu-group";
     section.setAttribute("role", "group");
@@ -214,13 +275,9 @@ function renderSessionRows(): void {
     section.setAttribute("aria-labelledby", label.id);
     section.appendChild(label);
     list.appendChild(section);
-    // 既有视觉序保真：运行组恒示标签；活动会话在列表内（orderedSessions 置顶口径）→ 入组，
-    // 不在列表（快照空窗边缘）→ 标签照示而行平铺（原平铺渲染形态不变）。
-    if (ordered.length > 0 && ordered[0].id === activeSessionId) {
-      section.appendChild(buildSessionRow(ordered[0]));
-      for (const item of ordered.slice(1)) list.appendChild(buildSessionRow(item));
-    } else {
-      for (const item of ordered) list.appendChild(buildSessionRow(item));
+    for (const item of ordered) {
+      if (runningIds.has(item.id)) section.appendChild(buildSessionRow(item));
+      else list.appendChild(buildSessionRow(item));
     }
   } else {
     for (const item of orderedSessions()) list.appendChild(buildSessionRow(item));
@@ -324,3 +381,7 @@ export function applySessionsSnapshot(sessions: SessionSidebarItem[], newActiveS
   sessionsCache = sessions;
   renderSessions();
 }
+
+// Issue #202（批 P9）：activity 聚合帧变化联动侧栏重渲染（池内后台实例运行点闪烁/完成收敛/
+// 活计数随帧收敛——快照帧与运行态帧两触发面共源 renderSessions 幂等重建；main.ts 零接线）。
+onSessionActivityChange(renderSessions);
