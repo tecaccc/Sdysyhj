@@ -68,16 +68,17 @@ afterEach(() => {
 });
 
 describe("Issue 192 ① 静态源锚：内联 code 断行防护（修向 ①）", () => {
-  it(".md code 断行防护在位：overflow-wrap: anywhere + max-width: 100%（域内定夺留痕：anywhere 优先整词断点）", () => {
+  it(".md code 断行防护在位：overflow-wrap: anywhere + max-width: 100%（域内定夺留痕：anywhere 优先整词断点）；【批 P10/#209 重锚】行内 code 裸态化（方案 8：零底色零圆角 + .1em 0 内距 + mono .9em）——防护面零回退，形态面随方案 8 重锚", () => {
     const rule = cssRule(".md code");
     expect(rule, ".md code 规则应在位").not.toBe("");
     expect(rule).toMatch(/overflow-wrap:\s*anywhere/);
     expect(rule).toMatch(/max-width:\s*100%/);
-    // 既有形态面零回归：mono 字体 + code-bg 底 + radius-sm + padding 保持
+    // 形态面重锚（批 P10/#209 方案 8 裸态）：零底色 + 零圆角 + .1em 0 内距 + mono .9em
     expect(rule).toMatch(/font-family:\s*var\(--sd-font-mono\)/);
-    expect(rule).toMatch(/background:\s*var\(--sd-code-bg\)/);
-    expect(rule).toMatch(/border-radius:\s*var\(--sd-radius-sm\)/);
-    expect(rule).toMatch(/padding:\s*1px var\(--sd-space-xs\)/);
+    expect(rule).not.toMatch(/background:/); // 裸态（回退 code-bg 即红）
+    expect(rule).not.toMatch(/border-radius:/); // 裸态无描边圆角面
+    expect(rule).toMatch(/padding:\s*\.1em 0/);
+    expect(rule).toMatch(/font-size:\s*\.9em/);
   });
 
   it("既有 pre.code-block 防护回归（pre-wrap + break-word——Issue 现状口径零改动）", () => {

@@ -95,11 +95,11 @@ describe("Issue #69 ① 排版 token 定义存在 + 档值字面量锚定（R-40
     expect(rootBlock).toMatch(/--sd-font-size:\s*var\(--vscode-font-size\)/);
   });
 
-  it("字重两档 + 字距 + 行高字面锚：semibold 600 / medium 500 / .01em / 1.7", () => {
+  it("字重两档 + 字距 + 行高字面锚：semibold 600 / medium 500 / .01em / 1.55（【批 P10/#209 重锚】1.7 → 1.55：正文档收紧——token 值调整定夺留痕 tokens.css 批 P10 节）", () => {
     expect(rootBlock).toMatch(/--sd-font-semibold:\s*600/);
     expect(rootBlock).toMatch(/--sd-font-medium:\s*500/);
     expect(rootBlock).toMatch(/--sd-letter-spacing:\s*0\.01em/);
-    expect(rootBlock).toMatch(/--sd-line-height-body:\s*1\.7/);
+    expect(rootBlock).toMatch(/--sd-line-height-body:\s*1\.55/); // 【批 P10 重锚（#209 方案 2）】1.7 → 1.55
   });
 
   it("每 token 均有组件消费（零死 token；定义不消费 = 悬空面）", () => {
@@ -165,7 +165,7 @@ describe("Issue #69 ③ 字重两档语义 + 正文行高字面锚", () => {
     const semibold = componentRules.match(/font-weight:\s*var\(--sd-font-semibold\)/g) ?? [];
     // Issue #79（TASK-051）：.usage-card-title 新增 semibold 消费 1 处（7→8）；
     // Issue #86（TASK-058 批次 E）：#session-sidebar-title 随侧栏形态整体退役（8→7）。
-    expect(semibold.length).toBe(8); // 【批 M5 重锚（TASK-079）】7→8：#169 .placeholder-strong 强调段 semibold +1
+    expect(semibold.length).toBe(9); // 【批 P10 重锚（TASK-102/#209）】8→9：.md 标题阶梯 h1-h6 组规则 semibold +1（方案 7 全 600） // 【批 M5 重锚（TASK-079）】7→8：#169 .placeholder-strong 强调段 semibold +1
   });
 
   it("medium 500 落点：.settings-row-label 正文强调档 + 【#87 重锚】UI 控件族铺开（1 → 9：菜单行名/条目名/钮文本/chip 文本/队列草稿条目）", () => {
@@ -180,7 +180,7 @@ describe("Issue #69 ③ 字重两档语义 + 正文行高字面锚", () => {
     expect(medium.length).toBe(10);
   });
 
-  it("正文行高 1.7 + 字距 .01em 双联于 .message-body（正文可读性载体）", () => {
+  it("正文行高 + 字距 .01em 双联于 .message-body（正文可读性载体；行高档值【批 P10/#209 重锚】1.7 → 1.55）", () => {
     // 独立规则域锚定（行首锚，区别于 .message-user .message-body 复合选择器首次出现面）。
     const body = (css.match(/\n\.message-body\s*\{[^}]*\}/) ?? [""])[0];
     expect(body, ".message-body 独立规则缺失").not.toBe("");
@@ -218,8 +218,8 @@ describe("Issue #87 ① font-size-adjust 跨平台 x-height 归一（body + #inp
   it("mono 载体复位对锁：font-family: var(--sd-font-mono) 载体数 == font-size-adjust: none 复位数（代码区不参与归一——继承拦截零漂移）", () => {
     const monoCarriers = componentRules.match(/font-family:\s*var\(--sd-font-mono\)/g) ?? [];
     const resets = css.match(/font-size-adjust:\s*none/g) ?? [];
-    expect(monoCarriers.length).toBe(26); // 现值精确锚（漂移即红）【批 P6 重锚（TASK-093/#198）】25→26：.usage-run-elapsed 会话轮耗时秒表附段 mono 载体 +1（复位对锁同步——计时显示族三面 mono 同档） // 【#110 重锚】24→25：.toolcard-group-label 随单名计数面退役 -1，.toolcard-group-chip/.toolcard-group-icons-more +2（对锁同步保持）
-    expect(resets.length).toBe(26);
+    expect(monoCarriers.length).toBe(27); // 现值精确锚（漂移即红）【批 P10 重锚（TASK-102/#209）】26→27：共享组块拆分（pre 块面独立规则 + thinking/args/output 基底）font-family 声明 +1（拆分非新增载体） // 【批 P6 重锚（TASK-093/#198）】25→26：.usage-run-elapsed 会话轮耗时秒表附段 mono 载体 +1（复位对锁同步——计时显示族三面 mono 同档） // 【#110 重锚】24→25：.toolcard-group-label 随单名计数面退役 -1，.toolcard-group-chip/.toolcard-group-icons-more +2（对锁同步保持）
+    expect(resets.length).toBe(27);
     // 对锁：新增 mono 规则不同步复位即红（漂移防护——不匹配数即计数失衡）
     expect(resets.length).toBe(monoCarriers.length);
   });
@@ -256,10 +256,10 @@ describe("Issue #87 ③ 字距铺开（小字号标签面 ≥8 处——Issue �
 });
 
 describe("Issue #87 ④ UI 行高分档（--sd-leading-ui 1.4 / --sd-leading-compact 1.45）", () => {
-  it("两 token 定义于 :root + 档值字面锚（1.4 / 1.45；正文 1.7 既有档保持）", () => {
+  it("两 token 定义于 :root + 档值字面锚（1.4 / 1.45；正文 1.55【批 P10/#209 重锚】原 1.7 随正文档收紧）", () => {
     expect(rootBlock).toMatch(/--sd-leading-ui:\s*1\.4/);
     expect(rootBlock).toMatch(/--sd-leading-compact:\s*1\.45/);
-    expect(rootBlock).toMatch(/--sd-line-height-body:\s*1\.7/); // #69 交付面零回退
+    expect(rootBlock).toMatch(/--sd-line-height-body:\s*1\.55/); // 【批 P10 重锚（#209 方案 2）】正文档 1.7 → 1.55
     for (const token of ["--sd-leading-ui", "--sd-leading-compact"]) {
       const defs = css.match(new RegExp(`\\n\\s*${token}:`, "g")) ?? [];
       expect(defs.length, `${token} 定义 ${defs.length} 处`).toBe(1);
@@ -277,7 +277,7 @@ describe("Issue #87 ④ UI 行高分档（--sd-leading-ui 1.4 / --sd-leading-com
     expect(ui.length + compact.length).toBeGreaterThanOrEqual(8); // 两档铺开下限锚（分档合计）
   });
 
-  it("正文行高档不可被分档面回退（.message-body 1.7 双联保持——#69 断言零放宽承接）", () => {
+  it("正文行高档不可被分档面回退（.message-body 双联保持——#69 断言零放宽承接；档值 1.55 批 P10/#209 重锚）", () => {
     const body = (css.match(/\n\.message-body\s*\{[^}]*\}/) ?? [""])[0];
     expect(body).toMatch(/line-height:\s*var\(--sd-line-height-body\)/);
     expect(body).toMatch(/letter-spacing:\s*var\(--sd-letter-spacing\)/);
@@ -319,7 +319,7 @@ describe("Issue #106 字阶相对化全阶联动 + mono 基号（基号单源 + 
     const defs = css.match(/\n\s*--sd-font-mono-size:/g) ?? [];
     expect(defs.length, "--sd-font-mono-size 定义处").toBe(1);
     const refs = componentRules.match(/font-size:\s*var\(--sd-font-mono-size\)/g) ?? [];
-    expect(refs.length, "代码文本面消费处").toBe(3); // 回退 md 直引即红——独立可控面解链哨兵
+    expect(refs.length, "代码文本面消费处").toBe(4); // 回退 md 直引即红——独立可控面解链哨兵 // 【批 P10 重锚（TASK-102/#209）】3→4：pre 块面拆出独立规则（.md pre.code-block 独立形态）font-size 声明随拆分 +1（拆分非解链——消费面语义不变）
   });
 
   it("代码文本面逐规则锚（mono 基号消费面）+ UI 控件面保持界面字阶（代码字号不劫持控件）", () => {

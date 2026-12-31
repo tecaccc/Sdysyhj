@@ -38,12 +38,25 @@
   --sd-font-semibold: 600;
   --sd-font-medium: 500;
   --sd-letter-spacing: 0.01em;
-  --sd-line-height-body: 1.7;
+  /* 【批 P10 重锚（Issue #209 方案 2）】1.7 → 1.55：正文档收紧（Pendant 行高实测——阅读优先）。
+     定夺 = 既有 token 值调整（不新增 md 行高档）：.message-body 正文域 / [data-lines] 流式
+     占位（visualPolish.css）/ .toolcard-output-md 富渲染三消费面随 var 引用自动联动——新增档
+     将造成占位基准脱钩（visualPolish 在本批写域外，留痕任务单 TASK-102 §0）。 */
+  --sd-line-height-body: 1.55;
   /* ---------- Issue #87 ④排版舒适度：UI 行高分档两 token（字面值锚定 = 断言面唯一被测源） ----------
-     成熟体系三层：控件/菜单行 1.4（紧凑）；列表条目 1.45（紧凑列表）；正文 1.7（#69 既有档
-     保持不动）。两档均为行内控件/列表面新增，正文与描述文本不消费（层级靠行距差非全加高）。 */
+     成熟体系三层：控件/菜单行 1.4（紧凑）；列表条目 1.45（紧凑列表）；正文 1.55（【批
+     P10/#209 重锚】原 #69 1.7 随正文档收紧——方案 2 值调整）。两档均为行内控件/列表面
+     新增，正文与描述文本不消费（层级靠行距差非全加高）。 */
   --sd-leading-ui: 1.4;
   --sd-leading-compact: 1.45;
+
+  /* ---------- 批 P10（Issue #209）：正文字排系统 token（md 阅读面独立档） ----------
+     正文 14px 独立档 --sd-font-body-xl（基号 ×1.08 圆整——106 系数口径延续；UI 保持 13 基号
+     不联动，阅读面独立消费——与 UI xl 档同值异义）+ md 档字距 --sd-letter-spacing-md
+     （0.003em——UI 微标签字距 0.01em 不动，正文档收紧独立档）。消费面 = messages.css .md
+     正文域（#209 十二项 delta 之 1/3；行高 之 2 走上行值调整）。 */
+  --sd-font-body-xl: round(calc(var(--sd-font-size) * 1.08), 1px);
+  --sd-letter-spacing-md: 0.003em;
 
   /* ---------- Issue #70 ③间距与圆角韵律：space 五档 + 圆角三档 token（字面值锚定 = 断言面 ① 唯一被测源） ----------
      space 五档（4/8/12/20/32）承载块级韵律间距；组件内密度字面值（气泡 10px 14px、卡头
@@ -63,6 +76,7 @@
   --sd-radius-sm: 4px;
   --sd-radius: 6px;
   --sd-radius-lg: 8px;
+  --sd-radius-code: 10px; /* 批 P10（#209 方案 9）：markdown 代码块面 10px 档（Pendant 实测）——值域第五合法值随批入册 */
 
   /* 基础映射层：每 token 一处 fallback（Issue #53 阶段一 token 清单） */
   /* Issue #126 成因 A（链尾硬兜底）：--sd-bg 链尾补 #1e1e1e 字面实色——宿主主题变量全缺位
@@ -97,6 +111,11 @@
   /* 派生层：color-mix 一处定义 */
   --sd-border-subtle: color-mix(in srgb, var(--sd-border) 64%, transparent);
   --sd-fg-faint: color-mix(in srgb, var(--sd-fg) 60%, transparent);
+  /* 批 P10（#209 方案 9/10）：markdown 块面/链接派生色（同派生层一处定义口径）——
+     code-border = border 78% 透明（pre 块 1px 边框）；link-underline = currentColor 50%
+     透明（使用处解析为链接色；hover 侧 currentColor 全实 = 加深）。 */
+  --sd-code-border: color-mix(in srgb, var(--sd-border) 78%, transparent);
+  --sd-link-underline: color-mix(in srgb, currentColor 50%, transparent);
   --sd-shadow: 0 2px 8px color-mix(in srgb, #000 35%, transparent); /* 收敛 :544/:667 两处硬编码投影 */
 
   /* ---------- Issue #68 ①色彩重量级：轻量派生层补全（color-mix 一处定义，同派生层口径） ----------
@@ -280,6 +299,9 @@ body {
   /* Issue #87 ②：禁合成字重/斜体——字体缺 500/600 字重时浏览器算法描边加粗观感廉价毛糙，
      宁可渲染 400 也不用合成（缺字重时 font-weight 声明回退自然档）。 */
   font-synthesis: none;
+  /* 批 P10（Issue #209 方案 4）：-webkit-font-smoothing: antialiased（#87 字基第四件——
+     Pendant 实测口径，暗底文字边缘平滑）。 */
+  -webkit-font-smoothing: antialiased;
   color: var(--sd-fg);
   margin: 0;
   padding: 0;
@@ -494,10 +516,18 @@ body {
   width: 100%;
 }
 
-/* Issue #69 ②排版体系：正文行高 1.7 + 字距微调 .01em（正文可读性双联，正文面统一口径）。 */
+/* Issue #69 ②排版体系：正文行高 + 字距微调（正文可读性双联，正文面统一口径）。【批 P10/#209 重锚】行高档 1.7 → 1.55（正文档收紧——token 值调整，定夺留痕 tokens.css 批 P10 节）。 */
 .message-body {
   line-height: var(--sd-line-height-body);
   letter-spacing: var(--sd-letter-spacing);
+}
+
+/* 批 P10（Issue #209 方案 1/3）：正文 14px 独立档 + md 档字距 0.003em（行高经 .message-body 继承 1.55）
+   ——阅读优先（UI 13 基号不动）；.md = 用户/助手正文 markdown 同载体（四容器逆向口径本仓
+   映射，留痕任务单 TASK-102 §0）。 */
+.md {
+  font-size: var(--sd-font-body-xl);
+  letter-spacing: var(--sd-letter-spacing-md);
 }
 
 .md > *:first-child {
@@ -508,7 +538,61 @@ body {
   margin-bottom: 0;
 }
 
-.md pre.code-block,
+/* 批 P10（#209 方案 6）：em 间距系统（正文档相对间距——字号一动全联动） */
+.md p {
+  margin: .7em 0;
+}
+.md ul,
+.md ol {
+  margin: .8em 0;
+  padding-inline-start: 2em;
+}
+.md li {
+  margin: .45em 0;
+}
+.md li > ul,
+.md li > ol {
+  margin: .3em 0;
+}
+
+/* 批 P10（#209 方案 7）：标题阶梯（全 600 + 行高 1.3 + 上下距 1.5em 0 .7em；h5 muted，
+   h6 400 斜体 muted——400 = normal 关键词，组件域裸数字 font-weight 禁区）。 */
+.md h1,
+.md h2,
+.md h3,
+.md h4,
+.md h5,
+.md h6 {
+  margin: 1.5em 0 .7em;
+  font-weight: var(--sd-font-semibold);
+  line-height: 1.3;
+}
+
+.md h1 {
+  font-size: 1.4em;
+}
+.md h2 {
+  font-size: 1.25em;
+}
+.md h3 {
+  font-size: 1.1em;
+}
+.md h4 {
+  font-size: 1em;
+}
+.md h5 {
+  font-size: 1em;
+  color: var(--sd-fg-muted);
+}
+.md h6 {
+  font-size: 1em;
+  font-weight: normal;
+  font-style: italic;
+  color: var(--sd-fg-muted);
+}
+
+/* mono 代码面基底：thinking 思考面 + 工具卡参数/输出域（【批 P10/#209】pre 块面拆出独立形态
+   ——下方 .md pre.code-block；基底垂直内距 6px = thinking 面 #70 ③ 冻结值）。 */
 .thinking-text,
 .toolcard-args,
 .toolcard-output {
@@ -526,19 +610,37 @@ body {
   margin: var(--sd-space-xs) 0;
 }
 
-/* .md code 内联代码：Issue 192（BUG 修向 ① 断行防护，批 P1）——内联 code 天然 inline
-   元素，长无断点串（字段名清单/长 URL 片段/长标识符）不可断行直接撑破壳层（现场取证：
-   壳宽 580px vs 溢出 823px，肇事 = 内联 code 692px 字段名串 id/name/provider/…）。
-   修法：overflow-wrap:anywhere（域内定夺留痕：anywhere 优于 word-break:break-all——
-   允许任意字符间断行但优先整词断点，短 code 观感零变化；break-all 无条件逐字符断行，
-   正常短 code 观感受损）+ max-width:100% 兜底（inline 元素盒宽受限，行内不超容纳宽）；
-   既有 .md pre.code-block 防护（pre-wrap/break-word，上行组块）零改动。 */
+/* 批 P10（Issue #210）：工具卡参数/输出域垂直内距 6 → 8px（sm 档收编；横向 sm 档不动——卡身呼吸三处之三）。 */
+.toolcard-args,
+.toolcard-output {
+  padding: var(--sd-space-sm) var(--sd-space-sm);
+}
+
+/* 批 P10（#209 方案 9）：pre 块面独立形态——10px 圆角（--sd-radius-code）+ 1px 78% 边框
+   （--sd-code-border）+ 12 14 内距（12 收编 space-md 档）+ code-bg/mono 基号（106 独立
+   可控面不脱钩）+ 147 断行防护保持。 */
+.md pre.code-block {
+  background: var(--sd-code-bg);
+  border-radius: var(--sd-radius-code);
+  border: 1px solid var(--sd-code-border);
+  padding: var(--sd-space-md) 14px;
+  margin: .8em 0;
+  overflow-x: auto;
+  font-family: var(--sd-font-mono);
+  font-size-adjust: none; /* Issue #87 ①：mono 拦截（#209 决策点 12：保持） */
+  font-size: var(--sd-font-mono-size);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* .md code 内联代码：Issue 192（批 P1 断行防护）——overflow-wrap:anywhere + max-width:100%
+   （anywhere 优于 break-all：优先整词断点）；防护零回退。【批 P10/#209 方案 8 重锚】行内
+   code 裸态：零底色 + .1em 0 内距 + mono .9em——不打断阅读流（#87① 拦截保持）。 */
 .md code {
   font-family: var(--sd-font-mono);
   font-size-adjust: none; /* Issue #87 ①：mono 不参与 x-height 归一（继承拦截） */
-  background: var(--sd-code-bg);
-  border-radius: var(--sd-radius-sm);
-  padding: 1px var(--sd-space-xs);
+  font-size: .9em;
+  padding: .1em 0;
   overflow-wrap: anywhere;
   max-width: 100%;
 }
@@ -546,20 +648,56 @@ body {
 .md pre.code-block code {
   background: transparent;
   padding: 0;
+  font-size: 1em; /* 行内 .9em 档隔离（pre 内容 = 块面字号本体，相对压缩不渗入） */
+  line-height: 1.5; /* 批 P10（#209 方案 9）：内 code 行高 1.5 */
 }
 
+/* 批 P10（#209 方案 10）：链接下划线 1px 厚 / 2px offset / 50% 透明，hover currentColor 全实 = 加深。 */
 .md a {
   color: var(--sd-link);
 }
 
+.md a[href] {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+  text-decoration-color: var(--sd-link-underline);
+}
+
+.md a[href]:hover {
+  text-decoration-color: currentColor;
+}
+
+/* 批 P10（#209 方案 11）：引用 = 3px 左线（border-strong）+ opacity .85 */
+.md blockquote {
+  border-left: 3px solid var(--sd-border-strong);
+  margin: .8em 0;
+  padding: .2em .8em;
+  opacity: .85;
+}
+
+/* 批 P10（#209 方案 11）：表格 compact（.92em）+ 仅行底线（#152 colgroup 列宽核保持）。 */
 .md table {
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
+  margin: 1.2em 0;
+  width: 100%;
+  font-size: .92em;
 }
 
 .md th,
 .md td {
-  border: 1px solid var(--sd-border-strong);
-  padding: var(--sd-space-xs) var(--sd-space-sm);
+  border: 0;
+  padding: .5em .6em;
+  text-align: left;
+}
+
+.md tbody td {
+  border-bottom: 1px solid var(--sd-border);
+}
+
+.md tbody tr:last-child > td {
+  border-bottom: 0;
 }
 
 /* ---------- thinking 折叠（FR-CHAT-03） ---------- */
@@ -635,8 +773,9 @@ body {
   align-items: center;
   gap: 6px;
   cursor: pointer;
-  /* Issue #70 ③密度重调：卡头 4px 8px → 5px 10px */
-  padding: 5px 10px;
+  /* Issue #70 ③密度重调：卡头 4px 8px → 5px 10px；【批 P10/#210 重锚】5px → 9px（卡身
+     呼吸三处之一——行盒 ≥33px；横向 10px 不动）。 */
+  padding: 9px 10px;
   font-size: var(--sd-font-md);
   background: var(--sd-tool-surface);
   user-select: none;
@@ -711,8 +850,9 @@ body {
 }
 
 .toolcard-body {
-  /* Issue #70 ③密度重调：卡内距 6px 8px → 8px 10px（8px 收编 sm 档不改值） */
-  padding: var(--sd-space-sm) 10px;
+  /* Issue #70 ③密度重调：卡内距 6px 8px → 8px 10px（8px 收编 sm 档不改值）；【批 P10/#210
+     重锚】垂直 8px → 12px（收编 md 档——卡身呼吸三处之二；横向 10px 不动）。 */
+  padding: var(--sd-space-md) 10px;
 }
 
 .toolcard-section-label {
@@ -2295,8 +2435,9 @@ pre code.hljs {
   align-items: center;
   gap: 6px;
   cursor: pointer;
-  /* Issue #70 ③密度重调：组卡头与 .toolcard-head 同构同值（4px 8px → 5px 10px） */
-  padding: 5px 10px;
+  /* Issue #70 ③密度重调：组卡头与 .toolcard-head 同构同值（4px 8px → 5px 10px）；【批
+     P10/210 重锚】5px → 9px 同构同步（单卡头卡身呼吸三处之一；横向 10px 不动）。 */
+  padding: 9px 10px;
   font-size: var(--sd-font-md);
   background: var(--sd-tool-surface);
   user-select: none;

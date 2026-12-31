@@ -176,11 +176,11 @@ describe("Issue #70 ② space/radius 全量采用（清零哨兵 + 算术自洽�
   });
 
   it("算术自洽：space 四档消费 80/37/1/1 + 三档圆角 35/1/3 = 119 + 39 全量引用（【批 M3b 重锚（TASK-077）】xs 79→80 + radius-sm 34→35：未知工具富渲染输出域块距 + 图省略占位圆角；【批 M1 重锚（TASK-074）】xs 76→79 sm 35→37 radius-sm 33→34：.model-group-label gap xs +1（131 组头行）+ .model-item-pin padding xs +1（132 行内钮）+ .model-item-warn gap sm +1 与 padding xs/sm +2（132 警示行）+ .model-item-name-hl radius-sm +1（133 高亮段）；【#109/#110 重锚】xs +1 sm -1：.toolcard-group-chips gap xs 新增（分布 chips 容器）、.toolcard-group-count padding sm 随计数徽标退役、.usage-bar 族零 token 消费随形态退役；【#116 重锚】xs 73→75 / sm 34→35：.usage-line padding xs +1（环缩制命中区）+ #btn-compact 迁卡 gap/padding 消费净 xs +1 sm +1；#78 chip 组 gap/padding xs +2 + 信息卡标题 gap sm +1；#78 chip/#79 信息卡 radius-sm +2；TASK-056 #96/#89：状态段与组头图标集 gap xs +2；TASK-057：#83 .header-actions gap xs +1 + #85 .steer-chip gap xs +1 + .send-mode-menu radius-sm +1；【#86 重锚】侧栏退役 xs -5（77→72）50% 圆 +1 见上用例）", () => {
-    expect(consumption("--sd-space-xs")).toBe(96); // 【批 P6 重锚（TASK-093/#198）】95→96：.usage-run-elapsed 会话轮耗时秒表附段 margin-left xs +1（环后间距） // 【批 M5 重锚（TASK-079）】83→95：#169 占位 overlay/ghost 内距 + #170 右键菜单内距/间距/分组标签 + #171 图片 chip 内距 + 徽章内距（输入面批增量） // 【批 M4/159/165 重锚】80→83：完成收束分隔线 margin-top xs +1 + 骨架行 margin xs +1 + 不确定进度条 margin xs +1 // 【批 M3b 重锚（TASK-077）】79→80：.toolcard-output-md 富渲染输出域块距 xs +1；【#125 重锚】75→76：.message-error-hint margin-top xs +1（hint 承接行）；【批 M1 重锚】76→79：131 组头 gap +1 + 132 pin padding +1 + 132 警示行 padding +1
-    expect(consumption("--sd-space-sm")).toBe(50); // 【批 L 重锚（TASK-081/#175）】41→42：.model-menu-locknote 提示行 padding sm +1（运行中锁定提示行——Issue #175 信令重设计） // 【批 M5 重锚（TASK-079）】38→41：#170 右键菜单条目/分组标签 sm 消费 +3 // 【批 M4/165 重锚】37→38：骨架行 margin sm +1 // 【批 M1 重锚】35→37：132 警示行 gap + padding 双消费 // 【批 P2 重锚（TASK-089/#189）】42→50：@file-menu 树行深度类族 .sd-tree-depth-1..8 padding-left calc(sm + indent-step × N) sm 消费 +8（树缩进 token 嵌套——步长 token 单源）
-    expect(consumption("--sd-space-md")).toBe(1);
+    expect(consumption("--sd-space-xs")).toBe(94); // 【批 P10 重锚（TASK-102/#209）】96→94：.md code 裸态化（1px xs 内距→.1em em 档，方案 8）+ .md th/td em 间距化（xs sm→.5em .6em，方案 11）各 −1 // 【批 P6 重锚（TASK-093/#198）】95→96：.usage-run-elapsed 会话轮耗时秒表附段 margin-left xs +1（环后间距） // 【批 M5 重锚（TASK-079）】83→95：#169 占位 overlay/ghost 内距 + #170 右键菜单内距/间距/分组标签 + #171 图片 chip 内距 + 徽章内距（输入面批增量） // 【批 M4/159/165 重锚】80→83：完成收束分隔线 margin-top xs +1 + 骨架行 margin xs +1 + 不确定进度条 margin xs +1 // 【批 M3b 重锚（TASK-077）】79→80：.toolcard-output-md 富渲染输出域块距 xs +1；【#125 重锚】75→76：.message-error-hint margin-top xs +1（hint 承接行）；【批 M1 重锚】76→79：131 组头 gap +1 + 132 pin padding +1 + 132 警示行 padding +1
+    expect(consumption("--sd-space-sm")).toBe(50); // 【批 P10 重锚（TASK-102/#209·210）】计数恒 50：args/output 内距覆盖 sm×2 与 .toolcard-body sm→md −1 与 .md th/td px 档→em 档 −1 三向相抵（#209 方案 8/11 em 间距系统 + #210 卡身呼吸） // 【批 L 重锚（TASK-081/#175）】41→42：.model-menu-locknote 提示行 padding sm +1（运行中锁定提示行——Issue #175 信令重设计） // 【批 M5 重锚（TASK-079）】38→41：#170 右键菜单条目/分组标签 sm 消费 +3 // 【批 M4/165 重锚】37→38：骨架行 margin sm +1 // 【批 M1 重锚】35→37：132 警示行 gap + padding 双消费 // 【批 P2 重锚（TASK-089/#189）】42→50：@file-menu 树行深度类族 .sd-tree-depth-1..8 padding-left calc(sm + indent-step × N) sm 消费 +8（树缩进 token 嵌套——步长 token 单源）
+    expect(consumption("--sd-space-md")).toBe(3); // 【批 P10 重锚（TASK-102/#209·210）】1→3：pre 块面 12px 收编 md 档 +1（#209 方案 9）+ .toolcard-body 垂直 12px 收编 +1（#210 三处之二）
     expect(consumption("--sd-space-lg")).toBe(1);
-    expect(consumption("--sd-radius-sm")).toBe(60); // 【Issue #186（批 P1）重锚】40→60：胶囊→sm 族 +12（model-selector/steer-chip/att-chip/paste-badge/queue-item/draft-item-text/settings-scope-btn/settings-scope-badge/shell-include-toggle/toolcard-path-chip/toolcard-line-badge）+ 零圆角行补 +5（usage-line/cmd-item/model-item/send-mode-item/session-item 四类菜单行+usage-line）+ .sd-progress-indeterminate 双 pill→sm +2 + settings-stepper-btn 补 +1 // 【批 M5 重锚（TASK-079）】36→40：#170 菜单条目 + #171 缩略图/占位标记 radius-sm +4
+    expect(consumption("--sd-radius-sm")).toBe(59); // 【批 P10 重锚（TASK-102/#209）】60→59：.md code 裸态化圆角面退役（方案 8 零底色零圆角） // 【Issue #186（批 P1）重锚】40→60：胶囊→sm 族 +12（model-selector/steer-chip/att-chip/paste-badge/queue-item/draft-item-text/settings-scope-btn/settings-scope-badge/shell-include-toggle/toolcard-path-chip/toolcard-line-badge）+ 零圆角行补 +5（usage-line/cmd-item/model-item/send-mode-item/session-item 四类菜单行+usage-line）+ .sd-progress-indeterminate 双 pill→sm +2 + settings-stepper-btn 补 +1 // 【批 M5 重锚（TASK-079）】36→40：#170 菜单条目 + #171 缩略图/占位标记 radius-sm +4
     expect(consumption("--sd-radius")).toBe(3); // 【批 M5 重锚（TASK-079）】1→3：#170 右键菜单容器 + #168 自绘光标 radius +2
     expect(consumption("--sd-radius-lg")).toBe(3);
     // 总量对读：109 处 spacing 档值引用 + 37 处圆角档值引用（xl 0 处完备面另计）；
@@ -219,13 +219,13 @@ describe("Issue #70 ③ 密度重调字面锚（气泡/卡头/卡内距/设置�
     expect(rule).toMatch(/border-radius:\s*var\(--sd-radius-lg\)/);
   });
 
-  it("卡头 4px 8px → 5px 10px（.toolcard-head + .toolcard-group-head 同构同值）", () => {
-    expect(cssRule(".toolcard-head")).toMatch(/padding:\s*5px 10px/);
-    expect(cssRule(".toolcard-group-head")).toMatch(/padding:\s*5px 10px/);
+  it("卡头 4px 8px → 5px 10px（.toolcard-head + .toolcard-group-head 同构同值）；【批 P10/#210 重锚】5px → 9px（卡身呼吸三处之一——行盒 ≥33px；横向 10px 不动）", () => {
+    expect(cssRule(".toolcard-head")).toMatch(/padding:\s*9px 10px/);
+    expect(cssRule(".toolcard-group-head")).toMatch(/padding:\s*9px 10px/);
   });
 
-  it("卡内距 6px 8px → 8px 10px（8px 收编 sm 档不改值）", () => {
-    expect(cssRule(".toolcard-body")).toMatch(/padding:\s*var\(--sd-space-sm\) 10px/);
+  it("卡内距 6px 8px → 8px 10px（8px 收编 sm 档不改值）；【批 P10/#210 重锚】垂直 8px → 12px（收编 md 档——卡身呼吸三处之二；横向 10px 不动）", () => {
+    expect(cssRule(".toolcard-body")).toMatch(/padding:\s*var\(--sd-space-md\) 10px/);
   });
 
   it("设置行 6px 8px → 10px 12px + 行内 gap 3px → 4px（xs 档）", () => {

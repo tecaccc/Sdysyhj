@@ -187,8 +187,9 @@
   align-items: center;
   gap: 6px;
   cursor: pointer;
-  /* Issue #70 ③密度重调：组卡头与 .toolcard-head 同构同值（4px 8px → 5px 10px） */
-  padding: 5px 10px;
+  /* Issue #70 ③密度重调：组卡头与 .toolcard-head 同构同值（4px 8px → 5px 10px）；【批
+     P10/210 重锚】5px → 9px 同构同步（单卡头卡身呼吸三处之一；横向 10px 不动）。 */
+  padding: 9px 10px;
   font-size: var(--sd-font-md);
   background: var(--sd-tool-surface);
   user-select: none;

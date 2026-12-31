@@ -63,13 +63,13 @@ const GHOST_BUTTONS = [
 const CHIPS = [".steer-chip", ".model-item-chip", ".settings-scope-btn", ".shell-include-toggle", ".toolcard-path-chip"] as const;
 
 describe("Issue 186 ① 形状统一：全交互面 border-radius 值域断言（验收标准 ①）", () => {
-  it("全 UI border-radius 值域 = 仅 --sd-radius-sm / --sd-radius / --sd-radius-lg / 50% 圆点四种合法值（999px 药 pill / 裸 px 全灭）", () => {
+  it("全 UI border-radius 值域 = 仅 --sd-radius-sm / --sd-radius / --sd-radius-lg / 50% 圆点四种合法值 + 【批 P10/#209 入册】代码块面 --sd-radius-code 第五档（999px 药 pill / 裸 px 全灭）", () => {
     const radii = execRules.match(/border(?:-(?:top|right|bottom|left))?-radius:\s*([^;]+);/g) ?? [];
     expect(radii.length).toBeGreaterThan(50);
     for (const decl of radii) {
       const value = decl.replace(/^border(?:-(?:top|right|bottom|left))?-radius:\s*/, "").replace(/;$/, "").trim();
       expect(
-        ["var(--sd-radius-sm)", "var(--sd-radius)", "var(--sd-radius-lg)", "50%"],
+        ["var(--sd-radius-sm)", "var(--sd-radius)", "var(--sd-radius-lg)", "var(--sd-radius-code)", "50%"],
         `非法圆角值「${value}」（值域断言：Issue #186 验收标准 ①）`,
       ).toContain(value);
     }

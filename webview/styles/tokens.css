@@ -38,12 +38,25 @@
   --sd-font-semibold: 600;
   --sd-font-medium: 500;
   --sd-letter-spacing: 0.01em;
-  --sd-line-height-body: 1.7;
+  /* 【批 P10 重锚（Issue #209 方案 2）】1.7 → 1.55：正文档收紧（Pendant 行高实测——阅读优先）。
+     定夺 = 既有 token 值调整（不新增 md 行高档）：.message-body 正文域 / [data-lines] 流式
+     占位（visualPolish.css）/ .toolcard-output-md 富渲染三消费面随 var 引用自动联动——新增档
+     将造成占位基准脱钩（visualPolish 在本批写域外，留痕任务单 TASK-102 §0）。 */
+  --sd-line-height-body: 1.55;
   /* ---------- Issue #87 ④排版舒适度：UI 行高分档两 token（字面值锚定 = 断言面唯一被测源） ----------
-     成熟体系三层：控件/菜单行 1.4（紧凑）；列表条目 1.45（紧凑列表）；正文 1.7（#69 既有档
-     保持不动）。两档均为行内控件/列表面新增，正文与描述文本不消费（层级靠行距差非全加高）。 */
+     成熟体系三层：控件/菜单行 1.4（紧凑）；列表条目 1.45（紧凑列表）；正文 1.55（【批
+     P10/#209 重锚】原 #69 1.7 随正文档收紧——方案 2 值调整）。两档均为行内控件/列表面
+     新增，正文与描述文本不消费（层级靠行距差非全加高）。 */
   --sd-leading-ui: 1.4;
   --sd-leading-compact: 1.45;
+
+  /* ---------- 批 P10（Issue #209）：正文字排系统 token（md 阅读面独立档） ----------
+     正文 14px 独立档 --sd-font-body-xl（基号 ×1.08 圆整——106 系数口径延续；UI 保持 13 基号
+     不联动，阅读面独立消费——与 UI xl 档同值异义）+ md 档字距 --sd-letter-spacing-md
+     （0.003em——UI 微标签字距 0.01em 不动，正文档收紧独立档）。消费面 = messages.css .md
+     正文域（#209 十二项 delta 之 1/3；行高 之 2 走上行值调整）。 */
+  --sd-font-body-xl: round(calc(var(--sd-font-size) * 1.08), 1px);
+  --sd-letter-spacing-md: 0.003em;
 
   /* ---------- Issue #70 ③间距与圆角韵律：space 五档 + 圆角三档 token（字面值锚定 = 断言面 ① 唯一被测源） ----------
      space 五档（4/8/12/20/32）承载块级韵律间距；组件内密度字面值（气泡 10px 14px、卡头
@@ -63,6 +76,7 @@
   --sd-radius-sm: 4px;
   --sd-radius: 6px;
   --sd-radius-lg: 8px;
+  --sd-radius-code: 10px; /* 批 P10（#209 方案 9）：markdown 代码块面 10px 档（Pendant 实测）——值域第五合法值随批入册 */
 
   /* 基础映射层：每 token 一处 fallback（Issue #53 阶段一 token 清单） */
   /* Issue #126 成因 A（链尾硬兜底）：--sd-bg 链尾补 #1e1e1e 字面实色——宿主主题变量全缺位
@@ -97,6 +111,11 @@
   /* 派生层：color-mix 一处定义 */
   --sd-border-subtle: color-mix(in srgb, var(--sd-border) 64%, transparent);
   --sd-fg-faint: color-mix(in srgb, var(--sd-fg) 60%, transparent);
+  /* 批 P10（#209 方案 9/10）：markdown 块面/链接派生色（同派生层一处定义口径）——
+     code-border = border 78% 透明（pre 块 1px 边框）；link-underline = currentColor 50%
+     透明（使用处解析为链接色；hover 侧 currentColor 全实 = 加深）。 */
+  --sd-code-border: color-mix(in srgb, var(--sd-border) 78%, transparent);
+  --sd-link-underline: color-mix(in srgb, currentColor 50%, transparent);
   --sd-shadow: 0 2px 8px color-mix(in srgb, #000 35%, transparent); /* 收敛 :544/:667 两处硬编码投影 */
 
   /* ---------- Issue #68 ①色彩重量级：轻量派生层补全（color-mix 一处定义，同派生层口径） ----------
@@ -280,6 +299,9 @@ body {
   /* Issue #87 ②：禁合成字重/斜体——字体缺 500/600 字重时浏览器算法描边加粗观感廉价毛糙，
      宁可渲染 400 也不用合成（缺字重时 font-weight 声明回退自然档）。 */
   font-synthesis: none;
+  /* 批 P10（Issue #209 方案 4）：-webkit-font-smoothing: antialiased（#87 字基第四件——
+     Pendant 实测口径，暗底文字边缘平滑）。 */
+  -webkit-font-smoothing: antialiased;
   color: var(--sd-fg);
   margin: 0;
   padding: 0;
