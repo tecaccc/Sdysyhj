@@ -5,6 +5,11 @@
 //   ④ LRU 上限（第 4 会话入池 → 最旧非活动实例回收；池内恒 ≤ 上限）；
 //   ⑤ 崩溃隔离（单实例 crash 不影响池内其他实例状态）；
 //   ⑥ 向下兼容（单实例路径行为零变化——池外既有 piBridge 单测域，本文件锚池形态装配面）。
+// 当批回补（TASK-095 续·r45 核验盲区）：
+//   · ②-3 池外冷启失败池级直接行使（报告 §D-7 弱断言强化——错误原样上抛/指针不动/池
+//     不残留失败实例，直接调 pool.switchSession 而非独立构造 failBridge 间接锚定）；
+//   · dispose 停链（报告 §E MUT-6 盲区——pool.dispose 后全池实例 stop 全命中 +
+//     运行中实例 abort 先行 + 池空）。
 // 依据：
 //   · 需求基线 = Issue #200 正文（阶段一验收 ①~⑥）；
 //   · mock = FakeRpcClient（宿主侧 fake，piBridge.ts 既有注入缝——RPC 协议形态外部契约
@@ -224,6 +229,76 @@ describe("Issue #200 ②：池外冷启 --session 入池", () => {
     await h.pool.dispose();
     await pool.dispose();
   });
+
+  it("冷启失败池级直接行使（r45 §D-7 弱断言强化）：错误原样上抛 + 指针不动 + 池不残留失败实例", async () => {
+    // 直接行使池级路径（非独立构造 failBridge 间接锚定）：createBridge→start() rejects
+    // 经 switchSession 原样上抛；registerEntry 未达 → 失败实例零入池零事件订阅。
+    const fakes: FakeRpcClient[] = [];
+    const bridges: PiBridge[] = [];
+    const events: Array<{ event: BridgeEvent; source: { sessionId: string; active: boolean } }> = [];
+    const activeChanges: string[] = [];
+    const logger = new MemoryLogger();
+    let failedBridge: PiBridge | null = null;
+    const pool = new BridgePool({
+      createBridge: (args) => {
+        const fake = new FakeRpcClient();
+        if (args.resumeSessionPath) {
+          fake.state.sessionFile = args.resumeSessionPath;
+          fake.state.sessionId = args.resumeSessionPath.split(/[\\/]/).pop() ?? "unknown";
+          if (args.resumeSessionPath === spath(9)) {
+            // 冷启失败注入：client.start 抛错 → PiBridge.start() rejects → 池级失败路径
+            fake.start = async (): Promise<void> => {
+              throw new Error("COLD-START-POOL-FAIL");
+            };
+          }
+        }
+        fakes.push(fake);
+        const bridge = new PiBridge({
+          cwd: "/tmp",
+          runtime,
+          createClient: () => fake,
+          logger,
+          tailLines: 200,
+          sendMode: "steer",
+          createWatcher: () => fakeWatcher(),
+        });
+        if (args.resumeSessionPath === spath(9)) failedBridge = bridge;
+        bridges.push(bridge);
+        return bridge;
+      },
+      onActiveChange: (info) => activeChanges.push(info.sessionId),
+      onBridgeEvent: (event, source) => events.push({ event, source }),
+      logger,
+    });
+    await pool.activateInitial();
+    await pool.switchSession(spath(1), sid(1)); // 成功冷启 → 活动 = s1
+    const activeBefore = pool.activeSessionId;
+    const sizeBefore = pool.size;
+    const changesBefore = activeChanges.length;
+    const eventsBefore = events.length;
+
+    // 池级直接行使：冷启失败原样上抛（switchSession 无吞错——失败面不降级不静默）
+    await expect(pool.switchSession(spath(9), sid(9))).rejects.toThrow("COLD-START-POOL-FAIL");
+
+    // 活动指针不动（原活动实例保持可用）+ 池不残留失败实例
+    expect(pool.activeSessionId).toBe(activeBefore);
+    expect(pool.size).toBe(sizeBefore);
+    expect(pool.has(sid(9))).toBe(false);
+    expect(pool.getBridge(sid(9))).toBe(null);
+    expect(activeChanges.length).toBe(changesBefore); // 指针零迁移
+    // 失败实例零事件流入池（registerEntry 未达 = 零 onAny 订阅——事件发射探针无到达）
+    fakes[fakes.length - 1]!.emit({ type: "agent_start" });
+    await new Promise((r) => setImmediate(r));
+    expect(events.length).toBe(eventsBefore);
+
+    // 原活动实例保持可用：池内切回照常（失败面零降级）
+    const back = await pool.switchSession(spath(1), sid(1));
+    expect(back.kind).toBe("in-pool");
+    expect(pool.activeSessionId).toBe(sid(1));
+
+    await pool.dispose();
+    await failedBridge!.dispose(); // 失败实例（不入池）显式回收
+  });
 });
 
 describe("Issue #200 ③：后台 run 不 abort（切换不中断旧实例）", () => {
@@ -343,6 +418,37 @@ describe("Issue #200 ⑤：崩溃隔离（单实例 crash 其他零影响）", (
     // B 照常收敛
     emitRun(fakeB, "B-final");
     expect(bridgeB.getRunState()).toBe("idle");
+    await h.pool.dispose();
+  });
+});
+
+describe("Issue #200 dispose 停链（r45 §E MUT-6 盲区回补：全池实例停止）", () => {
+  it("pool.dispose() → 全实例 stop 全命中（运行中实例 abort 先行）+ 池空 + 指针清空 + 幂等", async () => {
+    const h = makePool();
+    await h.pool.activateInitial();
+    await h.pool.switchSession(spath(1), sid(1));
+    await h.pool.switchSession(spath(2), sid(2)); // 活动 = s2；s1 切走后仍运行中
+    const fake1 = h.fakes[1]!;
+    await h.pool.getBridge(sid(1))!.sendPrompt("bg-run");
+    fake1.emit({ type: "agent_start" });
+    expect(h.pool.getBridge(sid(1))!.getRunState()).toBe("streaming");
+    expect(h.pool.size).toBe(3); // 占位 + s1 + s2（≤ 上限，零驱逐）
+
+    await h.pool.dispose();
+
+    // 池空（全实例离池 + 活动指针清空——deactivate 面防泄漏判据）
+    expect(h.pool.size).toBe(0);
+    expect(h.pool.sessionIds()).toEqual([]);
+    expect(h.pool.activeSessionId).toBe(null);
+    expect(h.pool.activeBridge).toBe(null);
+    // 全实例子进程停止（fake.stopped 全命中——MUT-6 变异「dispose 清池但跳过停实例」判据）
+    expect(h.fakes.length).toBe(3);
+    for (const f of h.fakes) {
+      expect(f.stopped).toBe(true);
+    }
+    // 运行中非活动实例 abort 先行（dispose 停链 = disposeEntry 同路径：run 态先 abort 再停）
+    expect(fake1.aborts).toBeGreaterThanOrEqual(1);
+    // dispose 幂等（已 disposed 短路——二次调用零异常零再停）
     await h.pool.dispose();
   });
 });

@@ -156,3 +156,83 @@ fake-rpc-client.ts 既有文件头（pi json.md/rpc-commands.md 同族注记）�
   留痕——池主键零错乱，仅临时键短暂在位）。
 - **status bar / 命令面板单引用面**：extension.ts `bridge` 模块变量随 onActiveChange
   指针换向（既有单引用面零重构——状态栏显示恒活动会话状态）。
+
+## §5 当批回补（r45 核验回流：R-96 回归修复 + 盲区补测；TASK-095 续·fresh context，HEAD = 12d1537）
+
+> 来源 = r45 独立核验报告（`docs/verification/report-batchP7-t095.md`，只读参照）：§D-6
+> 实证回归 R-96（建议回流）+ §E MUT-6 盲区①（池 dispose 停链零断言）+ §D-7 盲区②
+> （池外冷启失败池级断言间接）。本节为回补全留痕（修法/红先双跑/盲区补例/变异自证/
+> 门禁复跑/写域清单）。执行预算 60 分钟；零 git 写操作（status/diff 只读自检）；禁 MCP；
+> 未读 `.env`（平台零涉及）；`demo/`（并行会话）与核验报告文件零触碰零引用。
+
+### §5.1 R-96 修复（核心件——最小手术）
+
+- **机制**（r45 §D-6 亲证，本批独立复核成立）：`refreshStatusBar`（extension.ts:160-172）
+  首句 `const info = bridge!.getModelInfo()` 非空断言；池形态下 `bridge` 模块变量仅经
+  `onActiveChange` 赋值——「pi 运行时不可用」（resolvePiRuntime 抛 → runtime=null →
+  activateInitial 未达）与「activateInitial 启动失败」（catch 吞错置 startupError）两路径
+  下恒 null → activate() 尾部无条件 `refreshStatusBar()`（:169）→ TypeError → 激活
+  reject。基线 ae8cc75 同路径 = 优雅降级。
+- **修法**（extension.ts 仅 refreshStatusBar 一面，净 +8 行）：函数首增空守卫
+  `if (!bridge) { …; return; }`——bridge null 时状态栏置未就绪态
+  （`$(comment-discussion) Sdysyhj: 未就绪` + tooltip「pi 运行时不可用或启动失败，详情见
+  Output」+ show）后 return，不抛错；守卫后 `getModelInfo()/getRunState()` 改窄化直取
+  （去冗余 `!`）。**类型面零扩大**：函数签名 `(): void`、闭包内局部、导出面/其余语句
+  零变化（文件内唯一改动块，git diff 亲证单 hunk）。
+- **红先义务兑现**（新回归测试 `test/unit/host-extension-activation-batchP7.test.ts`
+  前后双跑，输出原样留痕）：
+  - **修复前红**（15:43）：`npx vitest run test/unit/host-extension-activation-batchP7.test.ts`
+    → 1 failed——`AssertionError: promise rejected "TypeError: Cannot read properties of
+    null…" instead of resolving`；`Caused by: TypeError: Cannot read properties of null
+    (reading 'getModelInfo') ❯ refreshStatusBar src/extension.ts:161:26 ❯ activate
+    src/extension.ts:169:3`——**与 r45 §D-6 探针同签名同行号**（161/169）。
+  - **修复后绿**（15:44）：同命令 → 1 passed（activate resolves + 状态栏 text 含
+    `Sdysyhj`/`未就绪` + showCalls=1 + `command="sdysyhj.openChat"` 既有命令面保持）。
+- **夹具口径**（新测试文件自含，零共享桩面扩改）：`sdysyhj.piPath` 注入不存在路径 →
+  resolvePiRuntime 显式路径 exists 失败抛 PiRuntimeError（纯解析失败，零子进程 spawn）；
+  vscode-stub 两桩缺口本文件内补齐——`workspace.onDidChangeConfiguration`（extension.ts
+  激活期订阅面，stub 未实现）+ `window.createStatusBarItem` 记录器（text/tooltip/show
+  计数断言面）；afterAll 兑底（deactivate + subscriptions 逆序回收防 sessionsWatcher
+  setInterval 残留）。
+
+### §5.2 盲区补测（两件——报告 §E MUT-6 / §D-7）
+
+| 盲区 | 补例（文件:域） | 断言面 |
+|---|---|---|
+| ① 池 dispose 停链（MUT-6 探针 0 红实证） | bridgePool.test.ts 新 describe「Issue #200 dispose 停链（r45 §E MUT-6 盲区回补：全池实例停止）」 | `pool.dispose()` 后：池空（size=0 / sessionIds=[] / activeSessionId=null / activeBridge=null）+ **全实例 fake.stopped 全命中（3/3——MUT-6 变异判据）** + 运行中非活动实例 abort 先行（disposeEntry 同路径复用）+ 二次 dispose 幂等 |
+| ② 池外冷启失败池级直接行使（§D-7 弱断言强化） | bridgePool.test.ts ② 新增第三例「冷启失败池级直接行使（r45 §D-7 弱断言强化）」 | `pool.switchSession(冷会话)` 且注入 `client.start()` 抛错（fake monkey-patch 既有形态）→ **rejects.toThrow 原样上抛**（池级路径直接行使，非独立构造 failBridge 间接锚定）+ 活动指针不动（activeSessionId 恒等 + activeChanges 零迁移）+ 池不残留失败实例（size 恒等 / has=false / getBridge=null）+ 失败实例零事件流入（agent_start 发射探针 → events 零到达 = registerEntry 未达零 onAny 订阅）+ 原活动实例池内切回照常（失败面零降级）+ 失败实例显式 dispose 回收 |
+
+定向跑：`npx vitest run test/unit/bridgePool.test.ts test/unit/panel-bridgepool.test.ts` →
+**20/20 绿**（既有 18 + 新 2；头注同步登记两补例）。
+
+### §5.3 P-10 变异自证（两向；/tmp/sdy-r96-mut/ 备份→变异→定向跑→还原，sha256 前后核证；**零 git stash**）
+
+备份指纹（orig.sums 亲证）：extension.ts `598a2ae9…` / bridgePool.ts `d6750a9b…`——
+后者与 r45 报告 §E 记录的交付 sha256 **逐字节一致**（主仓源与核验对象同源亲证）。
+
+| 变异 | 形态 | 定向跑 | 还原核证 |
+|---|---|---|---|
+| MUT-A（守卫摘除——回流义务向） | extension.ts refreshStatusBar 回退 `bridge!` 形态（空守卫整块摘除） | host-extension-activation-batchP7 → **红×1**（TypeError 同签名——回归测试咬住守卫） | cp 还原 + `sha256sum -c` 两文件「成功」+ 定向复跑 1/1 复绿 |
+| MUT-B（MUT-6 同形态——盲区锄验证） | bridgePool.ts dispose() 跳过全实例停链（`void entries;` + 空循环——r45 核验 MUT-6 探针同形态） | bridgePool.test.ts → **红×1**（`expect(f.stopped).toBe(true)` 断言面；r45 探针 0 红 → 现 1 红 = **盲区①已锄**），其余 15 例绿 | cp 还原 + `sha256sum -c` 两文件「成功」+ 三文件定向复跑 21/21 复绿 |
+
+### §5.4 门禁复跑（全量亲跑）
+
+| 门禁 | 命令 | 结果 |
+|---|---|---|
+| typecheck | `npm run typecheck` | ✅ tsc --noEmit 0 错（rc=0；批前基线同） |
+| build | `npm run build` | ✅ esbuild 双段完成（rc=0）；`grep -c "未就绪" dist/extension.js` = **1**（守卫面入 bundle 亲证） |
+| unit | `npm run verify:unit` | ✅ **114 文件 / 1584 例全绿**（基线 113/1581 + 净 3 = R-96 回归 1 + 盲区 2；51.5s） |
+| integration | `npm run verify:integration` | ✅ **8 文件 48 例**；并行全量 6 轮观测 = 3 绿 + 3 红（红全同例同签名）→ **四判据定性 = 预存 golden flake 非本回补因果**：①同例（红例 = ui-golden-dom golden-timing-interleave「外部修改横幅出现 → 刷新消失 → 零复发」`waitFor 超时：刷新确认 toast`——与 r45 §A-1 及 TASK-092/094 连续批次签名全同，无第二形态）；②顺序全量 `--no-file-parallelism` 48/48 绿；③隔离复跑 ui-golden-dom ×3 = 10/10 ×3 绿；④非因果（`git diff -- test/integration/` = 0 行 + 该 harness 自构造 `new PiBridge`/`new ChatPanel` 单实例形态、**零 import src/extension**——本改动面未被加载 + r45 报告基线 ae8cc75 同命令 3 轮 1 绿 2 红同签名预存实证在案） |
+
+### §5.5 写域清单（收尾 `git status --short` 亲证）
+
+- `src/extension.ts`（M——仅 refreshStatusBar 守卫面单 hunk）；
+- `test/unit/bridgePool.test.ts`（M——头注两行登记 + 盲区①②两新例）；
+- `test/unit/host-extension-activation-batchP7.test.ts`（A 新建——R-96 回归 1 例）；
+- `docs/tasks/TASK-095-batchP7-bridgepool.md`（M——本节）。
+- 收尾 `git status --short` = 上述 4 项 + 预存未跟踪 `demo/`（并行会话，零触碰）与
+  `docs/verification/report-batchP7-t095.md`（r45 报告，只读参照零触碰）——**零超出**
+  （`git stash list` 空；禁 git 写操作全程遵守——P-10 变异用 /tmp 备份 + sha256 核证）。
+
+**实际用时**：约 10 分钟墙钟（15:42–15:52，预算 60 分钟；含红先双跑、两变异轮、四门禁
+全量与集成 6+1+3 轮、本节撰写）。

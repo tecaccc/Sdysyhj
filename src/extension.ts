@@ -158,8 +158,17 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   statusBar.command = "sdysyhj.openChat";
   context.subscriptions.push(statusBar);
   const refreshStatusBar = (): void => {
-    const info = bridge!.getModelInfo();
-    const state = bridge!.getRunState();
+    // R-96 修复（r45 核验 §D-6 回流·TASK-095 续）：池形态下 bridge 仅经 onActiveChange
+    // 赋值——pi 运行时不可用/activateInitial 启动失败两路径下恒 null。此处置未就绪态后
+    // return（基线 ae8cc75 优雅降级形态），不抛 TypeError 阻断 activate()。
+    if (!bridge) {
+      statusBar.text = "$(comment-discussion) Sdysyhj: 未就绪";
+      statusBar.tooltip = "Sdysyhj 未就绪：pi 运行时不可用或启动失败，详情见 Output「Sdysyhj」";
+      statusBar.show();
+      return;
+    }
+    const info = bridge.getModelInfo();
+    const state = bridge.getRunState();
     const model = info.model || "(未设置模型)";
     const thinking = info.thinkingLevel || "—";
     statusBar.text = `$(comment-discussion) Sdysyhj: ${model} · ${thinking} · ${STATE_LABELS[state] ?? state}`;
