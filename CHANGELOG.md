@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.67 — 全站滚动条药丸统一+转录悬停显形(#207 批 P12)
+
+- **全站药丸**(#207 修订版):scrollbars.css 新跨切模块(102 行)——全局 6px 药丸(透明轨道+inset 描边[border 1px transparent+background-clip:padding-box]+全圆角+thumb 三档色 fg color-mix 26/44/58+button 部件显式归零——原生按钮组淘汰);12 滚动面全覆盖(转录/输入/弹层三族/思考/工具卡三域/代码块/shell/errors);Firefox 兜底 @supports not selector 走 thin(发现①互斥:标准属性仅驻该分支)
+- **转录悬停显形**:#app-shell 默认 thumb 透明+.sb-show 类切换显形(JS mouseenter/leave——纯 CSS :hover 对 webkit 伪元素双向失效,类切换唯一可行机制;发现②③防回潮锚);接线归 composerLayout(main.ts 主面净增 0)
+- scrollbar-gutter:stable 两处语义保持;esbuild STYLE_MODULES 尾位增项+拼接守恒逐字节(split-guard 四 pin 重锚:模块族 12/STYLES 4448)
+- P11 残差收口:半沟槽 ~7.5→~3px(剩余=gutter 语义固有差,接受登记+真机 MANUAL 复核);进度行目标胶囊时效修(refreshHeader→updateComposerRunVisuals)
+- +13 例(红先 11 红);变异三向红 1/2/4(咬出注释面假绿改锄——剥注释断言规则本体)+自创兑底向红;999px census 5→6;门禁 123 文件 1687 例/48×2/tsc 0/audit 0
+- 追溯:任务单 TASK-104;核验 report-batchP12-t104 **PASS 无保留**(r50:12 面逐面亲列+发现①全仓扫描+守恒 sha256 同一+红先时光复现恰 11 红;6 项观察零阻断——真机像素 MANUAL 移交);P-08:上游监视/audit 0
+
 ## 0.1.66 — 作曲域三连·悬浮卡化(#204/#205/#206 批 P11)
 
 - **输入区悬浮卡化**(#204,翻案 #115/Pendant 同构):#input-area sticky 全宽 footer → absolute 底锚水平居中,宽 min(100%,--sd-chat-max 900px)-24px(三列同源单源化);ResizeObserver 单源动态让位(卡高→转录 padding-bottom+进度行 bottom 联动,~0.26s 过渡);不透明地面+壳关子开;跳底钮浮卡上方滚离底显形;进度行(spinner+动词+模型胶囊);入场动画(token 化+reduce 包裹);#115/#103 等价性断言在案(恒可见/两列恒宽/滚动条全高)
