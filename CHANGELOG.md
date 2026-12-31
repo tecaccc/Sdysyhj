@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.62 — 架构 A 阶段一·桥层多进程池(#200 批 P7)
+
+- **每会话独立 Pi 进程池(Pendant 同构·阶段一)**(#200,人类指令「直接按照 A」):BridgePool 桥层多实例(Map<sessionId,PiBridge>+活动指针)——切换池内会话=指针换向零 RPC 零等待;池外冷启 --session 入池转正;LRU 上限(默认 3,新配置项 sdysyhj.maxSessionProcesses 1~16,重载窗口后生效);旧会话后台继续跑(切换不 abort,run 至自然结束,非活动事件静默);单实例崩溃隔离(crashStreak 实例域);watcher 逐实例化
+- 阶段边界硬约束:#201(协议路由)/#202(webview 多会话视图)域零触碰——chatPanel 保持单源事件转发+门控二值形态,协议成员零新增,webview 全域零改动
+- **[BUG] R-96 当批回补**(r45 核验 §D-6 实证回归):启动失败路径(pi 不可用/启动失败)状态栏空引用 TypeError 致 activate() reject——修复=未就绪态空守卫(基线优雅降级形态复原)+回归测试红先双跑(同签名同行号)+池 dispose 停链/冷启失败两盲区补测
+- +21 例(池 14+面板 4+回补 3);门禁全绿 114 文件 1584 例/48 例/tsc 0/audit 0
+- 追溯:任务单 TASK-095(§0~§5);核验 report-batchP7-t095 PASS(r45 fresh context:六验收标准断言强度亲证+研发三变异全复现+自创三变异+阶段边界+split-guard 承接);P-08:pi 1.8.0→1.12.0 既有登记跳变维持上游监视(R-04 域),minimatch override 11.0.31 同 registry latest 零落后,真实 pi 冒烟 1/1 绿(pi-real-smoke)
+- 勘误(0.1.61 条目「残留文字债当批清偿」宣称失实):实际清偿落点=ae8cc75(第 63 轮回流 R-95 病句修复)——依版本规范 §6.5「勘误在后续版本条目中说明,不改写已发条目」口径登记
+
 ## 0.1.61 — 微批快验·@目录引用改路径直发(#203)
 
 - **[BUG] @目录引用改路径直发**(#203,人类口径最小修——#196 过重组帧修正[EISDIR 实测]):发送时 @dir/ token 原样透传(expandDirectoryReferences 退役;prompt case 直发);webview chip 交互零变化;pi 侧 EISDIR 模型自转 bash 零宿主干预
