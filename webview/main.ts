@@ -79,7 +79,9 @@ import {
   snapUsageMeterOnRunEnd,
 } from "./main/usageMeter";
 import { runElapsedFreeze, runElapsedStart } from "./main/runElapsed"; // Issue #198（批 P6）：会话轮耗时秒表域体
+import { bindSessionRoute, post, setRoutedSessionId } from "./main/sessionRoute"; // Issue #201（批 P8）：动作路由构造面（post 函数体迁出——路由字段附着）
 export { compactTokenCount } from "./main/usageMeter"; // 【批 N 接线】原 main.ts 导出面——modelMenu ../main 消费链保持（再导出零改名）
+export { post }; // Issue #201（批 P8）：sessionRoute post 再导出保 ../main 消费链（compactTokenCount 同构）
 import "./styles/styles.css";
 // Issue #151（批 M3b）：KaTeX 样式随 esbuild 入库（media/main.css 同名输出——离线纪律：
 // 零 CDN/零运行时拉取；output:"mathml" 渲染面不消费 webfont，字体 url() 以 esbuild
@@ -93,6 +95,7 @@ declare function acquireVsCodeApi(): {
 };
 
 const vscode = acquireVsCodeApi();
+bindSessionRoute(vscode); // Issue #201（批 P8）：动作路由构造面 API 句柄注入（sessionRoute 零二次 acquire）
 
 // ---------- DOM 引用 ----------
 
@@ -564,10 +567,6 @@ function composeShellMarkerBlocks(): string {
 
 export function isRunning(): boolean {
   return runState === "starting" || runState === "streaming";
-}
-
-export function post(message: WebviewToHost): void {
-  vscode.postMessage(message);
 }
 
 /** 【批 M5 域搬迁导出面】队列/草稿域持久化通道（vscode.setState 单源保持 main.ts）。 */
@@ -2724,6 +2723,7 @@ function handleHostMessage(raw: unknown): void {
     }
     case "session_reset": {
       clearMessages();
+      setRoutedSessionId(msg.sessionId); // Issue #201（批 P8）：活动会话权威承接（动作路由字段单源更新——sessionReset 后出站动作携目标）
       sessionNameEl.textContent = msg.name || "未命名会话";
       invalidateSlashCommands(); // 会话切换后命令全集重取（prompt 模板/skills 随会话）
       cancelGhostSuggestion("session"); // 批 M5（#172）：会话切换作废 ghost（在位建议/在途请求/去抖定时器）

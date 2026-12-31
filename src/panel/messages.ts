@@ -145,9 +145,24 @@ export interface SettingsItemState {
 }
 
 /** 宿主 → Webview */
+/**
+ * Issue #201（批 P8·阶段二·架构 A）：消息路由字段——HostToWebview 全量成员可选携带
+ * `sessionId`（来源会话：桥事件转发时 = 池活动指针会话键；session_reset 成员自带必填
+ * sessionId 载荷[新会话键承接]，与路由字段同字段同义不重复声明）。缺省 = 非会话作用域
+ * 或活动会话（向下兼容：旧消息零破坏——单会话场景宿主/webview 双侧缺省路径零变化）。
+ * 形态定夺留痕（Issue 正文两选一）：**成员扩字段**（本形态，先例 = config.locale/
+ * reduceMotion/prompt.imagePaths——非新 union 成员；envelope 包层弃用：全量消息
+ * 收发面[post/handleWebviewMessage/单测断言]逐点解包改造且新旧双轨兼容面大，扩字段
+ * 对旧消费方零破坏[未知字段忽略]）。
+ * 运行时携带面：会话作用域消息（池形态桥事件转发帧 + session_activity 聚合帧）；
+ * 面板全局面（config/settings/sessions_list/error/toast 等）字段在位值缺省——无单一
+ * 会话归属，#202 视图域承接时按需补携。协议成员计数锁面：test/unit/protocol-members-
+ * batchP8.test.ts 字面 pin（验收 ③——python 亲数留痕任务单 §0）。
+ */
 export type HostToWebview =
   | {
       kind: "config";
+      sessionId?: string;
       tailLines: number;
       sendMode: "steer" | "followUp";
       workspaceLabel: string;
@@ -194,11 +209,36 @@ export type HostToWebview =
       promptSuggestions?: boolean;
     }
   | { kind: "session_reset"; sessionId: string; name: string }
-  | { kind: "history_loaded"; messages: UiMessage[] }
-  | { kind: "user_message"; id: string; text: string }
-  | { kind: "stream_start"; messageId: string }
-  | { kind: "text_delta"; messageId: string; index: number; delta: string }
-  | { kind: "thinking_delta"; messageId: string; index: number; delta: string }
+  | {
+      kind: "history_loaded";
+      sessionId?: string;
+      messages: UiMessage[];
+    }
+  | {
+      kind: "user_message";
+      sessionId?: string;
+      id: string;
+      text: string;
+    }
+  | {
+      kind: "stream_start";
+      sessionId?: string;
+      messageId: string;
+    }
+  | {
+      kind: "text_delta";
+      sessionId?: string;
+      messageId: string;
+      index: number;
+      delta: string;
+    }
+  | {
+      kind: "thinking_delta";
+      sessionId?: string;
+      messageId: string;
+      index: number;
+      delta: string;
+    }
   | {
       /** Issue #194（批 P4）：思考块流式结束信号（pi AssistantMessageEvent thinking_end 翻译
        *  转发——piBridge 翻译单点;text_end 为 pi 侧同族块终界事件，本成员为 HostToWebview
@@ -209,15 +249,56 @@ export type HostToWebview =
        *  message_final 终稿路径幂等兜底（thinking_end 丢失/旧宿主不发 → 零回退，原语义保持）;
        *  历史重放零影响（无流式时源不触发）。载荷 = 流式定位对（messageId + 块 index）。 */
       kind: "thinking_end";
+      sessionId?: string;
       messageId: string;
       index: number;
     }
-  | { kind: "toolcall_start"; messageId: string; index: number; id: string; tool: string; args: string; summary: string }
-  | { kind: "toolcall_delta"; messageId: string; index: number; delta: string }
-  | { kind: "toolcall_status"; messageId: string; toolCallId: string; status: ToolCallStatus; summary?: string; output?: string; outputTruncated?: boolean }
-  | { kind: "message_final"; messageId: string; message: UiMessage }
-  | { kind: "run_state"; state: RunState; detail?: string }
-  | { kind: "model_info"; model: string; thinkingLevel: string; sessionName: string }
+  | {
+      kind: "toolcall_start";
+      sessionId?: string;
+      messageId: string;
+      index: number;
+      id: string;
+      tool: string;
+      args: string;
+      summary: string;
+    }
+  | {
+      kind: "toolcall_delta";
+      sessionId?: string;
+      messageId: string;
+      index: number;
+      delta: string;
+    }
+  | {
+      kind: "toolcall_status";
+      sessionId?: string;
+      messageId: string;
+      toolCallId: string;
+      status: ToolCallStatus;
+      summary?: string;
+      output?: string;
+      outputTruncated?: boolean;
+    }
+  | {
+      kind: "message_final";
+      sessionId?: string;
+      messageId: string;
+      message: UiMessage;
+    }
+  | {
+      kind: "run_state";
+      sessionId?: string;
+      state: RunState;
+      detail?: string;
+    }
+  | {
+      kind: "model_info";
+      sessionId?: string;
+      model: string;
+      thinkingLevel: string;
+      sessionName: string;
+    }
   | {
       /** Issue #135：set_model 失败回滚通道（模型切换乐观更新的失败回执）。新增 union 成员
        *  经总调度裁决入任务单 TASK-075 §0；成员形态 = Issue 正文权威口径 {provider, modelId}
@@ -225,6 +306,7 @@ export type HostToWebview =
        *  经 guard error 卡——回执通道自带失败面，#132 双错误面去重同构）。webview 收到 →
        *  回滚乐观态 + toast（文案沿用既有「切换模型失败」族）。 */
       kind: "set_model_failed";
+      sessionId?: string;
       /** 失败的切换目标 provider（与 set_model 同源字段） */
       provider: string;
       /** 失败的切换目标模型 id */
@@ -232,27 +314,58 @@ export type HostToWebview =
       /** 切换失败错误详情（宿主错误原文；缺省不携带 → webview 纯回滚提示） */
       detail?: string;
     }
-  | { kind: "session_name"; name: string }
-  | { kind: "error"; message: string; hint?: string }
-  | { kind: "toast"; text: string }
-  | { kind: "external_change"; detail: string }
+  | {
+      kind: "session_name";
+      sessionId?: string;
+      name: string;
+    }
+  | {
+      kind: "error";
+      sessionId?: string;
+      message: string;
+      hint?: string;
+    }
+  | {
+      kind: "toast";
+      sessionId?: string;
+      text: string;
+    }
+  | {
+      kind: "external_change";
+      sessionId?: string;
+      detail: string;
+    }
   | {
       kind: "file_ref";
+      sessionId?: string;
       path: string;
       /** Issue #76：source="drop" = 拖拽投放回发面（仅入 att-chip，去重复用；免行内光标插入——
        * 拖放无光标选择语义）。缺省 = @ 选择面（chip + 光标插入，Issue #53 阶段三既有行为）。
        * 可选字段扩展先例 = config 成员 pinnedModels（成员扩字段非新 union 成员）。 */
       source?: "drop";
     }
-  | { kind: "input_prefill"; text: string }
-  | { kind: "commands"; commands: SlashCommandInfo[] }
-  | { kind: "models_list"; models: ModelSummary[] }
+  | {
+      kind: "input_prefill";
+      sessionId?: string;
+      text: string;
+    }
+  | {
+      kind: "commands";
+      sessionId?: string;
+      commands: SlashCommandInfo[];
+    }
+  | {
+      kind: "models_list";
+      sessionId?: string;
+      models: ModelSummary[];
+    }
   | {
       /** Issue #132：set_model_pin 回执（requestId 关联往返；协议扩容经总调度裁决 2026-12-26，
        * 成员形态 = Issue 正文权威口径——新增 union 成员先例见 settings/shell 域多例，
        * 字段清单登记于任务单 TASK-074 §0）。ok=true 携更新后全量权威 pinnedModels
        * （webview 即时对账收敛）；ok=false 零写入（webview 按失败回滚 + toast，30s 超时兑底）。 */
       kind: "model_pin_result";
+      sessionId?: string;
       /** 关联的 set_model_pin.requestId（回执对账键） */
       requestId: string;
       /** 写入结果（false = 校验失败/配置写入失败，零存储变更） */
@@ -263,12 +376,47 @@ export type HostToWebview =
   /** Issue #79（成员扩字段非新 union 成员，先例 = config.pinnedModels/file_ref.source）：
    * 最近一条助手消息的全量 Usage 明细（captureUsage 全量捕获）；缺省 = 旧宿主/无四维快照 →
    * 信息卡明细行静默不渲染（标题行/计量表面不受影响）。 */
-  | { kind: "usage_info"; totalTokens: number | null; contextWindow: number | null; usage?: UsageBreakdown }
-  | { kind: "sessions_list"; sessions: SessionSidebarItem[]; activeSessionId: string | null }
+  | {
+      kind: "usage_info";
+      sessionId?: string;
+      totalTokens: number | null;
+      contextWindow: number | null;
+      usage?: UsageBreakdown;
+    }
+  | {
+      kind: "sessions_list";
+      sessionId?: string;
+      sessions: SessionSidebarItem[];
+      activeSessionId: string | null;
+    }
+  | {
+      /** Issue #201（批 P8·阶段二）：非活动会话事件聚合快照（侧栏运行态数据面——Issue 正文
+       *  「非活动会话事件聚合为侧栏运行态快照（不推全量消息流——带宽纪律）」）。全量替换
+       *  帧（非增量）：池内全部非活动会话逐条聚合态（state/messageCount 自池内实例内存权威
+       *  快照读——getRunState/getUiMessages 零 RPC）；帧内容零变化零推送（宿主侧去重）。
+       *  形态定夺留痕（三选一）：①本形态——独立 union 成员：聚合快照（池内存量实时态）与
+       *  sessions_list（磁盘目录扫描态）数据源与推送节奏不同源，独立成员防两数据源混帧耦合；
+       *  ②sessions_list 成员扩字段（弃——目录扫描与池内存量推送节奏不同源，混帧耦合）；
+       *  ③envelope 包层（弃——消息形态已定夺成员扩字段，包层双轨）。消费面 = #202 侧栏
+       *  运行态 UI 渲染（本批零预埋——webview 未知成员静默忽略）。新增 union 成员先例 =
+       *  settings 域多例/shell_result/thinking_end（协议扩容声明登记任务单 TASK-096 §0）。 */
+      kind: "session_activity";
+      sessionId?: string;
+      /** 池内全部非活动会话聚合态（不含活动会话——活动态经既有消息族直达）。 */
+      sessions: Array<{
+        /** 池主键会话 id（动作路由目标同源口径）。 */
+        sessionId: string;
+        /** 该会话当前运行态（run_state 同族枚举）。 */
+        state: RunState;
+        /** 该会话消息数（实例内存权威快照——侧栏未读感度量的数据基）。 */
+        messageCount: number;
+      }>;
+    }
   | {
       /** Issue #59：设置屏读取响应（open_settings/request_settings → 回推权威快照；
        * 到达即屏内值/作用域标注收敛——写入后亦经本成员回读闭环（读写即时生效））。 */
       kind: "settings_state";
+      sessionId?: string;
       /** 全部 sdysyhj.* 配置项（现有 7 键；分组呈现由 webview 静态文案表承担） */
       items: SettingsItemState[];
       /** 工作区写入作用域可用（无工作区 = false → 三规则③降级全局，webview 工作区档禁用） */
@@ -279,6 +427,7 @@ export type HostToWebview =
        * pi get_available_thinking_levels 同源实拉——与状态栏/命令面板 thinking 选择器同一数据面）。
        * 未就绪/空 = 空数组：webview combobox 建议面缺席，自由输入不阻塞（thinkingDefault 本为自由字符串）。 */
       kind: "thinking_levels";
+      sessionId?: string;
       /** pi 侧可用 thinking 等级列表（combobox datalist 建议面渲染源） */
       levels: string[];
     }
@@ -286,6 +435,7 @@ export type HostToWebview =
       /** Issue #60：piPath 浏览选择结果（browse_setting_path 的响应）。取消 = path:null（零写入——
        * 提交由 webview 收到非空路径后走既有 update_setting 通道，作用域路由三规则零新增语义）。 */
       kind: "settings_path_picked";
+      sessionId?: string;
       /** 浏览发起的设置键（当前唯一 = piPath；与 browse_setting_path.key 同口径） */
       key: string;
       /** 选中的绝对路径（fsPath）；用户取消 = null */
@@ -294,6 +444,7 @@ export type HostToWebview =
   | {
       /** Issue #58 C-⑩：shell 直通执行结果（宿主 child_process 直跑回发；不入 pi 会话存储）。 */
       kind: "shell_result";
+      sessionId?: string;
       /** 执行 id（宿主单源序号；webview 输出卡关联键） */
       id: string;
       /** 执行的命令原文（已去 ! 前缀） */
@@ -316,6 +467,7 @@ export type HostToWebview =
        *  open = 打开的编辑器（工作区内相对路径，去重）；workspace = findFiles 既有口径
        *  （排除 node_modules/.git/out/dist，上限 2000——原 QuickPick showFilePicker 同源迁移）。 */
       kind: "file_list";
+      sessionId?: string;
       /** 「打开」组：visibleTextEditors 工作区内文件（宿主增量推送数据源） */
       open: string[];
       /** 「工作区」组：findFiles 全量（宿主增量重推时随帧重取） */
@@ -326,6 +478,7 @@ export type HostToWebview =
        * webview 以 path 建 chip（缩略图 + imagePaths 组帧）；requestId 不匹配（超时/陈旧）
        * 丢弃。vision 模型检测消费面 = webview（models_list.inputs 含 image 判定 + 引导 toast）。 */
       kind: "image_ref";
+      sessionId?: string;
       /** 关联的 attach_image.requestId（回执对账键） */
       requestId: string;
       /** 宿主暂存图片的绝对路径（发送链路 prompt.imagePaths 成员载荷） */
@@ -337,31 +490,70 @@ export type HostToWebview =
       /** Issue #172（批 M5）：空态后续提示回发（request_prompt_suggestion 的响应）。
      * text 缺省/空 = 失败或无建议（webview 静默清生成态零噪音）；requestId 不匹配丢弃。 */
       kind: "prompt_suggestion";
+      sessionId?: string;
       /** 关联的 request_prompt_suggestion.requestId */
       requestId: number;
       /** 建议文本（缺省/空 = 失败静默） */
       text?: string;
     };
 
-/** Webview → 宿主 */
+/**
+ * Issue #201（批 P8·阶段二·架构 A）：消息路由字段——WebviewToHost 全量成员可选携带
+ * `sessionId`（动作路由目标会话：携带且池内命中 → 该实例收本动作[含非活动——「可对非
+ * 活动会话发起动作」]；缺省 = 活动会话[向下兼容]；池内未命中 → 回退活动实例[陈旧引用
+ * 兑底，宿主日志留痕]；单实例形态恒单桥零效果）。成员扩字段形态定夺/运行时携带面与
+ * HostToWebview 首注同源（webview 侧构造面 = 动作消息族最小接线——见
+ * webview/main/sessionRoute.ts；非动作消息字段在位值缺省）。
+ */
 export type WebviewToHost =
-  | { kind: "ready" }
-  | { kind: "prompt"; text: string; mode: "auto" | "steer" | "followUp"; /** Issue #171（批 M5）：
-   *  图片附件通道②（发送链路）——已暂存图片的宿主绝对路径集合（attach_image→image_ref
-   *  往返取得）；成员扩字段非新 union 成员（config.pinnedModels 先例），旧宿主忽略零兼容风险。
-   *  vision 判定降级提示在 webview 发送分派点（非 vision 模型 toast 引导，消息照发——
-   *  消费裁决留宿主侧，§0 移交留痕）。 */
-  imagePaths?: string[] }
-  | { kind: "abort" }
-  | { kind: "open_history" }
-  | { kind: "new_session" }
-  | { kind: "switch_model" }
-  | { kind: "switch_thinking" }
-  | { kind: "rename_session" }
+  | {
+      kind: "ready";
+      sessionId?: string;
+    }
+  | {
+      kind: "prompt";
+      /** Issue #201（批 P8·阶段二）：动作路由目标会话 id（可选——缺省 = 宿主侧归活动会话，
+       *  向下兼容；携带且池内命中 → 该实例收本动作[含非活动]）。全量消息路由字段成员面
+       *  之一（形态定夺见 HostToWebview 首注——成员扩字段非新 union 成员）。 */
+      sessionId?: string;
+      text: string;
+      mode: "auto" | "steer" | "followUp";
+      /** Issue #171（批 M5）：
+       *  图片附件通道②（发送链路）——已暂存图片的宿主绝对路径集合（attach_image→image_ref
+       *  往返取得）；成员扩字段非新 union 成员（config.pinnedModels 先例），旧宿主忽略零兼容风险。
+       *  vision 判定降级提示在 webview 发送分派点（非 vision 模型 toast 引导，消息照发——
+       *  消费裁决留宿主侧，§0 移交留痕）。 */
+      imagePaths?: string[];
+    }
+  | {
+      kind: "abort";
+      sessionId?: string;
+    }
+  | {
+      kind: "open_history";
+      sessionId?: string;
+    }
+  | {
+      kind: "new_session";
+      sessionId?: string;
+    }
+  | {
+      kind: "switch_model";
+      sessionId?: string;
+    }
+  | {
+      kind: "switch_thinking";
+      sessionId?: string;
+    }
+  | {
+      kind: "rename_session";
+      sessionId?: string;
+    }
   | {
       /** Issue #76：@ 文件补全首帧全量拉取（每 webview 会话恰一次；渐进过滤本地承担）。
        *  协议改造追加式恰两条新成员之一（另一 = HostToWebview file_list）。 */
       kind: "file_list_request";
+      sessionId?: string;
     }
   | {
       /** Issue #76：insert_file_ref 语义收编（实现侧裁决：兼容一版，留痕任务单 §1）——
@@ -370,23 +562,53 @@ export type WebviewToHost =
        *  file_ref(source:"drop") 相对路径回发；工作区外 → toast）。旧 webview 无 path
        *  形态宿主运行时零动作（兼容一版兑底，chatPanel 路由面判别）。 */
       kind: "insert_file_ref";
+      sessionId?: string;
       /** 拖入文件的路径形态文本（Electron File.path / file:// URI 解析结果 / 绝对路径） */
       path: string;
     }
-  | { kind: "open_settings" } // Issue #59：语义升级——webview 内置设置屏入口（双轨同源：VS Code 原生设置 UI 保留为存储层，本消息不再跳转系统设置）
-  | { kind: "request_settings" } // Issue #59：settings 读写协议 ②/④ —— 读取通道（设置屏重开/手动刷新重取快照；① = settings_state 回推）
-  | { kind: "open_external"; url: string }
-  | { kind: "refresh_session" }
-  | { kind: "copy_output"; toolCallId: string }
-  | { kind: "request_commands" }
-  | { kind: "request_models" }
-  | { kind: "set_model"; provider: string; modelId: string }
+  | {
+      kind: "open_settings";
+      sessionId?: string;
+    } // Issue #59：语义升级——webview 内置设置屏入口（双轨同源：VS Code 原生设置 UI 保留为存储层，本消息不再跳转系统设置）
+  | {
+      kind: "request_settings";
+      sessionId?: string;
+    } // Issue #59：settings 读写协议 ②/④ —— 读取通道（设置屏重开/手动刷新重取快照；① = settings_state 回推）
+  | {
+      kind: "open_external";
+      sessionId?: string;
+      url: string;
+    }
+  | {
+      kind: "refresh_session";
+      sessionId?: string;
+    }
+  | {
+      kind: "copy_output";
+      sessionId?: string;
+      toolCallId: string;
+    }
+  | {
+      kind: "request_commands";
+      sessionId?: string;
+    }
+  | {
+      kind: "request_models";
+      sessionId?: string;
+    }
+  | {
+      kind: "set_model";
+      sessionId?: string;
+      provider: string;
+      modelId: string;
+    }
   | {
       /** Issue #132：模型置顶行内管理（菜单内 pin/unpin 钮；协议扩容经总调度裁决
        * 2026-12-26，新增 union 成员 + 字段清单登记于任务单 TASK-074 §0）。
        * 宿主 = 校验 → 更新 sdysyhj.pinnedModels（Global 作用域）→ 回发 model_pin_result
        * + pushWebviewConfig 既有广播；webview 侧乐观更新 + 30s 超时回滚（队列串行派发）。 */
       kind: "set_model_pin";
+      sessionId?: string;
       /** 往返对账 id（webview crypto.randomUUID 生成；model_pin_result.requestId 同值回携） */
       requestId: string;
       /** 模型 provider（与 models_list 同源字段） */
@@ -396,15 +618,41 @@ export type WebviewToHost =
       /** true = 置顶（追加序 = 优先级序末位）；false = 取消置顶 */
       pinned: boolean;
     }
-  | { kind: "switch_session"; sessionPath: string }
-  | { kind: "request_compact" } // Issue #58 B-⑧：一键压缩入口（协议第三增，阶段四 sessions_list/switch_session 演进先例；恰一条新成员）
-  | { kind: "update_setting"; key: string; value: SettingsValue; scope: SettingsScope } // Issue #59：settings 读写协议 ③/④ —— 写入通道（作用域路由规则②/③在宿主解析）
-  | { kind: "reset_setting"; key: string; scope: SettingsScope } // Issue #59：settings 读写协议 ④/④ —— 删除侧覆写值（更新 update(key, undefined) 语义；settings_state 回推闭环）
-  | { kind: "request_thinking_levels" } // Issue #60：thinkingDefault 实拉 combobox 选项请求（设置屏进入/刷新时——request_models 每开必拉同口径）
-  | { kind: "browse_setting_path"; key: string } // Issue #60：piPath「浏览…」入口（宿主 vscode.window.showOpenDialog 通道；结果经 settings_path_picked 回发）
+  | {
+      kind: "switch_session";
+      sessionId?: string;
+      sessionPath: string;
+    }
+  | {
+      kind: "request_compact";
+      sessionId?: string;
+    } // Issue #58 B-⑧：一键压缩入口（协议第三增，阶段四 sessions_list/switch_session 演进先例；恰一条新成员）
+  | {
+      kind: "update_setting";
+      sessionId?: string;
+      key: string;
+      value: SettingsValue;
+      scope: SettingsScope;
+    } // Issue #59：settings 读写协议 ③/④ —— 写入通道（作用域路由规则②/③在宿主解析）
+  | {
+      kind: "reset_setting";
+      sessionId?: string;
+      key: string;
+      scope: SettingsScope;
+    } // Issue #59：settings 读写协议 ④/④ —— 删除侧覆写值（更新 update(key, undefined) 语义；settings_state 回推闭环）
+  | {
+      kind: "request_thinking_levels";
+      sessionId?: string;
+    } // Issue #60：thinkingDefault 实拉 combobox 选项请求（设置屏进入/刷新时——request_models 每开必拉同口径）
+  | {
+      kind: "browse_setting_path";
+      sessionId?: string;
+      key: string;
+    } // Issue #60：piPath「浏览…」入口（宿主 vscode.window.showOpenDialog 通道；结果经 settings_path_picked 回发）
   | {
       /** Issue #58 C-⑩：! shell 直通执行入口（宿主 child_process 工作区直跑，不入 pi 子进程）。 */
       kind: "run_shell";
+      sessionId?: string;
       /** shell 命令（已去 ! 变身前缀） */
       command: string;
       /** 会话内粘性「不发送给模型」开关态（宿主日志留痕面：输出是否可随消息入上下文） */
@@ -416,6 +664,7 @@ export type WebviewToHost =
        *  reason = "stall"（卡顿触发上报，10s 节流防刷屏）| "interval"（30s 周期打包上报）；
        *  webview 侧零消费（纯上报通道），旧宿主未知成员静默忽略零兼容性风险。 */
       kind: "render_diagnostics";
+      sessionId?: string;
       /** 诊断计数面（会话累计值，字段清单见 RenderDiagnosticsCounters） */
       counters: RenderDiagnosticsCounters;
       /** 上报缘由（stall = 卡顿事件触发 / interval = 周期打包） */
@@ -427,6 +676,7 @@ export type WebviewToHost =
        *  移交留痕任务单 TASK-077 §0；现有 default:break 静默忽略零兼容性风险）。新增 union
        *  成员经派发纪律任务单 §0 声明（render_diagnostics 先例）。 */
       kind: "open_workspace_file";
+      sessionId?: string;
       /** 点击的目标路径（markdown href 原文——相对/绝对路径形态，宿主解析工作区根） */
       path: string;
     }
@@ -437,6 +687,7 @@ export type WebviewToHost =
        * （set_model_pin 先例）；旧宿主未知成员静默忽略（webview 15s 待兑底静默丢弃）。
        * 新增 union 成员经任务单 §0 声明（open_workspace_file 先例）。 */
       kind: "attach_image";
+      sessionId?: string;
       /** 往返对账 id（image_ref.requestId 同值回携；webview 单源序号） */
       requestId: string;
       /** 图片数据（data URL；image/* 剪贴板项 FileReader.readAsDataURL） */
@@ -451,6 +702,7 @@ export type WebviewToHost =
        * 裁决留痕 §0）；失败静默（回发空 text 或不回发——webview 零提示噪音）。
        * 新增 union 成员经任务单 §0 声明。 */
       kind: "request_prompt_suggestion";
+      sessionId?: string;
       /** 往返对账 id（prompt_suggestion.requestId 同值回携；不匹配即丢弃） */
       requestId: number;
     };

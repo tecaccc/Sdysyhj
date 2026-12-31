@@ -111,8 +111,8 @@ describe("Issue #73 ① #btn-history 退役（双点零命中；QuickPick 通道
   it("QuickPick 通道保留零改动：命令 + 协议成员 + 路由 + QuickPick 实现四面源码锚", () => {
     // 命令通道（命令面板 sdysyhj.showHistory 唯一入口）
     expect(read("package.json")).toContain("sdysyhj.showHistory");
-    // 协议成员（WebviewToHost open_history 零改动）
-    expect(read("src/panel/messages.ts")).toContain('| { kind: "open_history" }');
+    // 协议成员（WebviewToHost open_history 零改动；【批 P8 重锚】#201 成员扩字段 sessionId 后单行形态转多行——正则容空白锚，语义零变化）
+    expect(read("src/panel/messages.ts")).toMatch(/kind: "open_history";\s+sessionId\?: string;/);
     // 宿主路由（chatPanel case 分支原样）
     expect(read("src/panel/chatPanel.ts")).toContain('case "open_history":');
     // QuickPick 实现（hostActions 原样）

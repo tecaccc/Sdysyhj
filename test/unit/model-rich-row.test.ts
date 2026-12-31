@@ -299,8 +299,9 @@ describe("Issue #78 ⑤ 协议/翻译层源码锚", () => {
     const src = read("src/panel/messages.ts");
     const hostMembers = src.match(/export type HostToWebview[\s\S]*?export type WebviewToHost/)?.[0].match(/^\s+\| \{/gm)?.length ?? 0;
     const webviewMembers = src.match(/export type WebviewToHost[\s\S]*?export function isHostToWebview/)?.[0].match(/^\s+\| \{/gm)?.length ?? 0;
-    expect(hostMembers).toBe(33); // config…file_list 28 +【批 P4（TASK-091 §0 协议扩容声明）】thinking_end 1（#194 思考结束提前定格——HostToWebview 流式事件族新成员；原 32 基线随授权扩容升 33） +【批 M1（TASK-074 §0）】model_pin_result 1 +【批 M2（TASK-075 §0）】set_model_failed 1（#135 乐观更新失败回滚回执）+【批 M5（TASK-079 §0）】image_ref 1（#171 图片暂存回发）+ prompt_suggestion 1（#172 ghost 建议回发）
-    expect(webviewMembers).toBe(30); // ready…run_shell 25 +【批 M1】set_model_pin 1（#132 行内 pin 往返）+【批 M3a】render_diagnostics 1（#144 渲染诊断上报——任务单 TASK-076 §0）+【批 M3b】open_workspace_file 1（#153 工作区路径链接点击——任务单 TASK-077 §0 协议扩容声明）+【批 M5（TASK-079 §0）】attach_image 1（#171 图片粘贴暂存）+ request_prompt_suggestion 1（#172 ghost 建议请求）；另 config 成员扩字段 5（caretStyle/caretBlinkSpeed/sendKeybinding/steerKeybinding/promptSuggestions）+ prompt 成员扩字段 1（imagePaths）——扩字段非新成员，与 #78 先例同口径
-    expect(src).toContain("| { kind: \"usage_info\"; totalTokens: number | null; contextWindow: number | null; usage?: UsageBreakdown }");
+    expect(hostMembers).toBe(34); // config…file_list 28 +【批 P4（TASK-091 §0 协议扩容声明）】thinking_end 1（#194 思考结束提前定格——HostToWebview 流式事件族新成员；原 32 基线随授权扩容升 33） +【批 M1（TASK-074 §0）】model_pin_result 1 +【批 M2（TASK-075 §0）】set_model_failed 1（#135 乐观更新失败回滚回执）+【批 M5（TASK-079 §0）】image_ref 1（#171 图片暂存回发）+ prompt_suggestion 1（#172 ghost 建议回发）+【批 P8（TASK-096 §0 协议扩容声明）】session_activity 1（#201 非活动会话事件聚合快照——33 → 34；另全量成员扩字段 sessionId 非新成员，Issue #201 正文授权）
+    expect(webviewMembers).toBe(30); // ready…run_shell 25 +【批 M1】set_model_pin 1（#132 行内 pin 往返）+【批 M3a】render_diagnostics 1（#144 渲染诊断上报——任务单 TASK-076 §0）+【批 M3b】open_workspace_file 1（#153 工作区路径链接点击——任务单 TASK-077 §0 协议扩容声明）+【批 M5（TASK-079 §0）】attach_image 1（#171 图片粘贴暂存）+ request_prompt_suggestion 1（#172 ghost 建议请求）；另 config 成员扩字段 5（caretStyle/caretBlinkSpeed/sendKeybinding/steerKeybinding/promptSuggestions）+ prompt 成员扩字段 1（imagePaths）——扩字段非新成员，与 #78 先例同口径；【批 P8（TASK-096）】全量成员扩字段 sessionId（#201 路由字段）——扩字段非新成员，成员数零变化
+    // 【批 P8 重锚】#201 成员扩字段后 usage_info 单行形态转多行（正则容空白锚，语义零变化）
+    expect(src).toMatch(/kind: "usage_info";\s+sessionId\?: string;\s+totalTokens: number \| null;\s+contextWindow: number \| null;\s+usage\?: UsageBreakdown;/);
   });
 });

@@ -493,7 +493,7 @@ describe("A-⑥ 队列状态机（running follow-up 即时入列；消息流出�
     sendModeEl().dispatchEvent(new Event("change", { bubbles: true }));
     typeText("steer 即发文本");
     pressEnter();
-    expect(prompts()).toEqual([{ kind: "prompt", text: "steer 即发文本", mode: "steer" }]);
+    expect(prompts()).toMatchObject([{ kind: "prompt", text: "steer 即发文本", mode: "steer" }]); // 【批 P8 重锚】#201 动作消息附路由字段 sessionId（session_reset 后）——toEqual→toMatchObject 容差，载荷语义零变化
     expect(queueRowEl().textContent).not.toContain("steer 即发文本");
     setRunState("idle");
   });
@@ -507,7 +507,7 @@ describe("A-⑥ 队列状态机（running follow-up 即时入列；消息流出�
     pressEnter();
     expect(prompts()).toHaveLength(0);
     setRunState("idle"); // 收敛点 → 投递
-    expect(prompts()).toEqual([{ kind: "prompt", text: "收敛投递文本", mode: "followUp" }]);
+    expect(prompts()).toMatchObject([{ kind: "prompt", text: "收敛投递文本", mode: "followUp" }]); // 【批 P8 重锚】#201 动作消息附路由字段 sessionId（session_reset 后）——toEqual→toMatchObject 容差，载荷语义零变化
     expect(queueRowEl().textContent).toContain("已投递");
     expect(lastState().queue?.[0]?.sent).toBe(true);
     // 幂等：再次 idle 翻转不重投
@@ -530,7 +530,7 @@ describe("A-⑥ 队列状态机（running follow-up 即时入列；消息流出�
     expect(prompts()).toHaveLength(0); // aborted→idle 亦非正常收敛路径（wasRunning=false 时 drain 由 starting 补投）
     // 下次运行 starting：补投
     setRunState("starting");
-    expect(prompts()).toEqual([{ kind: "prompt", text: "停止后保留文本", mode: "followUp" }]);
+    expect(prompts()).toMatchObject([{ kind: "prompt", text: "停止后保留文本", mode: "followUp" }]); // 【批 P8 重锚】#201 动作消息附路由字段 sessionId（session_reset 后）——toEqual→toMatchObject 容差，载荷语义零变化
     expect(queueRowEl().textContent).toContain("已投递");
     setRunState("idle");
   });
@@ -592,7 +592,7 @@ describe("A-⑥ 队列状态机（running follow-up 即时入列；消息流出�
     expect(texts()).toEqual(["甲", "乙", "丙"]);
     // 转 steer 单发：running 态以 steer 即发并出列（判据锚 = prompt 消息 + 队列收缩）
     (queueRowEl().querySelectorAll(".queue-item")[1].querySelector(".queue-steer") as HTMLElement).click();
-    expect(prompts()).toEqual([{ kind: "prompt", text: "乙", mode: "steer" }]);
+    expect(prompts()).toMatchObject([{ kind: "prompt", text: "乙", mode: "steer" }]); // 【批 P8 重锚】#201 动作消息附路由字段 sessionId（session_reset 后）——toEqual→toMatchObject 容差，载荷语义零变化
     expect(texts()).toEqual(["甲", "丙"]);
     // 已投递条目转 steer 幂等拒绝：投递后点转steer零追加
     setRunState("idle"); // 正常收敛投递（甲/丙 → sent）

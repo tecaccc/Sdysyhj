@@ -272,7 +272,7 @@ describe("U-13（#121）follow-up 队列「已投递」条目：4 操作钮禁�
       expect((item.querySelector(`.queue-btn.${cls}`) as HTMLButtonElement).disabled, `${cls} 未投递态可用`).toBe(false);
     }
     (item.querySelector(".queue-btn.queue-steer") as HTMLButtonElement).click();
-    expect(prompts()).toEqual([{ kind: "prompt", text: "未投递条目", mode: "steer" }]);
+    expect(prompts()).toMatchObject([{ kind: "prompt", text: "未投递条目", mode: "steer" }]); // 【批 P8 重锚】#201 动作消息附路由字段 sessionId（session_reset 后）——toEqual→toMatchObject 容差，载荷语义零变化
     expect(queueRowEl().hidden).toBe(true); // 单发出列
     setRunState("idle");
   });

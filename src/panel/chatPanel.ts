@@ -404,10 +404,34 @@ export class ChatPanel implements vscode.WebviewViewProvider {
     return this.isPool ? (this.bridge as BridgePool).activeBridge : (this.bridge as PiBridge);
   }
 
-  /** 操作面守卫：无活动桥（启动失败路径）时发可行动错误并返回 null（零未定义崩溃）。 */
+  /** 操作面守卫：无活动桥（启动失败路径）时发可行动错误并返回 null（零未定义崩溃）。
+   *  Issue #201（批 P8·阶段二）：归 requireRoutedBridge(undefined) 单源（行为零变化）。 */
   private requireBridge(): PiBridge | null {
-    const bridge = this.activeBridge();
-    if (!bridge) {
+    return this.requireRoutedBridge(undefined);
+  }
+
+  /**
+   * Issue #201（批 P8·阶段二）：动作路由目标解析——WebviewToHost 动作消息可选 sessionId
+   * 指定目标会话：池内命中 → 该实例（含非活动——可对非活动会话发起动作[Issue 正文③
+   * 「多 tab 并行操作」同感]）；缺省 → 活动实例（正文④向下兼容——旧消息零破坏）；
+   * 池内未命中 → 活动实例回退（陈旧/已驱逐引用兑底，不静默丢动作——日志留痕）。单实例
+   * 形态恒单桥（sessionId 零路由效果）。路由动作族 = prompt/abort/set_model/
+   * refresh_session/request_compact（会话作用域桥操作；数据拉取族[request_models 等]
+   * 与会话管理族[new_session/switch_session]留活动/池路径——作用域定夺留痕任务单 §1）。
+   */
+  private resolveActionBridge(sessionId: string | undefined): PiBridge | null {
+    if (!this.isPool || sessionId === undefined) return this.activeBridge();
+    const targeted = this.pool.getBridge(sessionId);
+    if (targeted !== null) return targeted;
+    this.logger.info(`动作路由目标会话不在池内（回退活动会话）：sessionId=${sessionId}`);
+    return this.activeBridge();
+  }
+
+  /** 操作面守卫（路由版单源）：resolveActionBridge 解析目标 → 无可用实例时发可行动
+   *  错误并返回 null（requireBridge 既有错误面同文同源）。 */
+  private requireRoutedBridge(sessionId: string | undefined): PiBridge | null {
+    const bridge = this.resolveActionBridge(sessionId);
+    if (bridge === null) {
       this.post({
         kind: "error",
         message: "pi 运行时尚未就绪（无活动会话实例）。",
@@ -421,14 +445,61 @@ export class ChatPanel implements vscode.WebviewViewProvider {
   /**
    * Issue #200（批 P7·阶段一）：池事件流入面（池内全部实例事件逐个透传——非活动实例
    * 静默，Issue 验收 ③「事件流入池但不推 webview」）。
-   * 调用方 = extension.ts 池 onBridgeEvent 回调（active 判据由池在事件到达时点取值）；
-   * 阶段二 #201 域（sessionId 全量路由/非活动事件聚合）零触碰——本面仅转发/丢弃二值。
+   * Issue #201（批 P8·阶段二）：转发按源分派升级——活动实例消息照推且携路由字段
+   * sessionId（= 池活动指针会话键——webview 消息分区[接收域 #202]与动作路由回址的
+   * 数据源；session_reset 成员自带权威 sessionId 载荷不覆写）；非活动实例事件聚合为
+   * 侧栏运行态快照（pushBackgroundActivitySnapshot——不推全量消息流[带宽纪律]；
+   * 阶段一「非活动静默」语义按 Issue #201 正文升级为「静默 → 聚合快照帧」）。
+   * 调用方 = extension.ts 池 onBridgeEvent 回调（active 判据由池在事件到达时点取值——
+   * active=true ⟺ 事件源 = 池活动指针实例，故路由字段值 = activeSessionId 零二次传递）。
    */
   onPoolBridgeEvent(event: BridgeEvent, active: boolean): void {
     if (!this.isPool) return; // 单实例形态零到达（构造面未接线）
-    if (!active) return; // 非活动实例事件静默（后台 run 继续跑，不推 webview）
-    this.post(event);
+    if (!active) {
+      // 非活动实例事件 → 聚合快照（零消息帧转发——两会话事件流互不串扰的兑底面）
+      this.pushBackgroundActivitySnapshot();
+      return;
+    }
+    const sessionId = this.pool.activeSessionId ?? undefined;
+    // session_reset 自带权威 sessionId（新会话键承接）——不覆写；其余成员附池键路由字段
+    this.post(event.kind === "session_reset" ? event : { ...event, ...(sessionId !== undefined ? { sessionId } : {}) });
     this.handleSessionListEvent(event);
+  }
+
+  // ---------- Issue #201（批 P8·阶段二）：非活动会话事件聚合（侧栏运行态快照面） ----------
+
+  /** 最近一次聚合快照帧指纹（JSON 串——帧内容零变化零推送[带宽纪律]）。 */
+  private lastActivityFrameFingerprint = "";
+
+  /**
+   * Issue #201：非活动会话事件聚合快照推送（session_activity 全量替换帧）——池内全部
+   * 非活动会话逐条聚合态（runState/messageCount 自实例内存权威快照读取，零 RPC——
+   * 无逐事件 attribution 依赖：任意非活动事件到达即全量重算，快照恒权威）；帧内容未变
+   * 零推送（去重——带宽纪律：非活动事件流不进 webview，仅聚合态变化成帧）。
+   * 触发面：①非活动实例事件流入（onPoolBridgeEvent active=false）；②会话切换/新建后
+   * 指针迁移（routeSwitchSession/newSessionWithDefaultModel——含 LRU 驱逐后帧同步重算：
+   * 被驱逐会话退出快照帧）。消费面 = #202 侧栏运行态 UI 渲染（本批零预埋——webview
+   * 对未知成员静默忽略）。
+   */
+  private pushBackgroundActivitySnapshot(): void {
+    if (!this.isPool) return;
+    const pool = this.pool;
+    const activeId = pool.activeSessionId;
+    const sessions = pool
+      .sessionIds()
+      .filter((id) => id !== activeId)
+      .map((id) => {
+        const bridge = pool.getBridge(id);
+        return {
+          sessionId: id,
+          state: (bridge?.getRunState() ?? "idle") as RunState,
+          messageCount: bridge?.getUiMessages().length ?? 0,
+        };
+      });
+    const fingerprint = JSON.stringify(sessions);
+    if (fingerprint === this.lastActivityFrameFingerprint) return; // 帧内容零变化 → 零推送
+    this.lastActivityFrameFingerprint = fingerprint;
+    this.post({ kind: "session_activity", sessions });
   }
 
   /** 桥事件驱动的会话列表刷新（阶段四既有逻辑提取单源——两装配形态共源消费）。 */
@@ -465,6 +536,9 @@ export class ChatPanel implements vscode.WebviewViewProvider {
     // 池外冷启先行（池内命中与否由池判定——两分支统一入口）
     const result = await pool.switchSession(sessionPath, targetId);
     this.pushActiveBridgeSnapshot(result.bridge);
+    // Issue #201（批 P8·阶段二）：指针迁移后同步重算非活动聚合快照（被切离会话入帧 /
+    // 新活动会话出帧 / LRU 驱逐会话退出帧——切换单点覆盖全部迁移面）
+    this.pushBackgroundActivitySnapshot();
     if (result.kind === "in-pool") {
       this.logger.info(`池内会话切换零 RPC：${sessionPath}`);
     } else {
@@ -599,7 +673,9 @@ export class ChatPanel implements vscode.WebviewViewProvider {
           // Issue #203（微批）：@dir/ 目录引用原文透传——#196 宿主展开组帧退役（人类口径
           // 「只需要在上下文中给文件夹路径」；pi read 对目录 EISDIR → 模型自转 bash ls，
           // 零宿主干预）；@dir/ chip 插入语义不变（#196 交互面零变化，仅发送语义改直发）。
-          await this.requireBridge()?.sendPrompt(text, msg.mode);
+          // Issue #201（批 P8·阶段二）：prompt 入路由动作族——requireRoutedBridge 按可选
+          // sessionId 路由目标实例（缺省 = 活动[语义零变化]；可对非活动会话发起动作）。
+          await this.requireRoutedBridge(msg.sessionId)?.sendPrompt(text, msg.mode);
         }, "发送失败");
         break;
       case "attach_image": {
@@ -617,7 +693,9 @@ export class ChatPanel implements vscode.WebviewViewProvider {
         break;
       }
       case "abort":
-        await this.guard(() => this.requireBridge()?.abort(), "中止失败");
+        // Issue #201（批 P8·阶段二）：abort 入路由动作族（sessionId 可选路由目标——
+        // 缺省 = 活动实例，语义零变化）
+        await this.guard(() => this.requireRoutedBridge(msg.sessionId)?.abort(), "中止失败");
         break;
       case "open_history":
         await this.showHistory();
@@ -704,8 +782,10 @@ export class ChatPanel implements vscode.WebviewViewProvider {
         // Issue #135：乐观更新失败回滚通道——失败经 set_model_failed 回发（webview 回滚乐观态
         // + toast，文案沿用既有「切换模型失败」族），不再叠 guard error 卡（回执通道自带失败面，
         // #132 双错误面去重同构）；错误详情入日志留痕 + detail 携 toast 可行动面。
+        // Issue #201（批 P8·阶段二）：set_model 入路由动作族（sessionId 可选路由目标——
+        // 缺省 = 活动实例，语义零变化）。
         try {
-          await this.requireBridge()?.setModel(msg.provider, msg.modelId);
+          await this.requireRoutedBridge(msg.sessionId)?.setModel(msg.provider, msg.modelId);
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           this.logger.error(`切换模型失败（Issue #135）：${message}`);
@@ -773,7 +853,8 @@ export class ChatPanel implements vscode.WebviewViewProvider {
         void vscode.env.openExternal(vscode.Uri.parse(msg.url));
         break;
       case "refresh_session":
-        await this.guard(() => this.requireBridge()?.reloadHistory(), "刷新会话失败");
+        // Issue #201（批 P8·阶段二）：refresh_session 入路由动作族（sessionId 可选路由目标）
+        await this.guard(() => this.requireRoutedBridge(msg.sessionId)?.reloadHistory(), "刷新会话失败");
         break;
       case "copy_output": {
         await this.actions.copyOutput(msg.toolCallId);
@@ -789,7 +870,8 @@ export class ChatPanel implements vscode.WebviewViewProvider {
       case "request_compact":
         // Issue #58 B-⑧：一键压缩 —— 宿主路由桥层 compact 通道（#46 防重入由桥
         // sessionOpInFlight 覆盖，宿主零新增守卫；失败 = error 卡承接，成功 = compaction 事件 toast）
-        await this.guard(() => this.requireBridge()?.compact(), "上下文压缩失败");
+        // Issue #201（批 P8·阶段二）：request_compact 入路由动作族（sessionId 可选路由目标）
+        await this.guard(() => this.requireRoutedBridge(msg.sessionId)?.compact(), "上下文压缩失败");
         break;
       case "run_shell":
         // Issue #58 C-⑩：! shell 直通 —— 宿主 child_process 工作区直跑（不入 pi 子进程；
@@ -1047,6 +1129,8 @@ export class ChatPanel implements vscode.WebviewViewProvider {
     if (this.isPool) {
       const newId = this.activeBridge()?.currentSessionId || `__new-${Date.now()}`;
       this.pool.rekeyActive(newId);
+      // Issue #201（批 P8·阶段二）：主键平移后同步重算非活动聚合快照（旧键条目退出帧）
+      this.pushBackgroundActivitySnapshot();
     }
     await this.applyDefaultModelAfterNewSession();
   }

@@ -616,11 +616,13 @@ describe("⑪ 新建入口：面板内新建与 #btn-new 同源（既有 new_ses
 
 describe("⑨ 协议零改动锚 + QuickPick 通道保留（FR-SESS 行为不变）", () => {
   it("sessions 协议三通道源码锚：messages.ts 成员 + 宿主路由分支 + 双向派发路径（零改动域）", () => {
-    // 协议域（禁改面——存在性锚即零改动判据：本批未触碰协议定义）
+    // 协议域（禁改面——存在性锚即零改动判据；【批 P8 重锚】#201 成员扩字段 sessionId 后
+    // 单行形态转多行——正则容空白锚，语义零变化；session_activity 新成员属批 P8 授权扩容
+    // ——TASK-096 §0 协议扩容声明在案，非零改动域破坏）
     const messagesSrc = read("src/panel/messages.ts");
-    expect(messagesSrc).toContain('| { kind: "sessions_list"; sessions: SessionSidebarItem[]; activeSessionId: string | null }');
-    expect(messagesSrc).toContain('| { kind: "switch_session"; sessionPath: string }');
-    expect(messagesSrc).toContain('| { kind: "new_session" }');
+    expect(messagesSrc).toMatch(/kind: "sessions_list";\s+sessionId\?: string;\s+sessions: SessionSidebarItem\[\];\s+activeSessionId: string \| null;/);
+    expect(messagesSrc).toMatch(/kind: "switch_session";\s+sessionId\?: string;\s+sessionPath: string;/);
+    expect(messagesSrc).toMatch(/kind: "new_session";\s+sessionId\?: string;/);
     // 宿主路由分支原样（chatPanel 写域仅模板——case 分支零改动；sessions_list 为宿主→webview
     // 单向推送非路由分支，锚 pushSessionsList 派发行）
     const chatPanelSrc = read("src/panel/chatPanel.ts");

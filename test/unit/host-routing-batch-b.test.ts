@@ -173,7 +173,7 @@ describe("B-⑨ config.pinnedModels 透传（宿主直取工作区配置下发�
 describe("协议演进留痕（恰一条新成员 + config 载荷扩展示先例；源码锚）", () => {
   it("messages.ts：WebviewToHost 恰一条新成员 request_compact；config 成员增可选字段 pinnedModels", () => {
     const src = readRepo("src/panel/messages.ts");
-    expect(src).toContain('| { kind: "request_compact" }');
+    expect(src).toMatch(/kind: "request_compact";\s+sessionId\?: string;/); // 【批 P8 重锚】#201 成员扩字段后多行形态（正则锚，语义零变化）
     expect(src).toContain("pinnedModels?: string[]");
   });
 
@@ -182,6 +182,6 @@ describe("协议演进留痕（恰一条新成员 + config 载荷扩展示先例
     expect(src).toContain('case "request_compact"');
     // 【批 P7（#200）重锚】this.bridge.compact() → this.requireBridge()?.compact()
     // （桥池活动指针归一——单实例/池两形态同源通道，挂接语义不变）
-    expect(src).toContain("this.requireBridge()?.compact()");
+    expect(src).toContain("this.requireRoutedBridge(msg.sessionId)?.compact()"); // 【批 P8 重锚】#201 路由族归一 requireRoutedBridge（缺省 = 活动实例，行为零变化）
   });
 });

@@ -244,10 +244,11 @@ describe("Issue #83 ③ 命令通道保留（sdysyhj.switchModel/switchThinking�
     const chatPanelExec = execSource("src/panel/chatPanel.ts");
     expect(chatPanelExec).not.toContain('case "switch_model"');
     expect(chatPanelExec).not.toContain('case "switch_thinking"');
-    // 协议成员（WebviewToHost 联合成员在位——零路由命中即 default 静默忽略）
+    // 协议成员（WebviewToHost 联合成员在位——零路由命中即 default 静默忽略；【批 P8 重锚】
+    // #201 成员扩字段 sessionId 后单行形态转多行——正则容空白锚，语义零变化）
     const messages = read("src/panel/messages.ts");
-    expect(messages).toContain('| { kind: "switch_model" }');
-    expect(messages).toContain('| { kind: "switch_thinking" }');
+    expect(messages).toMatch(/kind: "switch_model";\s+sessionId\?: string;/);
+    expect(messages).toMatch(/kind: "switch_thinking";\s+sessionId\?: string;/);
   });
 });
 
