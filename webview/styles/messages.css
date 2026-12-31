@@ -5,7 +5,9 @@
    底边线保持全宽——列级对齐与面板级分隔线分层）。 */
 
 .content-col {
-  max-width: 960px;
+  /* 【批 P11/#204 重锚】960px 字面 → var(--sd-chat-max)（900px）——悬浮卡宽度单源
+     （头部/消息列/输入卡三处同源对齐；值随悬浮卡方案统一定档 960→900，#204 方案 1 字面）。 */
+  max-width: var(--sd-chat-max);
   margin-left: auto;
   margin-right: auto;
   width: 100%;

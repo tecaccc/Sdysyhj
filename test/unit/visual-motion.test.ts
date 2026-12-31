@@ -308,7 +308,7 @@ describe("Issue #71 ④ 悬停质感：交互态梯度消费（hover→pressed�
     const focus = componentRules.match(/background:\s*var\(--sd-focus-fill\)/g) ?? [];
     // 【Issue #186（批 P1）重锚】pressed 1→3：#btn-send 盘层退役后 :active 单色阶梯
     // 入族（idle + running 双态两规则——盘底 color-mix 78% 面退役，同族同档）。
-    expect(pressed.length).toBe(3);
+    expect(pressed.length).toBe(1); // 【批 P11/#206 重锚】3→1：#btn-send 双态 :active ×2 随盘形态换 fg↔bg/error color-mix 阶梯（反转盘面 pressed-fill 不可见）——:active 合并块保持
     expect(focus.length).toBe(1);
   });
 });
@@ -339,7 +339,7 @@ describe("Issue #71 ⑤ 动效门控降级（#48 口径 →【批 M4/#157 重锚
 
   it("流式工作指示器与脉动点门控（#77 停止呼吸/流式三点/会话点全族驻正向包裹）", () => {
     const positive = css.slice(css.indexOf("@media (prefers-reduced-motion: no-preference)"));
-    expect(positive).toMatch(/#btn-send\.running:not\(:disabled\) svg\s*\{[\s\S]*?animation:\s*btn-stop-pulse var\(--sd-motion-breathe-cycle\)/);
+    expect(positive).toMatch(/#btn-send\.running:not\(:disabled\) \.btn-send-icon-stop\s*\{[\s\S]*?animation:\s*btn-send-dot-breathe var\(--sd-motion-breathe-cycle\)/); // 【批 P11/#206 重锚】白点呼吸灯：目标收窄盘内停止图标（红盘静止）
     expect(positive).toMatch(/\.stream-cursor\s*\{[\s\S]*?animation:\s*sd-cursor-blink var\(--sd-motion-cursor-cycle\)/);
     expect(positive).toMatch(/\.stream-pulse-dots\s*\{[\s\S]*?animation:\s*stream-pulse var\(--sd-motion-pulse-cycle\)/);
     expect(positive).toMatch(/\.session-dot-running\s*\{[\s\S]*?animation:\s*session-dot-pulse var\(--sd-motion-pulse-cycle\)/);

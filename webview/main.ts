@@ -65,6 +65,19 @@ import {
   restoreQueueDraftsFromSaved,
   setAsideDraft,
 } from "./main/composerQueueDraft";
+// Issue #204/#205（批 P11·TASK-103）：作曲域悬浮卡布局模块（工具条入卡手术 + 让位观测 +
+// 跳底钮 + 进度行 + 入场动画 + #127/#165 两反馈槽位迁入——main.ts 净增量 ≤0 红线配平出账）。
+// 【装载序约束】本 import 须在 usageMeter 之前（usageMeter 装载期向 #input-toolbar 挂载
+// 用量信息卡——本模块手术先行建位；asideBtn 导出经循环 import 活绑定，运行时消费零序约束）。
+import {
+  asideBtn,
+  beginNewSessionFeedback,
+  beginSwitchSessionFeedback,
+  endNewSessionFeedback,
+  endSwitchSessionFeedback,
+  updateComposerRunVisuals,
+} from "./main/composerLayout";
+export { beginSwitchSessionFeedback } from "./main/composerLayout"; // sessionsMenu 既有 import 链保链（compactTokenCount 再导出先例）
 import {
   applyCompactionBusy,
   clearCompactionIfInFlight,
@@ -217,18 +230,9 @@ const sendStopIcon = sendBtn.querySelector(".btn-send-icon-stop");
 sendStopIcon?.setAttribute("width", "12");
 sendStopIcon?.setAttribute("height", "12");
 
-// A-⑦ 草稿搁置按钮（清空输入框 → 「N 份草稿」行恢复/删除；两两交换零丢失；上限 20；删除 5s undo）。
-// Issue #74 三钮重排：#btn-send 已在宿主模板迁 #input-bottom 右端（spacer→steer-chip→aside→send），
-// 搁置钮同迁归队（壳内 margin 38 让位随迁出退役）；空输入 disabled 语义不变（A-⑦ 零语义变更）。
-const asideBtn = document.createElement("button");
-asideBtn.id = "btn-aside";
-asideBtn.type = "button";
-asideBtn.disabled = true;
-asideBtn.title = "搁置为草稿";
-asideBtn.setAttribute("aria-label", "搁置为草稿");
-asideBtn.innerHTML =
-  '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M8 2.6v6.2M5.5 6.7 8 9.2l2.5-2.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 10.4v2c0 .7.5 1.2 1.2 1.2h7.6c.7 0 1.2-.5 1.2-1.2v-2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>';
-document.getElementById("input-bottom")!.insertBefore(asideBtn, sendBtn);
+// 【批 P11 迁出】A-⑦ 草稿搁置钮创建/插位归 ./main/composerLayout.ts（#205 工具条入卡手术面——
+// 右动作组 send 之前；点击监听仍在下方 A-⑦ 域零耦合——元素位置与监听解耦）；
+// #74 三钮序保持（右动作组内 send-mode→aside→send）；空输入 disabled 语义不变（A-⑦ 零语义变更）。
 
 // A-⑥ 队列条目行 / A-⑦ 草稿行（输入区上方：#input-col 内、输入壳之前）——【批 M5 域搬迁】
 // DOM 创建随队列/草稿域归 ./main/composerQueueDraft.ts（#94 壳上族位 insertBefore 序保持）。
@@ -608,9 +612,9 @@ function distanceFromBottom(): number {
   return Math.max(0, shellScrollEl.scrollHeight - shellScrollEl.clientHeight - shellScrollEl.scrollTop);
 }
 
-/** 滚到流底（距底 0px；输入区为滚动流末元素——拉到底即输入框完整可见）。
- *  已在底部时无位移不产生 scroll 事件，不自标记。 */
-function scrollMessagesToBottom(): void {
+/** 滚到流底（距底 0px；输入卡浮于视口底——拉到底即输入卡上方内容完整可见）。
+ *  已在底部时无位移不产生 scroll 事件，不自标记。【批 P11 导出】composerLayout 跳底钮消费。 */
+export function scrollMessagesToBottom(): void {
   const target = shellScrollEl.scrollHeight - shellScrollEl.clientHeight;
   if (shellScrollEl.scrollTop === target) return;
   selfScrollPending = true;
@@ -732,74 +736,10 @@ function showExternalChangeBanner(detail: string): void {
   errorsEl.appendChild(banner);
 }
 
-// ---------- 新建会话在途反馈（Issue #46：点击即时反馈 + 成败两路复位；Issue #127：sticky 可见性收口） ----------
-
-/** 新建会话在途占位条（「正在新建会话…」；在场 = 在途 = hidden 撤除）。Issue #127 迁位：
- *  原落 #messages-col 流末——长会话视口滚至流上方时 10s+ 不可见（「点了没反应」）；迁入
- *  #input-col 首子（.input-shell 之上 = 文本框正上方）随 #input-area sticky bottom（#115
- *  先例锚）恒可见——零滚动动作、零流内 append 触底。恒驻槽位 + hidden 属性切换可见性
- *  （#82 全局守卫；footer 为 sticky bottom 锚，显形增高向上生长、输入框零顶动）；.toast
- *  视觉族复用 + role=status（#99/U-08 三通道口径补课）。迁出消息流后不再依赖
- *  clearMessages() 清场——复位唯一收敛点 = endNewSessionFeedback；壳上族位先例同构
- *  （queue-row/draft-row/shell-output-row/att-chip-row 的 hidden 槽位 + insertBefore 链）。 */
-const newSessionPendingEl = document.createElement("div");
-newSessionPendingEl.id = "new-session-pending";
-newSessionPendingEl.className = "toast";
-newSessionPendingEl.setAttribute("role", "status");
-newSessionPendingEl.textContent = "正在新建会话…";
-newSessionPendingEl.hidden = true;
-inputCol.insertBefore(newSessionPendingEl, inputCol.firstChild); // 首子位（壳上族位最上）
-
-/** btn-new 点击即时反馈（Issue #46「点击 <100ms 可见」）：同步禁用按钮 + toast + 占位条
- *  显形（输入区 sticky 层恒可见——不依赖滚动位置；new_session RPC 含 pi 侧 teardown +
- *  runtime 重建，实测 10–12.5s，感知层治标）。占位叠加不清场：旧消息保留到 session_reset
- *  权威 clearMessages；失败（error）仅复位 + 隐藏占位、不清消息列表（保守版②）。设置路由
- *  期间 #input-area 被路由 hidden 但头部新建钮不随路由隐藏——屏内可见性由 showToast 内
- *  #63/R-53 守卫镜像设置屏状态行承载（toast 落点不动——#errors-col 盲区为独立面，Issue
- *  #127 边界明示不做）。防重入第一道在点击处（disabled），宿主 in-flight 标志为权威兑底。 */
-function beginNewSessionFeedback(): void {
-  if (!newSessionPendingEl.hidden) return; // 已在途：不重复叠加反馈
-  newBtn.disabled = true;
-  showToast("正在新建会话…");
-  newSessionPendingEl.hidden = false;
-}
-
-/** 反馈复位（成功/失败两路径收敛点）：按钮恢复 + 占位条隐藏。消息列表清理只由
- *  session_reset/history_loaded 权威路径执行（占位条恒驻输入区槽位、不随 clearMessages
- *  清场）；失败路径不清消息——Issue #46 验收「错误卡片可见 / 按钮复位 / 消息区不空屏」。 */
-function endNewSessionFeedback(): void {
-  newBtn.disabled = false;
-  newSessionPendingEl.hidden = true;
-}
-
-/** Issue #165（批 M4）：会话切换在途加载面——不可知进度场景（pi 侧会话 teardown + 历史
- *  重建，进度不可知）→ 细条 indeterminate 滑动（.sd-progress-indeterminate——样式随
- *  styles.css 批 M4 节；关动效 = 静态条仍可见结构）+ 文本注记保留可访问语义（role=status，
- *  a11y 兜底口径——动效仅视觉层）。恒驻输入区槽位（#127 newSessionPending 同构壳上族位）；
- *  复位收敛点 = session_reset/history_loaded 两权威路径（endSwitchSessionFeedback）。 */
-const switchPendingEl = document.createElement("div");
-switchPendingEl.id = "switch-session-pending";
-switchPendingEl.className = "toast";
-switchPendingEl.setAttribute("role", "status");
-const switchPendingBar = document.createElement("div");
-switchPendingBar.className = "sd-progress-indeterminate";
-switchPendingBar.setAttribute("aria-hidden", "true"); // 进度不可知——语义由文本注记承载
-switchPendingEl.appendChild(switchPendingBar);
-switchPendingEl.appendChild(document.createTextNode("正在切换会话…"));
-switchPendingEl.hidden = true;
-// 槽位序：newSessionPending 首子位保持（#127 锚——切换槽位插其后，DOM 序断言零回退）。
-inputCol.insertBefore(switchPendingEl, newSessionPendingEl.nextSibling);
-
-/** Issue #165：切换在途显形（sessionsMenu 行选中派发点调用；防重入幂等）。 */
-export function beginSwitchSessionFeedback(): void {
-  if (!switchPendingEl.hidden) return;
-  switchPendingEl.hidden = false;
-}
-
-/** Issue #165：切换反馈复位（session_reset/history_loaded 权威路径收敛点）。 */
-function endSwitchSessionFeedback(): void {
-  switchPendingEl.hidden = true;
-}
+// ---------- 新建/切换在途反馈（Issue #46/#127/#165）----------
+// 【批 P11 迁出（TASK-103）】两占位槽位（new-session-pending / switch-session-pending）与
+// begin/end 四函数体归 ./main/composerLayout.ts 悬浮卡布局域（#input-col 槽位/hidden 切换/
+// 调用名零变化经 import 消费；beginSwitchSessionFeedback 经上方再导出保 sessionsMenu 链）。
 
 // ---------- Issue #125：模型运行错误双通道去重（弹出卡退役面） ----------
 // 根因（Issue #125 正文）：piBridge.ts handleMessageEnd stopReason=error 双写——①ui.errorMessage
@@ -1041,6 +981,7 @@ function setRunState(state: RunState): void {
   // Issue #107：状态行退役后运行态翻转的 tok/s 段可见性随用量 title 重聚（running 段附/离场段
   // 撤——usageTitleText 聚合段单源；idle 后不留段，定格值消费面 = #79 信息卡）。
   refreshUsageMeterTitle(); // 【批 N 域搬迁】usageTitleText 三行聚合单源归 ./main/usageMeter.ts
+  updateComposerRunVisuals(); // Issue #204（批 P11）：进度行浮卡上方随运行态显隐/目标胶囊重聚（composerLayout 域）
   refreshSendEnabled();
 }
 

@@ -11,8 +11,8 @@
 import { createFlowElapsed, formatElapsed, type FlowElapsedRead } from "../render/messages";
 
 /** Issue #198 载体研发定夺留痕（正文方案 2 两候选二选一）：取 **b) 用量行 usage-line 内部
- *  附段** span#run-elapsed（环后追加——usage-line 子元素非 #input-bottom 直接子项，
- *  usage-row-rich 行序断言零破坏），弃 a) 发送钮旁 chip（操作域 spacer→steer-chip→aside→
+ *  附段** span#run-elapsed（环后追加——usage-line 子元素非 .input-toolbar 直接子项，
+ *  usage-row-rich 行序断言零破坏），弃 a) 发送钮旁 chip（操作域 send-mode→aside→
  *  send 次序零占据——#74/#77 布局交付面零触碰）。理由：① 与 tok/s 同族信息密度（Issue
  *  正文字面——时间/速率属同一「本轮运行状况」语义域，收敛同一可视口）；② #107 退役口径
  *  零回潮：独立附段非 STATE_TEXT 拼段复辟（usage-line 为 #104/#109 后仅存的底部状态可视口，

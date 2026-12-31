@@ -212,7 +212,7 @@ describe("Issue #117 ③ 持久化闭环", () => {
 // ---------- ④ CSS 契约（命中条 / 把手 / 一行基线推导式 / 上限单源 JS 锚） ----------
 
 describe("Issue #117 ④ CSS 契约 + 上限单源锚", () => {
-  it(".input-resizer 命中条：壳顶 8px 全宽 + ns-resize + touch-action none（#118 把手退役——隐形把手）", () => {
+  it(".input-resizer 命中条：【批 P11/#205 重锚】壳顶 6px 全宽 + ns-resize + touch-action none + hover 抓手显形（#118 三横条把手退役——#205 ④ 6px 命中条迁移）", () => {
     const css = read("webview/styles/styles.css");
     const rule = (css.match(/\.input-resizer\s*\{[^}]*\}/) ?? [""])[0];
     expect(rule).not.toBe("");
@@ -231,9 +231,9 @@ describe("Issue #117 ④ CSS 契约 + 上限单源锚", () => {
     // CSS 退役锄：把手规则零残留（常显三横条 + hover 变色规则同步退役——复活即红）
     const css = read("webview/styles/styles.css");
     expect(css.match(/\.input-resizer-grip/), "#118 把手 CSS 规则零残留").toBeNull();
-    // 边界 hover 通道：壳顶 8px 命中条保持 ns-resize（把手隐形化后唯一可发现性通道）
+    // 边界 hover 通道：壳顶 6px 命中条保持 ns-resize（【批 P11/#205】8px → 6px；把手显形后二次可发现性通道）
     const rule = (css.match(/\.input-resizer\s*\{[^}]*\}/) ?? [""])[0];
-    expect(rule).toMatch(/height:\s*8px/); // 边界边缘带几何（top:0 锚见上例）
+    expect(rule).toMatch(/height:\s*6px/); // 【批 P11/#205】8px → 6px // 边界边缘带几何（top:0 锚见上例）
     expect(rule).toMatch(/cursor:\s*ns-resize/); // 输入壳顶部边缘 hover 即拖拽通道
   });
 

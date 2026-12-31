@@ -122,14 +122,14 @@ describe("Issue #69 ② 五档全量采用（71 处硬编码收敛）", () => {
     // 【#86 重锚】37 → 36：#session-sidebar-title（会话标题行）随侧栏形态整体退役；
     // 其余 sm 消费面零增减（.session-empty 等迁移面改名不改档）。
     // 【#107 重锚】36 → 35：.status-line（状态行 font-sm 消费）随状态行整行退役。
-    expect(count("--sd-font-sm")).toBe(41); // 【批 P6 重锚（TASK-093/#198）】40→41：.usage-run-elapsed 会话轮耗时秒表附段字号 sm +1（与 .toolcard-elapsed / .toolcard-group-elapsed 计时显示族三面同档） // 【批 L 重锚（TASK-081/#175）】39→40：.model-menu-locknote 提示行字号 sm +1（运行中锁定提示行——Issue #175 信令重设计） // 【批 M5 重锚（TASK-079）】37→39：#170 右键菜单分组标签/条目 font-sm +2 // 【#125 重锚】35→36：.message-error-hint font-size sm +1；【批 M3b 重锚（TASK-077）】36→37：.md-img-omitted 图片省略占位字号 sm +1
+    expect(count("--sd-font-sm")).toBe(42); // 【批 P11 重锚（TASK-103）】41→42：.composer-progress-goal 进度行目标胶囊字号 sm +1（#204 ⑤ 浮卡上进度行） // 【批 P6 重锚（TASK-093/#198）】40→41：.usage-run-elapsed 会话轮耗时秒表附段字号 sm +1（与 .toolcard-elapsed / .toolcard-group-elapsed 计时显示族三面同档） // 【批 L 重锚（TASK-081/#175）】39→40：.model-menu-locknote 提示行字号 sm +1（运行中锁定提示行——Issue #175 信令重设计） // 【批 M5 重锚（TASK-079）】37→39：#170 右键菜单分组标签/条目 font-sm +2 // 【#125 重锚】35→36：.message-error-hint font-size sm +1；【批 M3b 重锚（TASK-077）】36→37：.md-img-omitted 图片省略占位字号 sm +1
     // 【#86 重锚】22 → 21：#session-sidebar-toggle（折叠钮）随侧栏形态整体退役；
     // .session-item 迁移面改名不改档（md 消费保持）。
     // 【Issue #106 重锚】21 → 18：三处代码文本面 mono 载体（.md pre.code-block 组块/
     // .toolcard-diff/.shell-result-output）font-size 由 --sd-font-md 直引改道
     // --sd-font-mono-size（代码字号独立可控——null 默认同值，渲染零漂移）；设置屏
     // stepper 控件（.settings-stepper-btn/.settings-stepper-input）为 UI 控件面保持 md 档。
-    expect(count("--sd-font-md")).toBe(19); // 【批 M3b 重锚（TASK-077）】18→19：.toolcard-output-md 未知工具富渲染输出域字号 md +1
+    expect(count("--sd-font-md")).toBe(20); // 【批 P11 重锚（TASK-103）】19→20：.composer-progress-work 进度行动词短语字号 md +1（#204 ⑤） // 【批 M3b 重锚（TASK-077）】18→19：.toolcard-output-md 未知工具富渲染输出域字号 md +1
     // 【批 M2 重锚（TASK-075 #141）】lg 1→2：.provider-icon-letter 首字母兜底字号走基号档
     // （与品牌 glyph 13 视口同档——Issue #142 尺寸口径收敛面；测试侧字面量 13 锚在
     // provider-icon-chain.test.ts 三消费位 width 断言）。

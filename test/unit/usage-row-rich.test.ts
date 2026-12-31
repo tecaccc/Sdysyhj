@@ -93,24 +93,28 @@ function sendUsage(tokens: number | null, contextWindow: number | null): void {
 }
 
 describe("Issue #81 ① 行序与成员（#74/#77 布局序保持；本批仅成员内改造）", () => {
-  it("【#116 重锚】底部行 DOM 序：model-selector → usage-line → spacer → steer-chip → aside → send（弹层殿后）；压缩钮迁卡后底行零 btn-compact", () => {
-    const bottom = document.getElementById("input-bottom")!;
-    const ids = [...bottom.children].map((c) => c.id || c.className);
+  it("【批 P11/#205 重锚】卡内工具条 DOM 序：model-selector → usage-line →（弹层殿后）→ 右动作组（send-mode → aside → send，margin-inline-start:auto 承接 spacer 分位）；压缩钮迁卡后工具条零 btn-compact", () => {
+    const toolbar = document.getElementById("input-toolbar")!;
+    const ids = [...toolbar.children].map((c) => c.id || c.className);
     const idx = (mark: string): number => ids.indexOf(mark);
-    // 六核心成员相对序（Issue 原文行结构：模型钮 → 计量表 → spacer → steer-chip → aside → send）
+    // 左控件相对序（Issue 原文「模型钮 → 计量表」保持——#205 工具条入卡迁位）
     expect(idx("model-selector")).toBe(0); // 模型钮首位（既有）
     expect(idx("usage-line")).toBe(1); // 计量表紧随模型钮右侧（Issue 原文「位置微调至模型钮右侧」）
-    expect(idx("input-bottom-spacer")).toBeGreaterThan(idx("usage-line"));
-    expect(idx("send-mode")).toBeGreaterThan(idx("input-bottom-spacer"));
-    expect(idx("btn-aside")).toBeGreaterThan(idx("send-mode"));
-    expect(idx("btn-send")).toBeGreaterThan(idx("btn-aside"));
+    // 右动作组 = .composer-toolbar-actions（spacer 退役——margin-inline-start:auto 承接分位）
+    const actions = toolbar.querySelector(".composer-toolbar-actions")!;
+    const actionIds = [...actions.children].map((c) => c.id);
+    expect(actionIds.indexOf("send-mode")).toBeGreaterThan(-1);
+    expect(actionIds.indexOf("btn-aside")).toBeGreaterThan(actionIds.indexOf("send-mode"));
+    expect(actionIds.indexOf("btn-send")).toBeGreaterThan(actionIds.indexOf("btn-aside"));
+    expect(idx("composer-toolbar-actions")).toBeGreaterThan(idx("usage-line")); // 右组殿后（左右分位）
+    expect(ids).not.toContain("input-bottom-spacer"); // spacer 退役锄（回退即红）
     // 【#116 重锚】B-⑧ 压缩钮迁卡（#79 边界冻结面随人类裁决「移入用量信息页」解除）：
-    // 底行零 btn-compact 直驻（usage-line 后一位 = spacer——旁挂位退役锄）
-    expect(idx("btn-compact")).toBe(-1); // 底行直驻退役锚（回退旁挂即红）
-    expect(ids[idx("usage-line") + 1]).toBe("input-bottom-spacer"); // usage-line 紧邻位 = spacer（旁挂退役面）
-    // 两弹层（model-menu/usage-card）绝对定位殿后、不参与行内序
-    expect(idx("model-menu")).toBeGreaterThan(idx("btn-send"));
-    expect(idx("usage-card")).toBeGreaterThan(idx("btn-send"));
+    // 工具条零 btn-compact 直驻（旁挂位退役锄）
+    expect(idx("btn-compact")).toBe(-1); // 直驻退役锚（回退旁挂即红）
+    expect(ids[idx("usage-line") + 1]).not.toBe("btn-compact"); // usage-line 紧邻位非压缩钮（旁挂退役面）
+    // 两弹层（model-menu/usage-card）绝对定位随工具条挂载、不参与行内序
+    expect(toolbar.contains(document.getElementById("model-menu")!)).toBe(true);
+    expect(idx("usage-card")).toBeGreaterThan(idx("input-toolbar-actions")); // usage-card 殿后（装载序末位）
     expect((document.getElementById("usage-card") as HTMLElement).hidden).toBe(true); // 默认收起
   });
 

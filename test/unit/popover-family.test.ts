@@ -97,7 +97,7 @@ describe("Issue #84 ③ 投影口径锚（弹层家族统一 --sd-shadow；B-⑧
     // 【批 M5 重锚（TASK-079）】5 → 6：.sd-context-menu 入族（#170 输入框右键上下文菜单
     // ——fixed 定位坐标锚为族内差异面，投影/背景规格同源）
     const shadows = css.match(/box-shadow:\s*var\(--sd-shadow\)/g) ?? [];
-    expect(shadows.length).toBe(6);
+    expect(shadows.length).toBe(7); // 【批 P11 重锚】6 → 7：跳底钮浮层 .scroll-bottom-btn.visible 入弹层投影家族（#204 浮卡上方钮——--sd-shadow 同源消费）
   });
 
   it("弹层投影零硬编码回退（组件规则域 box-shadow 裸值清零——design-tokens 同口径双锄）", () => {

@@ -181,7 +181,7 @@ describe("Issue #107 ② 头部内容列化（#header-col 同源 .content-col—
   it(".content-col 同源规则静态锚：max-width 960px + margin auto 居中链 + width 100%（三列单源——FR-CHAT-10① 口径）", () => {
     const rule = cssRule(read("webview/styles/styles.css"), ".content-col");
     expect(rule).not.toBe("");
-    expect(rule).toMatch(/max-width:\s*960px/);
+    expect(rule).toMatch(/max-width:\s*var\(--sd-chat-max\)/); // 【批 P11/#204 重锚】960px 字面 → var(--sd-chat-max)（900px）——悬浮卡宽度单源三列对齐
     expect(rule).toMatch(/margin-left:\s*auto/);
     expect(rule).toMatch(/margin-right:\s*auto/);
     expect(rule).toMatch(/width:\s*100%/);

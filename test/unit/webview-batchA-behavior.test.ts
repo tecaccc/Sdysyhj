@@ -330,21 +330,25 @@ describe("Issue #94（U-03）att-chip 行迁「壳之上」族位（DOM 位新�
     expect(shell.contains(row)).toBe(false); // 壳内退役（行向争宽面消解）
     // 族内序（#input-col 子女）：【#127 重锚】new-session-pending（首子——输入区 sticky 槽位，
     // 批 J 迁入）→ queue-row → draft-row → shell-output-row → att-chip-row →
-    // .input-shell → #input-bottom（att-chip-row 紧邻壳前 = 族位殿后行，保持旧位紧邻输入框邻接）
+    // .input-shell（att-chip-row 紧邻壳前 = 族位殿后行，保持旧位紧邻输入框邻接；【批 P11/#205 重锚】#input-bottom 退役——壳内工具条 .input-toolbar 承接）
     const ids = [...col.children].map((c) => c.id).filter(Boolean);
     // 【批 M4/#165 重锚】switch-session-pending 随会话切换加载面入族位（new-session-pending 之后——
     // #127 首子锚保持不动，切换槽位插其右；hidden 槽位零占行，布局序零影响）。
+    // 【批 P11/#205 重锚】queue-row/draft-row 迁入 .composer-cap（顶帽连体）+ #input-bottom
+    // 独立行退役（工具条入卡 .input-shell 内 .input-toolbar）——#94 壳上族位序保持
+    // （cap = queue/draft 两行的整体容器，帽在卡上）。
     expect(ids).toEqual([
       "new-session-pending",
       "switch-session-pending",
-      "queue-row",
-      "draft-row",
+      "composer-cap",
       "shell-output-row",
       "att-chip-row",
       "input-shell",
-      "input-bottom",
     ]);
-    expect(row.nextElementSibling?.id).toBe("input-shell"); // 紧邻壳前
+    const capIds = [...(document.getElementById("composer-cap") as HTMLElement).children].map((c) => c.id);
+    expect(capIds).toEqual(["queue-row", "draft-row"]);
+    expect(document.getElementById("input-toolbar")!.parentElement!.id).toBe("input-shell");
+    expect(row.nextElementSibling?.id).toBe("input-shell"); // 紧邻壳前（【批 P11】顶帽之上族位保持）
     expect(ids.indexOf("shell-output-row")).toBe(ids.indexOf("att-chip-row") - 1);
     // 壳内不含 chip 行（迁移判据面）；壳内其余子面 = 弹层/变身件（cmd-menu/file-menu/
     // shell-gutter/shell-overlay/shell-include-toggle/input——模块级注入集，与 #94 无关）
@@ -355,9 +359,18 @@ describe("Issue #94（U-03）att-chip 行迁「壳之上」族位（DOM 位新�
 
   it("③-2 族域同域对照：与 queue-row/draft-row/shell-output-row 同父（「壳之上」族判据）", () => {
     const col = document.getElementById("input-col") as HTMLElement;
-    for (const id of ["queue-row", "draft-row", "shell-output-row", "att-chip-row"]) {
+    // 【批 P11/#205 重锚】queue-row/draft-row 迁入 .composer-cap（顶帽连体）——族域判据
+    // 重锚为「帽域（cap 内）+ 帽上族位（col 内）」双层：att-chip-row/shell-output-row 与
+    // composer-cap 同父（col）；queue/draft 与帽同父（cap）。迁移前 att-chip-row 异域 = 壳内。
+    const cap = document.getElementById("composer-cap") as HTMLElement;
+    expect(cap.parentElement).toBe(col);
+    for (const id of ["shell-output-row", "att-chip-row", "composer-cap"]) {
       const el = document.getElementById(id) as HTMLElement;
-      expect(el.parentElement).toBe(col); // 四行同域（迁移前 att-chip-row 异域 = 壳内）
+      expect(el.parentElement).toBe(col); // 三行同域（壳之上族位保持）
+    }
+    for (const id of ["queue-row", "draft-row"]) {
+      const el = document.getElementById(id) as HTMLElement;
+      expect(el.parentElement).toBe(cap); // 两行入帽（顶帽连体域）
     }
   });
 

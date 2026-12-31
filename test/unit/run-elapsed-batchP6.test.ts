@@ -244,12 +244,12 @@ describe("Issue #198 ④ #107 退役口径零回潮（STATE_TEXT 零复辟）+ �
     expect(runElapsedEl().parentElement).toBe(usageEl()); // 附段载体锚（usage-line 内部）
   });
 
-  it("载体锚：usage-line 环后追加 + input-bottom 行序零破坏（usage-line 子元素非直接子项）", () => {
-    const bottom = document.getElementById("input-bottom")!;
+  it("载体锚：usage-line 环后追加 + 工具条行序零破坏（usage-line 子元素非直接子项——【批 P11/#205 重锚】#input-bottom 退役随迁 .input-toolbar）", () => {
+    const bottom = document.getElementById("input-toolbar")!;
     const ids = [...bottom.children].map((c) => c.id || c.className);
     const idx = ids.indexOf("usage-line");
-    expect(idx).toBe(1); // 既有行序（model-selector → usage-line → spacer → …——usage-row-rich 同锚）
-    expect(ids[idx + 1]).toBe("input-bottom-spacer"); // 紧邻位 = spacer（#198 附段零占行——子元素面）
+    expect(idx).toBe(1); // 既有行序（model-selector → usage-line → …——usage-row-rich 同锚）
+    expect(ids[idx + 1]).not.toBe("btn-compact"); // 紧邻位非压缩钮（#198 附段零占行——子元素面）
     // 环后追加（usage-line 内：usage-ring 之前无其他——环首、附段次）
     const children = [...usageEl().children].map((c) => c.tagName);
     expect(children).toContain("svg"); // 环在位（#109/#116 缩制 16px 环）

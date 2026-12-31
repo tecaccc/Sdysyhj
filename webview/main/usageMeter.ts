@@ -78,7 +78,7 @@ usageRingEl.append(usageRingTrackEl, usageRingFillEl);
 usageEl.appendChild(usageRingEl);
 usageSpan.replaceWith(usageEl);
 
-// Issue #79：用量信息卡（计量表点击展开；#input-bottom 内绝对定位置于行上方——model-menu
+// Issue #79：用量信息卡（计量表点击展开；卡内工具条 .input-toolbar 内绝对定位置于行上方——model-menu
 // 同口径弹层锚；webview 层手术创建，chatPanel 模板零改动。行式明细（label+value 两列）按数据
 // 有无增减，缺省静默不渲染；卡容器 role=dialog，Esc/外点收起 + 焦点归位计量表）。
 const usageCardEl = document.createElement("div");
@@ -87,7 +87,7 @@ usageCardEl.className = "usage-card";
 usageCardEl.setAttribute("role", "dialog");
 usageCardEl.setAttribute("aria-label", "用量明细");
 usageCardEl.hidden = true;
-document.getElementById("input-bottom")!.appendChild(usageCardEl); // 弹层殿后（绝对定位不参与行内序——model-menu 同口径）
+document.getElementById("input-toolbar")!.appendChild(usageCardEl); // 弹层殿后（绝对定位不参与行内序——model-menu 同口径；#205 手术建位后挂载，装载序 = composerLayout 先于本模块）
 
 // Issue #79：计量表开合接线（click + Enter/Space 键盘路径；焦点保持计量表——控制件即焦点面）
 usageEl.addEventListener("click", () => setUsageCardOpen(!usageCardOpen));

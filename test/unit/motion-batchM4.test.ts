@@ -52,6 +52,7 @@ const rootBlock = (css.match(/:root\s*\{[\s\S]*?\n\}/) ?? [""])[0];
 const stripComments = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, "");
 const componentRules = stripComments(css);
 const mainSrc = fs.readFileSync(path.join(root, "webview", "main.ts"), "utf8");
+const composerLayoutSrc = fs.readFileSync(path.join(root, "webview", "main", "composerLayout.ts"), "utf8"); // 【批 P11】作曲域布局模块源锚（#127/#165 槽位迁入）
 // 【批 N 重锚归因（TASK-084）】用量卡开合编排随用量计量域纯搬运至 ./main/usageMeter.ts（机械重锚，断言语义零放宽）。
 const usageMeterSrc = fs.readFileSync(path.join(root, "webview", "main", "usageMeter.ts"), "utf8");
 const modelMenuSrc = fs.readFileSync(path.join(root, "webview", "main", "modelMenu.ts"), "utf8");
@@ -588,10 +589,10 @@ describe("Issue #165 加载态动效（骨架脉冲 + 不确定进度）", () =>
   });
 
   it("不确定进度：会话切换在途细条 indeterminate 滑动 + 文本注记 role=status（源锚——恒驻槽位 + 权威复位）", () => {
-    expect(mainSrc).toContain('switchPendingEl.id = "switch-session-pending"');
-    expect(mainSrc).toContain('switchPendingEl.setAttribute("role", "status")');
-    expect(mainSrc).toContain('switchPendingBar.className = "sd-progress-indeterminate"');
-    expect(mainSrc).toContain("正在切换会话…");
+    expect(composerLayoutSrc).toContain('switchPendingEl.id = "switch-session-pending"'); // 【批 P11 迁出重锚】槽位源锚随域体归 composerLayout.ts（main.ts 调用面不变）
+    expect(composerLayoutSrc).toContain('switchPendingEl.setAttribute("role", "status")');
+    expect(composerLayoutSrc).toContain('switchPendingBar.className = "sd-progress-indeterminate"');
+    expect(composerLayoutSrc).toContain("正在切换会话…");
     expect(sessionsSrc).toContain("beginSwitchSessionFeedback()"); // 行选中派发点
     expect(mainSrc).toContain("endSwitchSessionFeedback(); // Issue #165（批 M4）：切换在途加载面复位（权威重建到达）");
     expect(css).toMatch(/\.sd-progress-indeterminate::after\s*\{[^}]*animation:\s*sd-progress-slide var\(--sd-motion-progress-cycle\)/);

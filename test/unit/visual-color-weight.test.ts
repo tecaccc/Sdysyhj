@@ -127,7 +127,7 @@ describe("Issue #68 ② 角色重定向（组件规则引用派生 token）", ()
     // 【Issue #187（批 P1）重锚】输入壳灰底 --sd-surface-subtle（fg 6%）→ 中性纸面底
     // --sd-input-surface（vscode-input-background 主值 + popover 实色链兜底——token 派生
     // 零字面色值，暗色主题不炸白）。灰底引用退役镄（回退即红）。
-    expect(cssRule(".input-shell")).toMatch(/background:\s*var\(--sd-input-surface\)/);
+    expect(cssRule(".input-shell")).toMatch(/background:\s*var\(--sd-card-surface\)/); // 【批 P11/#205 重锚】输入面 → 气泡同族卡面（--sd-card-surface）
     expect(cssRule(".input-shell")).not.toMatch(/var\(--sd-surface-subtle\)/);
     expect(cssRule(".toolcard-head")).toMatch(/background:\s*var\(--sd-tool-surface\)/);
     expect(cssRule(".toolcard-group-head")).toMatch(/background:\s*var\(--sd-tool-surface\)/);
@@ -155,7 +155,7 @@ describe("Issue #68 ③ 21 处重色分派收口（组件规则域哨兵）", ()
   it("hover-fill 组件消费恰 27 处（【#86 重锚】19→17、【#116 重锚】17→16：侧栏两面退役 + #btn-compact 迁卡次级钮族；【批 M4/#165 重锚】16→17 骨架行；【Issue #186（批 P1）重锚】17→27：静态填充退役 +10——#btn-send 双态 hover×2 / .toolcard-copy / .banner button / .undo-toast-btn / .toolcard-fold-toggle / #btn-compact 回归（次级钮族实底退役）/ .settings-head-btn / .settings-stepper-btn / .settings-browse-btn；.settings-scope-btn / .settings-segment / .shell-include-toggle 原值在位（chips hover 阶梯保持））", () => {
     const fills = componentRules.match(/background:\s*var\(--sd-hover-fill\)/g) ?? [];
     const heads = componentRules.match(/background:\s*var\(--sd-tool-surface\)/g) ?? [];
-    expect(fills.length).toBe(27); // 【Issue #186（批 P1）重锚】17→27：ghost 化面全量入阶梯（归因见用例名）；【批 M4/#165 重锚】16→17：.sd-skeleton-row 骨架行底（加载面结构色——hover-fill 单色轻底复用）
+    expect(fills.length).toBe(26); // 【批 P11 重锚（TASK-103）】27→26：#btn-send 双态 hover ×2 随盘形态换 fg↔bg color-mix 阶梯（#206 反转盘面——hover-fill 透明 fill 不可见，Demo 实测口径）；+1 .scroll-bottom-btn:hover 跳底钮（#204） // 【Issue #186（批 P1）重锚】17→27：ghost 化面全量入阶梯（归因见用例名）；【批 M4/#165 重锚】16→17：.sd-skeleton-row 骨架行底（加载面结构色——hover-fill 单色轻底复用）
     expect(heads.length).toBe(2);
   });
 

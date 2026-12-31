@@ -210,8 +210,8 @@ describe("Issue #85 ① combobox 结构锚：裸 <select> 退役 + 自绘触发�
     // hover/focus-visible 规范化：单色交互族清单成员（#68/#71/#100 既有面——原样在位即规范）
     expect(css).toMatch(/\.steer-chip:focus-visible/);
     expect(cssRule(css, ".steer-chip:hover")).toMatch(/background:\s*var\(--sd-hover-fill\)/);
-    // 弹层殿后（#input-bottom 末尾区——model-menu 同口径，绝对定位不参与行内序）
-    expect(menuEl().parentElement?.id).toBe("input-bottom");
+    // 弹层殿后（.input-toolbar 末尾区——【批 P11/#205 重锚】#input-bottom 退役随迁；model-menu 同口径，绝对定位不参与行内序）
+    expect(menuEl().parentElement?.id).toBe("input-toolbar");
   });
 });
 

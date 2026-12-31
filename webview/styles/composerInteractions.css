@@ -234,20 +234,13 @@
    disabled 压暗/data-stop-alignment 贴顶/stop-gutter 34px 让位全套删除（停止语义并入
    #btn-send.running 域，见 #btn-send 节）；原 fast 档过渡（opacity/background-color
    双属性）随钮退役，#btn-send 域不新设过渡（crossfade 零回归，#58 A-⑤ 口径维持）。
-   @keyframes btn-stop-pulse 保留——呼吸 1.6s 迁入 #btn-send.running（上方 #btn-send 节
-   启用 + reduce 块降级；键名保持，消费面唯一）。 */
-@keyframes btn-stop-pulse {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.12);
-  }
-}
+   【批 P11/#206 退役锄】@keyframes btn-stop-pulse 随白点呼吸灯口径退役——全钮 scale
+   呼吸（形变入位形）被盘内停止图标 opacity 1↔0.4 呼吸灯替代（红盘完全静止——位置零
+   移动口径；新键名 btn-send-dot-breathe = composer.css #btn-send 节）。 */
 
-/* A-⑦ 搁置钮（图标钮，FR-CHAT-10③ 同口径）→ Issue #74 迁 #input-bottom 归队
-   （DOM 序：spacer → steer-chip → aside → send）；壳内并排让位（38px）随迁出退役；
+
+/* A-⑦ 搁置钮（图标钮，FR-CHAT-10③ 同口径）→ Issue #74 归队右动作组
+   （DOM 序：send-mode → aside → send——【批 P11/#205 重锚】卡内工具条 .composer-toolbar-actions 内）；壳内并排让位（38px）随迁出退役；
    空输入 disabled 40% 透明语义保留（A-⑦ 零语义变更）。
    【批 M4/161 重锚】小钮命中区从字号派生：24×24 字面 → --sd-ctl-h-sm。 */
 #btn-aside {
@@ -322,10 +315,10 @@
   stroke: var(--sd-error);
 }
 
-/* Issue #79：用量信息卡（计量表点击展开；#input-bottom 内绝对定位置于行上方——model-menu
-   同口径弹层锚；行式明细 label+value 两列，缺省静默不渲染——不闪 0 不占位）。
+/* Issue #79：用量信息卡（计量表点击展开；卡内工具条 .composer-toolbar 内绝对定位置于行上方——
+   model-menu 同口径弹层锚（【批 P11/#205 重锚】#input-bottom 独立行退役随迁）；行式明细 label+value 两列，缺省静默不渲染——不闪 0 不占位）。
    卡宽度自适应：max-width 100% 不溢出（300px 窄面板同口径）；token 全走 --sd-*（零裸色）；
-   字号继承 #input-bottom sm 档（零新增 font-size 档值消费）；密度面 6px/10px 字面域
+   字号继承 .composer-toolbar sm 档（零新增 font-size 档值消费）；密度面 6px/10px 字面域
    （.session-item 同口径）。
    【Issue #84 裁决注记】投影面：原「B-⑧ 弹层投影计数 2 冻结——卡以 border-strong 分层」
    例外随弹层家族口径统一取消（Issue #84 正文明确裁决：四弹层统一 --sd-shadow，
@@ -378,6 +371,30 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
+}
+
+/* Issue #205（批 P11）顶帽连体：queue/draft 两行容器——与卡片同表面（--sd-card-surface）、
+   上半圆角 10px 档、负 margin -1px 焊接卡顶（卡 1px 透明描边槽内嵌——视觉连体单缝）、
+   高度上限 min(150px, 25vh) 内部滚动（≥8 行排队内容内滚不撑卡）+ overscroll 包含。
+   双行同隐 = 整帽 hidden（composerQueueDraft.syncComposerCapHidden 单源）。 */
+.composer-cap {
+  background: var(--sd-card-surface);
+  border-radius: var(--sd-radius-code) var(--sd-radius-code) 0 0; /* 上半圆角 10px 档（#205 方案 3 字面——值档复用 --sd-radius-code 同值 10px，零新增 token） */
+  margin-bottom: -1px; /* 焊接卡顶（负 margin——#205 负 margin 焊接字面） */
+  max-height: min(150px, 25vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--sd-space-xs) 10px;
+  box-shadow: 0 -2px 8px color-mix(in srgb, var(--sd-fg) 4%, transparent);
+}
+
+/* 帽内行距退役（原独立行 margin-bottom 6px——帽内流零行距面，帽 padding 单源）。 */
+.composer-cap .queue-row {
+  margin-bottom: 0;
+}
+
+.composer-cap .draft-row {
+  margin-bottom: 0;
 }
 
 /* A-⑥ 队列条目行（输入区上方）：chip 形态文本摘要 + 上移/下移/移除/转 steer 单发。 */

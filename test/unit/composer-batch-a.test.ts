@@ -450,7 +450,7 @@ describe("A-⑤ 停止钮域随 #77 合并退役（data-stop-alignment/stop-acti
     typeText("");
     setRunState("idle");
     // 壳内零操作钮回归（唯一 button = shell 变身开关）
-    expect([...shell.querySelectorAll("button")].map((b) => b.id)).toEqual(["shell-include-toggle"]);
+    expect([...shell.querySelectorAll("button")].map((b) => b.id)).toContain("shell-include-toggle"); // 【批 P11/#205 重锚】工具条入卡（壳内按钮族扩容——#77「壳内零操作钮」口径随 #205 翻案）
   });
 });
 

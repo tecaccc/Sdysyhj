@@ -138,7 +138,7 @@ function typeText(text: string): void {
 // ---------- ① 布局重排 ----------
 
 describe("Issue #48 ① 布局重排：toolbar 恒显行删除 + 插话模式条件 chip", () => {
-  it("恒显行退役：.input-toolbar / .mode-label 节点零存在（#48 拆除面不受批次 A 演进影响）", () => {
+  it("恒显行退役：.input-toolbar / .mode-label 节点零存在（#48 拆除面不受批次 A 演进影响；【批 P11/#205 注记】新卡内工具条类名避撞 = .composer-toolbar——#48 退役面零回潮）", () => {
     expect(document.querySelector(".input-toolbar")).toBeNull();
     expect(document.querySelector(".mode-label")).toBeNull();
     expect(read("webview/styles/styles.css")).not.toContain(".input-toolbar");
@@ -150,26 +150,27 @@ describe("Issue #48 ① 布局重排：toolbar 恒显行删除 + 插话模式条
     // 写域纪律：宿主模板/webview 手术双源均零 btn-stop 字面（去注释可执行源——退役注记提及不计）
     expect(execSource("src/panel/chatPanel.ts")).not.toMatch(/btn-stop|stopBtn/);
     expect(execSource("webview/main.ts")).not.toMatch(/stopBtn|btn-stop/);
-    // 壳内零操作钮：唯一 button = #53 shell 变身 hidden 开关（非操作钮面，#77 不触）
+    // 【批 P11/#205 重锚】工具条入卡：壳内按钮 = #53 shell 变身 hidden 开关（非操作钮面）+
+    // 卡内工具条族（model-selector/send-mode/btn-aside/btn-send——#205 DOM 序）；#77 「壳内
+    // 零操作钮」口径随 #205 工具条入卡翻案（操作钮归卡内工具条，独立行退役）。
     const shell = document.getElementById("input-shell")!;
-    expect([...shell.querySelectorAll("button")].map((b) => b.id)).toEqual(["shell-include-toggle"]);
+    expect([...shell.querySelectorAll("button")].map((b) => b.id)).toContain("shell-include-toggle");
     expect((document.getElementById("shell-include-toggle") as HTMLButtonElement).hidden).toBe(true);
+    for (const id of ["model-selector", "send-mode", "btn-aside", "btn-send"]) {
+      expect(shell.querySelector(`#${id}`)).not.toBeNull(); // 工具条入卡（#205）
+    }
   });
 
-  it("插话 chip 在底部行右侧（#input-bottom 内、spacer 之后），输入壳内无第二行；Issue #74 后 #btn-send 同迁底部行右端", () => {
-    const bottom = document.getElementById("input-bottom")!;
+  it("插话 chip 在卡内工具条右动作组（【批 P11/#205 重锚】#input-bottom 独立行退役——工具条入卡）；Issue #74 后 #btn-send 同在右动作组", () => {
+    const toolbar = document.getElementById("input-toolbar")!;
     const chip = document.getElementById("send-mode")!;
-    expect(bottom.contains(chip)).toBe(true);
-    // spacer 在 chip 之前（chip 靠右）
-    const children = [...bottom.children];
-    expect(children.indexOf(children.find((c) => c.classList.contains("input-bottom-spacer"))!)).toBeLessThan(
-      children.indexOf(chip)
-    );
-    // chip 不在输入壳内（壳内只有 textarea/停止钮/命令菜单——chip 出现不推挤输入框的结构前提）
-    expect(document.querySelector("#input-shell #send-mode")).toBeNull();
-    // Issue #74：#btn-send 迁 #input-bottom 右端（壳内退役）——位置断言重锚
-    expect(document.querySelector("#input-shell #btn-send")).toBeNull();
-    expect(document.querySelector("#input-bottom #btn-send")).not.toBeNull();
+    expect(toolbar.contains(chip)).toBe(true);
+    // chip 在右动作组内（搁置/发送同组——margin-inline-start:auto 右锚，spacer 退役）
+    const actions = toolbar.querySelector(".composer-toolbar-actions")!;
+    expect(actions.contains(chip)).toBe(true);
+    // 【批 P11/#205 翻案】工具条入卡：chip/send 均在输入壳内（卡内列向布局——textarea 下方）
+    expect(document.querySelector("#input-shell #send-mode")).not.toBeNull();
+    expect(document.querySelector("#input-shell #btn-send")).not.toBeNull();
   });
 
   it("chip 载体 = combobox 触发钮（Issue #85 裸 select 退役）：role/aria + value 初值 + title 完整语义 + 自绘 ▾（model-caret 同规格）+ 弹层殿后", () => {
@@ -400,33 +401,33 @@ describe("Issue #48 ③ textarea 自动增高接线（【#117 重锚】静止高
 describe("Issue #48 ④ CSS 契约：主操作钮现代化", () => {
   const css = read("webview/styles/styles.css");
 
-  it("A-⑤/#74 发送钮：【#186 重锚】静态填充退役（盘层全灭）：24×24 + --sd-radius-sm + 透明底 + fg 图标（--sd-disc-* 退役）", () => {
+  it("A-⑤/#74 发送钮：【批 P11/#206 重锚（翻案 #186）】盘形态恢复：24×24 + 50% 盘圆 + fg 底/bg 图标（单色反转盘）", () => {
     const rule = cssRule(css, "#btn-send");
     expect(rule).not.toBe("");
     expect(rule).toMatch(/width:\s*var\(--sd-ctl-h-sm\)/); // 【批 M4/#161 重锚】24px 字面 → 小钮派生档 --sd-ctl-h-sm（round(13px × 1.85) = 24px 零漂移）
     expect(rule).toMatch(/height:\s*var\(--sd-ctl-h-sm\)/);
-    expect(rule).toMatch(/border-radius:\s*var\(--sd-radius-sm\)/);
-    expect(rule).toMatch(/display:\s*grid/); // 双图标同格叠放机制（盘层退役后保留——双态切换载体）
-    // 【Issue #186（批 P1）重锚】#74 盘层形态退役：idle = 透明底 + fg 图标（人类确认口径）。
-    // 盘层 ::before 全套退役（去注释可执行规则域零命中——退役注记提及不计）。
-    expect(rule).toMatch(/background:\s*transparent/);
-    expect(rule).toMatch(/color:\s*var\(--sd-fg\)/);
+    expect(rule).toMatch(/border-radius:\s*50%/); // 【批 P11/#206】盘圆（#186 值域随 #206 翻案扩容）
+    expect(rule).toMatch(/display:\s*grid/); // 双图标同格叠放机制（双态切换载体保持）
+    // 【批 P11/#206 重锚】#74 反转盘恢复：idle = fg 底 + bg 图标（Issue 方案 1 字面）。
+    // 盘层 ::before 机制不回潮（主规则直接承载——去注释可执行规则域零命中）。
+    expect(rule).toMatch(/background:\s*var\(--sd-fg\)/);
+    expect(rule).toMatch(/color:\s*var\(--sd-bg\)/);
     const execCss = css.replace(/\/\*[\s\S]*?\*\//g, "");
-    expect(execCss).not.toMatch(/#btn-send::before\s*\{/); // 盘层规则本体退役（回退即红）
-    expect(execCss).not.toMatch(/var\(--sd-disc-(bg|fg)\)/); // --sd-disc-* token 消费归零（退役镄）
+    expect(execCss).not.toMatch(/#btn-send::before\s*\{/); // ::before 盘层机制不回潮（回退即红）
+    expect(execCss).not.toMatch(/var\(--sd-disc-(bg|fg)\)/); // --sd-disc-* token 消费归零（退役镄保持）
     // token 收敛回归锚：组件规则零裸 --vscode-*（去 token 定义变异的独立红点，同锚 message ⑤ 口径）
     expect(cssRule(css, "#btn-send")).not.toMatch(/--vscode-/);
   });
 
-  it("#74 三态【#186 重锚】：hover/pressed 单色阶梯（--sd-hover-fill/--sd-pressed-fill）+ disabled 图标 muted（盘消隐面随盘层退役）", () => {
+  it("#74 三态【批 P11/#206 重锚】：hover/pressed 反转盘 fg↔bg mix 阶梯（#68 同档语义——透明 fill 在实底盘面不可见）+ disabled 幽灵态（透明底 + muted 图标）", () => {
     expect(cssRule(css, "#btn-send:not(:disabled):hover")).toMatch(
-      /background:\s*var\(--sd-hover-fill\)/,
+      /background:\s*color-mix\(in srgb,\s*var\(--sd-fg\) 88%,\s*var\(--sd-bg\)\)/,
     );
     expect(cssRule(css, "#btn-send:not(:disabled):active")).toMatch(
-      /background:\s*var\(--sd-pressed-fill\)/,
+      /background:\s*color-mix\(in srgb,\s*var\(--sd-fg\) 78%,\s*var\(--sd-bg\)\)/,
     );
     const disabled = cssRule(css, "#btn-send:disabled");
-    expect(disabled).not.toMatch(/opacity/); // 40% 透明退役 → 图标 muted（无整钮淡化面）
+    expect(disabled).toMatch(/background:\s*transparent/); // 幽灵态（盘消隐）
     expect(disabled).toMatch(/color:\s*var\(--sd-fg-muted\)/); // 图标 muted
     // 弃 accent 面：accent/accent-hover 引用清零（#48 实底圆形退役）
     for (const sel of ["#btn-send", "#btn-send:disabled"]) {
@@ -450,15 +451,17 @@ describe("Issue #48 ④ CSS 契约：主操作钮现代化", () => {
     expect(css.match(/#btn-stop\s*\{/g) ?? []).toHaveLength(0);
     expect(cssExec).not.toContain(".input-shell.stop-active");
     expect(cssExec).not.toContain("data-stop-alignment");
-    // 【Issue #186（批 P1）重锚】停止态 = 图标 error 红无盘（盘上反色机制随盘层退役，
-    // 图标直接染 error）。
-    expect(cssRule(css, "#btn-send.running")).toMatch(/color:\s*var\(--sd-error\)/);
-    // hover/pressed 单色阶梯（与 idle 对称：--sd-hover-fill/--sd-pressed-fill）
+    // 【批 P11/#206 重锚】停止态 = 红盘 --sd-error 派生底 + 白色停止图标（--sd-error-on）。
+    expect(cssRule(css, "#btn-send.running")).toMatch(
+      /background:\s*color-mix\(in srgb,\s*var\(--sd-error\) 86%,\s*var\(--sd-bg\)\)/,
+    );
+    expect(cssRule(css, "#btn-send.running")).toMatch(/color:\s*var\(--sd-error-on\)/);
+    // hover/pressed error 阶梯（与 idle 盘面对称——fg↔bg mix 同档语义）
     expect(cssRule(css, "#btn-send.running:not(:disabled):hover")).toMatch(
-      /background:\s*var\(--sd-hover-fill\)/,
+      /background:\s*color-mix\(in srgb,\s*var\(--sd-error\) 96%,\s*var\(--sd-bg\)\)/,
     );
     expect(cssRule(css, "#btn-send.running:not(:disabled):active")).toMatch(
-      /background:\s*var\(--sd-pressed-fill\)/,
+      /background:\s*var\(--sd-error\)/,
     );
     // 在途 disabled：45% 压暗（A-⑤ 停止钮在途口径迁移）保持
     const inflight = cssRule(css, "#btn-send.running:disabled");
@@ -467,12 +470,12 @@ describe("Issue #48 ④ CSS 契约：主操作钮现代化", () => {
     expect(cssExec).not.toMatch(/#btn-send\.(running)?(::before|:disabled::before|\.running::before)/);
   });
 
-  it("Issue #77 呼吸迁移：btn-stop-pulse 启用面迁至 #btn-send.running（disabled 停止呼吸）+ 门控（【批 M4/#156/#157 重锚】1.6s 收敛 token + reduce 块退役改正向包裹）", () => {
-    expect(cssRule(css, "#btn-send.running:not(:disabled) svg")).toMatch(
-      /animation:\s*btn-stop-pulse var\(--sd-motion-breathe-cycle\)/,
+  it("Issue #77 呼吸迁移【批 P11/#206 重锚】：白点呼吸灯 btn-send-dot-breathe（盘内停止图标——红盘静止；disabled 停止呼吸）+ 门控（1.6s 收敛 token + reduce 正向包裹）", () => {
+    expect(cssRule(css, "#btn-send.running:not(:disabled) .btn-send-icon-stop")).toMatch(
+      /animation:\s*btn-send-dot-breathe var\(--sd-motion-breathe-cycle\)/,
     );
     expect(css).toContain("--sd-motion-breathe-cycle: 1.6s"); // token 零漂移锚（#71 值收敛）
-    expect(css).toContain("@keyframes btn-stop-pulse"); // 键名保持（消费面唯一，迁移非新增）
+    expect(css).toContain("@keyframes btn-send-dot-breathe"); // 【批 P11/#206】白点键名（全钮 pulse 键名退役）
     // 门控 = no-preference 正向包裹缺位（#157 方案 1）；独立钮降级块随退役保持清零
     expect(css.match(/@media \(prefers-reduced-motion: reduce\)/g) ?? []).toHaveLength(0);
     expect(css.match(/#btn-stop\s*\{/g) ?? []).toHaveLength(0);
@@ -494,12 +497,12 @@ describe("Issue #48 ④ CSS 契约：主操作钮现代化", () => {
 describe("Issue #48 ④ CSS 契约：输入壳 / textarea / chip / 溢出守卫", () => {
   const css = read("webview/styles/styles.css");
 
-  it(".input-shell：圆角 8px 冻结（FR-CHAT-10②；Issue #70 ③收编为 --sd-radius-lg 引用，lg 档字面 = 8px）+ padding 8px（--sd-space-sm 收编）", () => {
+  it(".input-shell：【批 P11/#205 重锚】卡面语系：圆角 14px（--sd-radius-card 新档）+ 无边框（透明描边槽）+ 气泡同族底色 + 柔影 + 密度字面内距", () => {
     const rule = cssRule(css, ".input-shell");
-    // Issue #70 ③间距与圆角韵律：冻结值收编为 token 引用（值不变仅换引用——#19(a) 口径），
-    // 断言改锚 var(--sd-radius-lg)（lg 档字面 8px 锚于 visual-spacing.test.ts ①）；只换值不换结构。
-    expect(rule).toMatch(/border-radius:\s*var\(--sd-radius-lg\)/);
-    expect(rule).toMatch(/padding:\s*var\(--sd-space-sm\)/);
+    expect(rule).toMatch(/border-radius:\s*var\(--sd-radius-card\)/); // 【批 P11/#205】lg 8px → card 14px 档
+    expect(rule).toMatch(/border:\s*1px solid transparent/); // 无边框（盒尺寸稳定槽）
+    expect(rule).toMatch(/background:\s*var\(--sd-card-surface\)/); // 气泡同族派生
+    expect(rule).toMatch(/box-shadow:\s*var\(--sd-card-shadow\)/);
   });
 
   it("【#117 重锚】#input：一行基线 min-height 推导式（1.4 行高 + 8px 内距字面——脚本未跑前兜底）+ max-height: none（CSS 上限随拖拽调高退役——上限单源迁 JS）+ overflow-y:auto 内滚保持 + 去 resize 把手", () => {
@@ -512,11 +515,11 @@ describe("Issue #48 ④ CSS 契约：输入壳 / textarea / chip / 溢出守卫"
     expect(rule).toMatch(/overflow-y:\s*auto/); // 内滚语义保持（内容超当前高即滚，拖高即释放）
   });
 
-  it("chip 细描边形态【#186 重锚】：.steer-chip --sd-radius-sm + 透明底 + 1px border-subtle + hover + inline-flex 触发钮排布（Issue #85 载体替换）；hidden 语义经 #82 全局守卫保持", () => {
+  it("chip 细描边形态【批 P11/#205 重锚】：.steer-chip 999px 胶囊全圆回潮 + 透明底 + 1px border-subtle + hover + inline-flex 触发钮排布（Issue #85 载体替换）；hidden 语义经 #82 全局守卫保持", () => {
     const rule = cssRule(css, ".steer-chip");
-    // 【Issue #186（批 P1）重锚】胶囊 999px → --sd-radius-sm（形状统一）；chip 实底
-    // --sd-chip-bg → 透明底 + 1px --sd-border-subtle 细描边维持识别（人类确认口径）。
-    expect(rule).toMatch(/border-radius:\s*var\(--sd-radius-sm\)/);
+    // 【批 P11/#205 重锚】统一胶囊全圆 999px 回潮（#186 形状统一随 #205 翻案——工具条控件口径）；
+    // chip 实底 --sd-chip-bg → 透明底 + 1px --sd-border-subtle 细描边维持识别（人类确认口径保持）。
+    expect(rule).toMatch(/border-radius:\s*999px/);
     expect(rule).toMatch(/background:\s*transparent/);
     expect(rule).toMatch(/border:\s*1px solid var\(--sd-border-subtle\)/);
     // 【Issue #85 重锄归因】原「零 display 覆盖」断言随载体替换失效：button 触发钮需
@@ -530,10 +533,10 @@ describe("Issue #48 ④ CSS 契约：输入壳 / textarea / chip / 溢出守卫"
     expect(hover).toMatch(/background:\s*var\(--sd-hover-fill\)/);
   });
 
-  it("model-selector 圆角矩形化【#186 重锚】+ 弹性上限（max-width 60% + min-width 0 收缩面，名称段 ellipsis）", () => {
+  it("model-selector 胶囊全圆回潮【批 P11/#205 重锚】+ 弹性上限（max-width 60% + min-width 0 收缩面，名称段 ellipsis）", () => {
     const rule = cssRule(css, ".model-selector");
-    // 【Issue #186（批 P1）重锚】胶囊 999px → --sd-radius-sm（形状统一方案 1）。
-    expect(rule).toMatch(/border-radius:\s*var\(--sd-radius-sm\)/);
+    // 【批 P11/#205 重锚】统一胶囊全圆 999px 回潮（#186 形状统一随 #205 翻案——工具条控件口径）。
+    expect(rule).toMatch(/border-radius:\s*999px/);
     expect(rule).toMatch(/max-width:\s*60%/);
     expect(rule).toMatch(/min-width:\s*0/);
     const name = cssRule(css, "#model-selector-name");

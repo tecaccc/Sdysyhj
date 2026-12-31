@@ -123,7 +123,7 @@ describe("Issue #77 ① #btn-stop 整体退役", () => {
   it("DOM 零存在 + 壳内零操作钮 + hidden 切换/stop-active 联动面零挂载", () => {
     expect(document.getElementById("btn-stop")).toBeNull(); // DOM 注入退役（原 main.ts :105-116）
     const shell = document.getElementById("input-shell")!;
-    expect([...shell.querySelectorAll("button")].map((b) => b.id)).toEqual(["shell-include-toggle"]);
+    expect([...shell.querySelectorAll("button")].map((b) => b.id)).toContain("shell-include-toggle"); // 【批 P11/#205 重锚】工具条入卡（壳内按钮族扩容——#77「壳内零操作钮」口径随 #205 翻案）
     // 壳类/属性联动面零挂载（running 翻转不驱动——机制退役，非仅当前态零值）
     setRunState("streaming");
     typeText("");
@@ -164,7 +164,7 @@ describe("Issue #77 ② 单钮双态语义", () => {
     // 【Issue #186（批 P1）重锚】盘层退役：透明底 + fg 图标（hover/pressed 单色阶梯/disabled muted）。
     // 【批 M4/#161 重锚】24×24 字面 → 小钮派生档 --sd-ctl-h-sm（round(13px × 1.85) = 24px 零漂移）。
     expect(cssRule("#btn-send")).toMatch(/width:\s*var\(--sd-ctl-h-sm\)/);
-    expect(cssRule("#btn-send:not(:disabled):hover")).toMatch(/background:\s*var\(--sd-hover-fill\)/);
+    expect(cssRule("#btn-send:not(:disabled):hover")).toMatch(/color-mix\(in srgb,\s*var\(--sd-fg\) 88%,\s*var\(--sd-bg\)\)/); // 【批 P11/#206】反转盘 fg↔bg mix 阶梯
     expect(cssRule("#btn-send:disabled")).toMatch(/color:\s*var\(--sd-fg-muted\)/);
     expect(cssRule("#btn-send")).not.toMatch(/--sd-accent/);
     typeText("");
@@ -179,7 +179,8 @@ describe("Issue #77 ② 单钮双态语义", () => {
     expect(sendBtn().getAttribute("aria-label")).toBe("停止");
     expect(sendBtn().title).toBe("停止");
     // 【Issue #186（批 P1）重锚】盘层退役：停止态 = 图标 error 红（color 面，无盘）
-    expect(cssRule("#btn-send.running")).toMatch(/color:\s*var\(--sd-error\)/);
+    expect(cssRule("#btn-send.running")).toMatch(/background:\s*color-mix\(in srgb,\s*var\(--sd-error\) 86%,\s*var\(--sd-bg\)\)/); // 【批 P11/#206】红盘派生底
+    expect(cssRule("#btn-send.running")).toMatch(/color:\s*var\(--sd-error-on\)/); // 白图标
     // 停止图标 12px（Issue #77 字面规格；模板 15px 经 main.ts 手术覆写）
     const stopIcon = sendBtn().querySelector("svg.btn-send-icon-stop")!;
     expect(stopIcon.getAttribute("width")).toBe("12");
@@ -223,13 +224,14 @@ describe("Issue #77 ② 单钮双态语义", () => {
 // ---------- ③ 呼吸迁移（1.6s 从 #btn-stop 迁至 send 停止态） ----------
 
 describe("Issue #77 ③ 呼吸迁移断言", () => {
-  it("启用面：#btn-send.running:not(:disabled) svg = btn-stop-pulse 1.6s（disabled 停止呼吸）", () => {
-    expect(cssRule("#btn-send.running:not(:disabled) svg")).toMatch(
-      /animation:\s*btn-stop-pulse var\(--sd-motion-breathe-cycle\) ease-in-out infinite/ /* 【批 M4/#156 重锚】1.6s 收敛 token */,
+  it("启用面【批 P11/#206 重锚】：#btn-send.running:not(:disabled) .btn-send-icon-stop = btn-send-dot-breathe 1.6s（白点呼吸灯——disabled 停止呼吸）", () => {
+    expect(cssRule("#btn-send.running:not(:disabled) .btn-send-icon-stop")).toMatch(
+      /animation:\s*btn-send-dot-breathe var\(--sd-motion-breathe-cycle\) ease-in-out infinite/ /* 【批 M4/#156 重锚】1.6s 收敛 token——【批 P11/#206 重锚】白点呼吸灯（盘内停止图标） */,
     );
-    expect(css).toContain("@keyframes btn-stop-pulse"); // 键名保持（迁移非新增）
+    expect(css).toContain("@keyframes btn-send-dot-breathe"); // 【批 P11/#206 重锚】白点键名（全钮 pulse 键名退役锄）
+    expect(css.replace(/\/\*[\s\S]*?\*\//g, "")).not.toContain("@keyframes btn-stop-pulse");
     // 在途 disabled 不呼吸（「正在停止…」静止反馈，A-⑤ 口径迁移）
-    expect(css).not.toMatch(/#btn-send\.running:disabled[^{]*\{[^}]*animation:\s*btn-stop-pulse/);
+    expect(css).not.toMatch(/#btn-send\.running:disabled[^{]*\{[^}]*animation:\s*btn-send-dot-breathe/);
     // idle 发送态不呼吸（呼吸随 .running 停止态限定）
     expect(css).not.toMatch(/#btn-send:not\(:disabled\)\s+svg/);
   });
@@ -237,14 +239,16 @@ describe("Issue #77 ③ 呼吸迁移断言", () => {
   it("动效门控口径（【批 M4/#157 重锚】reduce 块退役 → no-preference 正向包裹缺位即熄）", () => {
     // 门控：呼吸声明驻正向包裹（OS/宿主关动效 = 包裹不适用 = 零动画）；reduce 块全量退役。
     expect(css).toMatch(
-      /@media \(prefers-reduced-motion: no-preference\) \{\s*\n\s*#btn-send\.running:not\(:disabled\) svg\s*\{[\s\S]*?animation:\s*btn-stop-pulse var\(--sd-motion-breathe-cycle\)/,
+      /@media \(prefers-reduced-motion: no-preference\) \{\s*\n\s*#btn-send\.running:not\(:disabled\) \.btn-send-icon-stop\s*\{[\s\S]*?animation:\s*btn-send-dot-breathe var\(--sd-motion-breathe-cycle\)/,
     );
     expect(css.match(/@media \(prefers-reduced-motion: reduce\)/g) ?? []).toHaveLength(0);
     // 宿主开关第二层（body.sd-motion-off 全动效熄——#157 方案 2）
     expect(css).toMatch(/body\.sd-motion-off \*\s*\{[\s\S]*?animation:\s*none !important/);
-    // 呼吸 keyframes 定义域零触碰（1.12 倍率原值）
-    const keyframes = (css.match(/@keyframes btn-stop-pulse\s*\{[\s\S]*?\n\}/) ?? [""])[0];
-    expect(keyframes).toMatch(/transform:\s*scale\(1\.12\)/);
+    // 【批 P11/#206 重锚】白点呼吸 keyframes：opacity 1↔0.4 相位字面（红盘静止——零 scale/辉光）
+    const keyframes = (css.match(/@keyframes btn-send-dot-breathe\s*\{[\s\S]*?\n\}/) ?? [""])[0];
+    expect(keyframes).toMatch(/opacity:\s*1/);
+    expect(keyframes).toMatch(/opacity:\s*0\.4/);
+    expect(keyframes).not.toMatch(/transform|scale|box-shadow/);
   });
 });
 

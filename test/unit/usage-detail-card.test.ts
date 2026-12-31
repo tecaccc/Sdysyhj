@@ -262,8 +262,8 @@ describe("Issue #79 ④⑤ CSS 契约 + 键盘开合（Enter/Space）", () => {
     expect(card).toMatch(/bottom:\s*calc\(100% \+ 4px\)/); // model-menu 同口径弹层锚
     expect((css.match(/\.usage-detail-label\s*\{[^}]*\}/) ?? [""])[0]).toMatch(/color:\s*var\(--sd-fg-muted\)/);
     expect((css.match(/\.usage-detail-value\s*\{[^}]*\}/) ?? [""])[0]).toMatch(/font-family:\s*var\(--sd-font-mono\)/);
-    // #input-bottom 内挂载（chatPanel 模板零改动——webview 层手术创建）
-    expect(usageCardEl().parentElement?.id).toBe("input-bottom");
+    // .input-toolbar 内挂载（【批 P11/#205 重锚】原 #input-bottom 独立行退役随迁——chatPanel 模板零改动，webview 层手术创建）
+    expect(usageCardEl().parentElement?.id).toBe("input-toolbar");
     expect(read("src/panel/chatPanel.ts")).not.toContain('id="usage-card"');
   });
 });

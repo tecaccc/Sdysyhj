@@ -195,6 +195,7 @@ export function renderQueueRow(): void {
   queueRow.innerHTML = "";
   if (queuedMessages.length === 0) {
     queueRow.hidden = true;
+    syncComposerCapHidden();
     return;
   }
   queueRow.hidden = false;
@@ -203,6 +204,7 @@ export function renderQueueRow(): void {
   label.textContent = `排队 ${queuedMessages.length} 条 · 本轮结束后投递`;
   queueRow.appendChild(label);
   queuedMessages.forEach((entry, i) => queueRow.appendChild(buildQueueItem(entry, i)));
+  syncComposerCapHidden();
 }
 
 // ---------- A-⑦ 草稿搁置 ----------
@@ -310,6 +312,7 @@ export function renderDraftRow(): void {
   draftRow.innerHTML = "";
   if (drafts.length === 0) {
     draftRow.hidden = true;
+    syncComposerCapHidden();
     return;
   }
   draftRow.hidden = false;
@@ -318,6 +321,7 @@ export function renderDraftRow(): void {
   label.textContent = `${drafts.length} 份草稿`;
   draftRow.appendChild(label);
   drafts.forEach((draft, i) => draftRow.appendChild(buildDraftItem(draft, i)));
+  syncComposerCapHidden();
 }
 
 // ---------- DOM（随域搬迁：A-⑥ 队列条目行 / A-⑦ 草稿行——#input-col 内、输入壳之前） ----------
@@ -330,11 +334,23 @@ const draftRow = document.createElement("div");
 draftRow.id = "draft-row";
 draftRow.className = "draft-row";
 draftRow.hidden = true;
+// Issue #205（批 P11）顶帽连体：queue/draft 两行迁入 .composer-cap（与卡片同表面、上半
+// 圆角 10px、负 margin 焊接卡顶——视觉连体；高度上限 min(150px, 25vh) 内部滚动）。
+const composerCap = document.createElement("div");
+composerCap.id = "composer-cap";
+composerCap.className = "composer-cap";
+composerCap.hidden = true; // 双行同隐 = 整帽零占位（#82 全局守卫）
 {
   const inputCol = document.getElementById("input-col") as HTMLElement;
   const inputShell = document.getElementById("input-shell") as HTMLElement;
-  inputCol.insertBefore(queueRow, inputShell);
-  inputCol.insertBefore(draftRow, queueRow.nextSibling);
+  composerCap.appendChild(queueRow);
+  composerCap.appendChild(draftRow);
+  inputCol.insertBefore(composerCap, inputShell); // 帽在卡上（#94 壳上族位序保持——两行整体上移一层）
+}
+
+/** 顶帽显隐单源：双行同隐 = 帽 hidden（renderQueueRow/renderDraftRow 两收敛点同步）。 */
+function syncComposerCapHidden(): void {
+  composerCap.hidden = queueRow.hidden && draftRow.hidden;
 }
 
 // ---------- getState 恢复（形状校验容错；#166 撤销历史随草稿恢复） ----------

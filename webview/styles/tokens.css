@@ -202,6 +202,24 @@
   --sd-motion-thinking-height-duration: 200ms;
   --sd-thinking-max-height: 320px;
 
+  /* ---------- 批 P11（Issue #204/#205/#206）：作曲域悬浮卡 token ----------
+     --sd-chat-max：内容列单源宽度（消息列/头部/输入卡三处同源对齐——.content-col max-width
+     960px 字面随批收敛为 var 引用，值 960→900 随悬浮卡方案统一定档）；
+     --sd-radius-card：输入卡圆角档（#205 方案 1 字面 14px——值域新合法档随批入册）；
+     --sd-card-surface：卡面底色（--sd-user-tint 同族派生、略抬升——color-mix 一处定义口径；
+     气泡同族结构断言锚 = 派生链含 var(--sd-user-tint)）；--sd-card-shadow：柔影档
+     （#205 字面 0 4px 18px rgba(0,0,0,.32)）；--sd-motion-card-settle：悬浮卡入场/让位
+     过渡时长单源（~0.26s 口径——入场 transform 与 #messages padding-bottom 让位两消费面
+     同源，156/71 时长收敛口径入族）。 */
+  --sd-chat-max: 900px;
+  /* #206 红盘停止图标对比色（--sd-error 底上的恒白——error 派生族「on」色；定义区唯一
+     合法 hex 字面出现口径，组件规则域零裸色值纪律保持）。 */
+  --sd-error-on: #ffffff;
+  --sd-radius-card: 14px;
+  --sd-card-surface: color-mix(in srgb, var(--sd-user-tint) 60%, var(--sd-bg));
+  --sd-card-shadow: 0 4px 18px rgba(0, 0, 0, 0.32);
+  --sd-motion-card-settle: 260ms;
+
   /* ---------- 批 P2（Issue #189）：@file-menu 树行缩进步长 ----------
      每层级缩进 12px（VS Code Explorer 同档视觉层级口径）；消费面 = composer.css
      .sd-tree-depth-1..8 类族（深度帽 8 层——超深路径统一 8 档缩进观感）。 */

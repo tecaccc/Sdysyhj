@@ -69,19 +69,25 @@ describe("Issue 186 ① 形状统一：全交互面 border-radius 值域断言�
     for (const decl of radii) {
       const value = decl.replace(/^border(?:-(?:top|right|bottom|left))?-radius:\s*/, "").replace(/;$/, "").trim();
       expect(
-        ["var(--sd-radius-sm)", "var(--sd-radius)", "var(--sd-radius-lg)", "var(--sd-radius-code)", "50%"],
+        ["var(--sd-radius-sm)", "var(--sd-radius)", "var(--sd-radius-lg)", "var(--sd-radius-code)", "50%", "999px", "var(--sd-radius-card)", "var(--sd-radius-card) var(--sd-radius-card) 0 0", "var(--sd-radius-code) var(--sd-radius-code) 0 0"], // 【批 P11】#input-area 地面上沿多值字面（#204 卡圆角地面形态） // 【批 P11/#205/#206 重锚】三值扩容：999px 胶囊全圆回潮（#205 统一胶囊字面）/ var(--sd-radius-card) 卡面 14px 新档（#205 方案 1）
         `非法圆角值「${value}」（值域断言：Issue #186 验收标准 ①）`,
       ).toContain(value);
     }
-    // 999px 药 pill 全灭（胶囊形态退役哨兵）
-    expect(execRules.match(/border-radius:\s*999px/g) ?? []).toHaveLength(0);
+    // 【批 P11/#205 重锚】999px 胶囊全圆回潮 ×7（model-selector/steer-chip 工具条控件 +
+    // 进度行两胶囊 + 命中条抓手药丸 + 顶帽域零——#186 形状统一随 #205 翻案；回退清零即红）
+    expect(execRules.match(/border-radius:\s*999px/g) ?? []).toHaveLength(5); // 【批 P11/#205】model-selector/steer-chip + 进度行两胶囊 + 命中条抓手药丸 ×5
   });
 
-  it("胶囊 6 族 + 同族 chip 形态面全量圆角矩形化（--sd-radius-sm）", () => {
+  it("胶囊族形态面【批 P11/#205 重锚】：工具条控件两员（model-selector/steer-chip）999px 全圆回潮；其余 chip 族保持 --sd-radius-sm", () => {
+    // #205 工具条入卡「统一胶囊全圆角（999px）」字面——迁回全圆（#186 形状统一随 #205 翻案）
+    for (const sel of [".model-selector", ".steer-chip"]) {
+      expect(cssRule(sel), `${sel} 应为 999px（#205 统一胶囊全圆）`).toMatch(/border-radius:\s*999px/);
+    }
     for (const sel of CAPSULE_SELECTORS) {
+      if (sel === ".model-selector" || sel === ".steer-chip") continue;
       const rule = cssRule(sel);
       expect(rule, `${sel} 规则缺失`).not.toBe("");
-      expect(rule, `${sel} 应为 --sd-radius-sm（胶囊 999px 退役）`).toMatch(
+      expect(rule, `${sel} 应为 --sd-radius-sm（胶囊族保持矩形圆角）`).toMatch(
         /border-radius:\s*var\(--sd-radius-sm\)/,
       );
     }
@@ -90,30 +96,36 @@ describe("Issue 186 ① 形状统一：全交互面 border-radius 值域断言�
   it("唯二例外口径：状态点/徽标 6/8px 圆点 50% 保留（.session-dot + .session-badge）", () => {
     expect(cssRule(".session-dot")).toMatch(/border-radius:\s*50%/);
     expect(cssRule(".session-badge")).toMatch(/border-radius:\s*50%/);
-    // 50% 圆恰两处（唯二例外完备性——第三处 50% 即越权扩散）
-    expect(execRules.match(/border-radius:\s*50%/g) ?? []).toHaveLength(2);
+    // 【批 P11/#206 重锚】50% 圆四处：状态点/徽标两面 + #btn-send 盘圆（盘形态恢复——
+    // #186 值域随 #206 翻案）+ .composer-progress-spin 进度环（#204 ⑤）；第五处即越权扩散
+    expect(execRules.match(/border-radius:\s*50%/g) ?? []).toHaveLength(4);
   });
 });
 
 describe("Issue 186 ②③ 静态填充退役 + 菜单行补圆角（人类确认口径）", () => {
-  it("#btn-send 盘层退役：::before 全灭 + idle 透明底 + fg 图标 + hover/pressed 单色阶梯 + disabled muted", () => {
-    expect(execRules).not.toMatch(/#btn-send[^{]*::before\s*\{/);
+  it("#btn-send【批 P11/#206 重锚（翻案 #186）】盘形态恢复：24px 单色反转盘（fg 底/bg 图标/50% 盘圆）+ 幽灵态 + fg↔bg mix 阶梯 + disabled muted", () => {
+    expect(execRules).not.toMatch(/#btn-send[^{]*::before\s*\{/); // ::before 盘层机制不回潮（#206 直接主规则面）
     const rule = cssRule("#btn-send");
-    expect(rule).toMatch(/background:\s*transparent/);
-    expect(rule).toMatch(/color:\s*var\(--sd-fg\)/);
-    expect(cssRule("#btn-send:not(:disabled):hover")).toMatch(/background:\s*var\(--sd-hover-fill\)/);
-    expect(cssRule("#btn-send:not(:disabled):active")).toMatch(/background:\s*var\(--sd-pressed-fill\)/);
+    expect(rule).toMatch(/background:\s*var\(--sd-fg\)/); // 反转盘：fg 底
+    expect(rule).toMatch(/color:\s*var\(--sd-bg\)/); // bg 图标（单色反转字面）
+    expect(rule).toMatch(/border-radius:\s*50%/);
+    // 反转盘面阶梯 = fg↔bg color-mix（#68 同档语义——透明 fill 在实底盘面不可见，Demo 实测口径）
+    expect(cssRule("#btn-send:not(:disabled):hover")).toMatch(/color-mix\(in srgb,\s*var\(--sd-fg\) 88%/);
+    expect(cssRule("#btn-send:not(:disabled):active")).toMatch(/color-mix\(in srgb,\s*var\(--sd-fg\) 78%/);
+    expect(cssRule("#btn-send:disabled")).toMatch(/background:\s*transparent/); // 幽灵态（盘消隐）
     expect(cssRule("#btn-send:disabled")).toMatch(/color:\s*var\(--sd-fg-muted\)/);
   });
 
-  it("running 停止态 = 图标 error 红无盘 + 呼吸保留（#77 双态语义零变化）", () => {
-    expect(cssRule("#btn-send.running")).toMatch(/color:\s*var\(--sd-error\)/);
+  it("running 停止态【批 P11/#206 重锚】：红盘 --sd-error 派生底 + 白图标 --sd-error-on + 白点呼吸灯（#77 双态语义零变化）", () => {
+    expect(cssRule("#btn-send.running")).toMatch(/background:\s*color-mix\(in srgb,\s*var\(--sd-error\) 86%/);
+    expect(cssRule("#btn-send.running")).toMatch(/color:\s*var\(--sd-error-on\)/);
     expect(execRules).not.toMatch(/#btn-send\.running[^{]*::before\s*\{/);
     expect(cssRule("#btn-send.running:disabled")).toMatch(/opacity:\s*0\.45/);
-    // 呼吸保留（btn-stop-pulse keyframes + 挂点在位——#77 迁移面不回归）
-    expect(execRules).toContain("@keyframes btn-stop-pulse");
-    expect(cssRule("#btn-send.running:not(:disabled) svg")).toMatch(
-      /animation:\s*btn-stop-pulse var\(--sd-motion-breathe-cycle\)/,
+    // 白点呼吸灯（盘内停止图标 opacity 1↔0.4——红盘静止；btn-stop-pulse 全钮键名退役锄）
+    expect(execRules).toContain("@keyframes btn-send-dot-breathe");
+    expect(execRules).not.toContain("@keyframes btn-stop-pulse");
+    expect(cssRule("#btn-send.running:not(:disabled) .btn-send-icon-stop")).toMatch(
+      /animation:\s*btn-send-dot-breathe var\(--sd-motion-breathe-cycle\)/,
     );
   });
 

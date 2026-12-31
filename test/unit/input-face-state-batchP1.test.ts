@@ -46,8 +46,8 @@ describe("Issue 187 ① 中性纸面底（token 派生零字面色值硬约束�
     expect(defLine, "零字面色值硬约束（rgba 白色字面禁止）").not.toMatch(/rgba?\(\s*255/);
   });
 
-  it("输入壳消费面：.input-shell background = --sd-input-surface（灰底 --sd-surface-subtle 退役镄）", () => {
-    expect(cssRule(".input-shell")).toMatch(/background:\s*var\(--sd-input-surface\)/);
+  it("输入壳消费面【批 P11/#205 重锚】：.input-shell background = --sd-card-surface（气泡同族派生——#187 中性纸面口径随卡面语系翻案）", () => {
+    expect(cssRule(".input-shell")).toMatch(/background:\s*var\(--sd-card-surface\)/);
     expect(cssRule(".input-shell")).not.toMatch(/var\(--sd-surface-subtle\)/);
   });
 
@@ -79,7 +79,7 @@ describe("Issue 187 ② 焦点表述（灰阶描边 + 阴影焦点环——「�
 
   it(".input-shell:focus-within：灰阶描边 --sd-border-strong + box-shadow 焦点环（蓝 outline 退役镄）", () => {
     const rule = cssRule(".input-shell:focus-within");
-    expect(rule).toMatch(/border-color:\s*var\(--sd-border-strong\)/);
+    expect(rule).toMatch(/border-color:\s*transparent/); // 【批 P11/#205 重锚】描边透明（#187 灰阶描边口径随卡面语系翻案——柔焦环单源承载）
     expect(rule).toMatch(/box-shadow:\s*var\(--sd-focus-ring\)/);
     // 蓝 outline 退役（#187 方案 2：弃 --sd-focus-border 输入壳消费面——回退即红）
     expect(rule).not.toMatch(/--sd-focus-border/);
@@ -100,13 +100,16 @@ describe("Issue 187 ② 焦点表述（灰阶描边 + 阴影焦点环——「�
 });
 
 describe("Issue 187 ③④ 常态边保持 + 范围声明（输入壳唯一消费面 + 边界注记）", () => {
-  it("常态边 1px --sd-input-border 保持（#187 方案 3 字面）", () => {
-    expect(cssRule(".input-shell")).toMatch(/border:\s*1px solid var\(--sd-input-border\)/);
+  it("常态边【批 P11/#205 重锚】：无边框（1px 透明槽——盒尺寸稳定面；#187 灰阶描边口径随卡面语系翻案）", () => {
+    expect(cssRule(".input-shell")).toMatch(/border:\s*1px solid transparent/);
+    expect(cssRule(".input-shell")).not.toMatch(/var\(--sd-input-border\)/); // 有边框输入面退役锄
   });
 
-  it("范围声明：--sd-input-surface 消费面唯一（.input-shell 恰一面——设置屏输入控件归 186 ghost 域不重复）", () => {
+  it("范围声明【批 P11/#205 重锚】：--sd-input-surface 消费面归零（输入壳唯一消费面随卡面语系翻案退役——token 定义保留归历史锚）", () => {
     const consumers = execRules.match(/background:\s*var\(--sd-input-surface\)/g) ?? [];
-    expect(consumers.length, "--sd-input-surface 消费面唯一（输入壳为唯一消费面——范围声明）").toBe(1);
+    expect(consumers.length, "--sd-input-surface 消费面归零（#205 翻案）").toBe(0);
+    const cardConsumers = execRules.match(/background:\s*var\(--sd-card-surface\)/g) ?? [];
+    expect(cardConsumers.length, "--sd-card-surface 消费面（输入卡 + 顶帽两面）").toBe(2);
     // 边界注记：设置屏输入控件（.settings-control/.settings-stepper-input）保持
     // --sd-input-bg 既有口径（#186 ghost 域姊妹件边界，不随本 Issue 重复改造）
     expect(cssRule(".settings-control")).toMatch(/background:\s*var\(--sd-input-bg\)/);
@@ -122,8 +125,8 @@ describe("Issue 187 验收：#117/#168/#126 回归锚（零牵连——纯输入
     expect(input).toMatch(/overflow-y:\s*auto/);
     expect(cssRule(".input-resizer")).toMatch(/cursor:\s*ns-resize/);
     // 壳几何面：padding/radius/布局零变化（视觉手术仅底色/焦点面）
-    expect(cssRule(".input-shell")).toMatch(/border-radius:\s*var\(--sd-radius-lg\)/);
-    expect(cssRule(".input-shell")).toMatch(/padding:\s*var\(--sd-space-sm\)/);
+    expect(cssRule(".input-shell")).toMatch(/border-radius:\s*var\(--sd-radius-card\)/); // 【批 P11/#205 重锚】卡面 14px 档
+    expect(cssRule(".input-shell")).toMatch(/padding:\s*6px 6px 0/); // 【批 P11/#205 重锚】卡面密度字面（Pendant 非 remote 档——#70 组件内密度白名单域）
   });
 
   it("#168 光标回归：caret 三形态 data 属性面 + 自绘兜底 + #input caret-color 在位（底色手术零牵连）", () => {

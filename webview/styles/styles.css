@@ -202,6 +202,24 @@
   --sd-motion-thinking-height-duration: 200ms;
   --sd-thinking-max-height: 320px;
 
+  /* ---------- 批 P11（Issue #204/#205/#206）：作曲域悬浮卡 token ----------
+     --sd-chat-max：内容列单源宽度（消息列/头部/输入卡三处同源对齐——.content-col max-width
+     960px 字面随批收敛为 var 引用，值 960→900 随悬浮卡方案统一定档）；
+     --sd-radius-card：输入卡圆角档（#205 方案 1 字面 14px——值域新合法档随批入册）；
+     --sd-card-surface：卡面底色（--sd-user-tint 同族派生、略抬升——color-mix 一处定义口径；
+     气泡同族结构断言锚 = 派生链含 var(--sd-user-tint)）；--sd-card-shadow：柔影档
+     （#205 字面 0 4px 18px rgba(0,0,0,.32)）；--sd-motion-card-settle：悬浮卡入场/让位
+     过渡时长单源（~0.26s 口径——入场 transform 与 #messages padding-bottom 让位两消费面
+     同源，156/71 时长收敛口径入族）。 */
+  --sd-chat-max: 900px;
+  /* #206 红盘停止图标对比色（--sd-error 底上的恒白——error 派生族「on」色；定义区唯一
+     合法 hex 字面出现口径，组件规则域零裸色值纪律保持）。 */
+  --sd-error-on: #ffffff;
+  --sd-radius-card: 14px;
+  --sd-card-surface: color-mix(in srgb, var(--sd-user-tint) 60%, var(--sd-bg));
+  --sd-card-shadow: 0 4px 18px rgba(0, 0, 0, 0.32);
+  --sd-motion-card-settle: 260ms;
+
   /* ---------- 批 P2（Issue #189）：@file-menu 树行缩进步长 ----------
      每层级缩进 12px（VS Code Explorer 同档视觉层级口径）；消费面 = composer.css
      .sd-tree-depth-1..8 类族（深度帽 8 层——超深路径统一 8 档缩进观感）。 */
@@ -319,7 +337,9 @@ body {
    底边线保持全宽——列级对齐与面板级分隔线分层）。 */
 
 .content-col {
-  max-width: 960px;
+  /* 【批 P11/#204 重锚】960px 字面 → var(--sd-chat-max)（900px）——悬浮卡宽度单源
+     （头部/消息列/输入卡三处同源对齐；值随悬浮卡方案统一定档 960→900，#204 方案 1 字面）。 */
+  max-width: var(--sd-chat-max);
   margin-left: auto;
   margin-right: auto;
   width: 100%;
@@ -1109,19 +1129,162 @@ body {
 
 /* ---------- 输入区（Issue #48 布局重排：toolbar 恒显行已删，插话模式降级为底部行条件 chip） ---------- */
 
+/* Issue #204（批 P11）悬浮卡化：sticky bottom 全宽 footer（#115 口径）→ absolute 底部
+   锚定 + left:50%/translateX(-50%) 水平居中；宽 = calc(min(100%, --sd-chat-max) - 24px)
+   （消息列/头部 .content-col 同源 900px 单源对齐；窄面板 100%-24px 自适应不溢出）。
+   实证口径（TASK-103 §0.1 Playwright 亲测）：absolute 在滚动容器内会随内容滚走——本锚
+   定以 ICB 为 containing block（#chat-main/#app-shell/body 零 position 声明链亲证；
+   #app-shell 100vh 唯一滚动容器、文档零滚动 → ICB 底 ≡ 视口底）＝ Pendant「frame 内
+   absolute」的同构平移；#115 恒可见诉求悬浮方案同样满足（卡恒锚视口底），103 两诉求
+   （两列恒宽 .content-col 单源 / 滚动条贯穿全高 #app-shell 原值）天然保持。
+   不透明地面：background = 聊天背景实色（悬浮不透底——挡住底下穿行内容）+ 上沿卡圆角
+   地面形态；外壳 pointer-events:none 子元素再开（悬浮层标准做法）；z-index 30 保持
+   （头部同档，行内弹层随卡整体浮起）。入场动画（会话就绪语义：translateY(12px)+
+   scale(.985)+淡入，--sd-ease-out 家族）经 .entered 终态类双 rAF 触发（composerLayout
+   域）；transform 单源同帧承载居中平移 + 入场位移（终态 translate(-50%,0)）。 */
 #input-area {
-  border-top: 1px solid var(--sd-border);
-  padding: var(--sd-gap);
-  background: var(--sd-bg);
-  /* Issue 115 输入区 sticky 化（Issue 103 补课对称面——头部 top 锚的镜像）：bottom:0 锚视口
-     底缘，长会话输入框恒可见可达（不再「滚到最下方才可以输入」——人类实机反馈原文）；实底
-     背景 + 全宽顶边线（上方既有声明）天然满足遮流条件。z-index 30 与 #header 同档（行内弹层
-     #model-menu/#usage-card/#send-mode-menu z20 在本层叠上下文内随本区整体浮起，与头部互不
-     争层——DOM 后位仅在极端短内容下可能与头部相邻重叠，此时无滚动无交互冲突）。短会话零
-     滚动范围 = 恒等价于原位；Issue 103 两原始诉求（两列恒宽、滚动条贯穿全高）原样保持。 */
-  position: sticky;
+  position: absolute;
   bottom: 0;
+  left: 50%;
+  width: calc(min(100%, var(--sd-chat-max)) - 24px);
   z-index: 30;
+  padding-bottom: var(--sd-space-sm);
+  background: var(--sd-bg);
+  border-radius: var(--sd-radius-card) var(--sd-radius-card) 0 0;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 12px) scale(0.985);
+  transform-origin: bottom center;
+}
+
+/* Issue #204 入场过渡（no-preference 正向包裹——reduce 静止即缺位，#157 口径；
+   body.sd-motion-off 全熄既有规则兑底）；时长单源 --sd-motion-card-settle（~0.26s
+   口径）——与 #messages 让位过渡（下方 #messages 转录让位节）同源同档。 */
+@media (prefers-reduced-motion: no-preference) {
+  #input-area {
+    transition: opacity var(--sd-motion-card-settle) ease, transform var(--sd-motion-card-settle) var(--sd-ease-out);
+  }
+}
+
+/* 入场终态（装载即升起——composerLayout 双 rAF 挂类；恒可见基态）。 */
+#input-area.entered {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+
+/* 外壳关子元素开（悬浮层标准做法——壳不拦截消息列滚动交互）。 */
+#input-area > * {
+  pointer-events: auto;
+}
+
+/* Issue #204 ⑤：进度行浮卡上方（spinner + 动词短语 + 目标胶囊右对齐）——bottom 由
+   composerLayout.syncComposerClearance 按卡高 JS 动态算（同 ResizeObserver 单源：
+   卡高+14）；hidden 切换随运行态（updateComposerRunVisuals 单源）。spinner 动画类
+   .sd-spin 复用（messages.css 键名单源——进度行零新增键名）。 */
+.composer-progress-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: var(--sd-space-sm);
+  pointer-events: none;
+}
+
+.composer-progress-work {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--sd-font-md);
+  color: var(--sd-fg-muted);
+  background: color-mix(in srgb, var(--sd-bg) 72%, transparent);
+  padding: var(--sd-space-xs) 10px;
+  border-radius: 999px; /* 【批 P11/#205】胶囊全圆回潮档（工具条/浮行非按钮面——#186 形状统一值域随 #205 重锚扩容，control-shape 测试同批改锚） */
+}
+
+.composer-progress-spin {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--sd-fg) 30%, transparent);
+  border-top-color: var(--sd-accent);
+  flex: none;
+}
+
+.composer-progress-goal {
+  margin-left: auto;
+  font-size: var(--sd-font-sm);
+  color: var(--sd-fg-muted);
+  background: color-mix(in srgb, var(--sd-bg) 72%, transparent);
+  padding: var(--sd-space-xs) 10px;
+  border-radius: 999px; /* 【批 P11/#205】胶囊全圆回潮档（工具条/浮行非按钮面——#186 形状统一值域随 #205 重锚扩容，control-shape 测试同批改锚） */
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Issue #204 ④：跳底钮浮卡上方（bottom: calc(100% + 10px)——卡为定位上下文）；滚离底
+   显形（.visible——opacity+translateY 过渡）；点击滚底（composerLayout 接线）。 */
+.scroll-bottom-wrap {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.scroll-bottom-btn {
+  width: var(--sd-ctl-h-sm);
+  height: var(--sd-ctl-h-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--sd-radius);
+  border: 1px solid transparent;
+  background: color-mix(in srgb, var(--sd-surface) 92%, transparent);
+  color: var(--sd-fg-muted);
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
+}
+
+.scroll-bottom-btn.visible {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+  border-color: var(--sd-border);
+  box-shadow: var(--sd-shadow);
+}
+
+.scroll-bottom-btn:hover {
+  background: var(--sd-hover-fill);
+  color: var(--sd-fg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .scroll-bottom-btn {
+    transition: opacity var(--sd-motion-card-settle) var(--sd-ease-out), transform var(--sd-motion-card-settle) var(--sd-ease-out);
+  }
+}
+
+/* Issue #204 ②：转录让位过渡（#messages padding-bottom 随卡高动态——行内值由
+   composerLayout ResizeObserver 单源写入）。落点定夺（TASK-103 §0）：转录域规则归
+   composer.css（messages.css 795/800 红线余量 5 行不扩域——邻域模块承载留痕）；
+   no-preference 正向包裹（reduce 静止——行内值仍即时生效，仅过渡面静止）。 */
+@media (prefers-reduced-motion: no-preference) {
+  #messages {
+    transition: padding-bottom var(--sd-motion-card-settle) var(--sd-ease-out);
+  }
 }
 
 /* FR-CHAT-10 ②：输入框容器圆角 8px（冻结值；Issue #70 ③收编为 --sd-radius-lg 引用，lg 档 = 8px 字面锚，值不变）；③：发送为图标按钮（无文字标签）。 */
@@ -1130,18 +1293,20 @@ body {
    #btn-send（running=停止恒态）——#btn-stop 退役后壳内零操作钮（余 #53 shell 变身
    hidden 开关非操作钮面），stop-gutter/让位/对位机制随出壳全灭。 */
 
+/* 【批 P11/#205 重锚】卡片视觉语系：有边框输入面（--sd-input-surface + border，#187 口径）
+   → 无边框 + 用户气泡同族派生底色 --sd-card-surface + 圆角 14px（--sd-radius-card 新档）
+   + 柔影 --sd-card-shadow（0 4px 18px rgba(0,0,0,.32) 档）；列向布局（textarea 上、
+   工具条下——原行向 flex 随 #205 工具条入卡改列）。1px 透明描边槽 = 无边框观感 + 盒尺寸
+   稳定（focus/drag 态零布局位移——#206 位置零移动口径的卡面同源前提）。 */
 .input-shell {
   position: relative;
   display: flex;
-  align-items: flex-end;
-  gap: var(--sd-space-sm);
-  /* Issue 187（批 P1）：中性纸面底——--sd-surface-subtle（fg 6% 灰底）→ --sd-input-surface
-     （vscode-input-background 主值 + popover 实色链兜底；token 派生零字面色值——暗色主题
-     = 主题 elevated 输入面实底不炸白，浅色 ≈ 纯白，人类确认「纯白」按主题中性解）。 */
-  background: var(--sd-input-surface);
-  border: 1px solid var(--sd-input-border);
-  border-radius: var(--sd-radius-lg);
-  padding: var(--sd-space-sm);
+  flex-direction: column;
+  background: var(--sd-card-surface);
+  border: 1px solid transparent;
+  border-radius: var(--sd-radius-card);
+  box-shadow: var(--sd-card-shadow);
+  padding: 6px 6px 0; /* 实测密度字面（Pendant 非 remote 档——#70 组件内密度白名单域；底 0 = 工具条自带上距） */
 }
 
 /* Issue 187（批 P1）：焦点表述——蓝 outline → 灰阶描边 + 阴影焦点环（「主要是阴影表述」
@@ -1150,9 +1315,11 @@ body {
    （token 定义保留归设置屏/拖拽面既有消费——187 方案 2 字面）。范围声明（方案 4）：
    输入壳为唯一消费面；! Shell 变身态同壳焦点（#input 同元素）自然继承；设置屏输入控件
    （stepper/browse 域）归 186 ghost 域不重复（边界注记）。 */
+/* 【批 P11/#205 重锚】焦点态：描边透明 + 柔焦环（#187「主要是阴影表述」口径延续——环
+   随卡面形态更新：box-shadow 环随 14px 圆角卡面形态；柔影与环同帧复合（focus 不丢卡影）。 */
 .input-shell:focus-within {
-  border-color: var(--sd-border-strong);
-  box-shadow: var(--sd-focus-ring);
+  border-color: transparent;
+  box-shadow: var(--sd-focus-ring), var(--sd-card-shadow);
   outline: none;
 }
 
@@ -1170,8 +1337,9 @@ body {
    截顶冲突退役）——JS autoGrowInput 单源收口，本规则仅保留脚本未跑前的一行基线兕底；
    resize: none 保持（拖拽把手由独立 .input-resizer 承担，非原生把手）。 */
 
+/* 【批 P11/#205 重锚】flex:1 退役（原行向争宽面——列向布局下 textarea 恒满宽，JS 显式
+   高单源保持 #117 口径）。 */
 #input {
-  flex: 1;
   /* Issue 117 一行基线推导式（min-height 非档值扫描域）：#48 的 44px 两行基线退役——
      默认一行（--sd-leading-ui 1.4 行高 + 8px 垂直内距字面，与 JS oneLineHeightPx 同口径互为
      兕底：真浏览器 JS 恒显式高、本声明仅脚本未跑前的基线面）；max-height 176px 退役
@@ -1202,14 +1370,40 @@ body {
    window 级 move/up 接线，不依赖 setPointerCapture）；双击复位一行基线（title 教学承载）。
    拖拽期 body 类 .input-resizing 全局禁选区（防拖动划选文本）。118 把手（三横条 2px+上下
    3px box-shadow + hover 变色 + flex 居中三件套）DOM/CSS 双退役——拖拽逻辑零改动。 */
+/* 【批 P11/#205 重锚】命中条 8px → 6px（Issue 方案 4 字面）+ hover 显抓手（28×3px 药丸
+   中央浮显——#118 边界 cursor 通道之外的二次可发现性；双击复位语义保持——JS 拖拽逻辑零触碰）。 */
 .input-resizer {
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
-  height: 8px;
+  height: 6px;
   cursor: ns-resize;
   touch-action: none;
+  z-index: 3;
+}
+
+.input-resizer::after {
+  content: "";
+  position: absolute;
+  top: 1px;
+  left: 50%;
+  width: var(--sd-ctl-h-sm); /* 抓手宽 = 小钮档同源（密度哨兵合规）；厚 3px = 形态字面 */
+  height: 3px;
+  border-radius: 999px; /* 抓手药丸（#205 统一胶囊全圆口径同批回潮——非按钮面） */
+  background: color-mix(in srgb, var(--sd-fg) 35%, transparent);
+  opacity: 0;
+  transform: translateX(-50%);
+}
+
+.input-resizer:hover::after {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .input-resizer::after {
+    transition: opacity var(--sd-motion-enter-duration-fast) var(--sd-ease-out);
+  }
 }
 
 body.input-resizing {
@@ -1224,10 +1418,13 @@ body.input-resizing {
    running 停止态 = 图标 error 红无盘 + 呼吸保留（#77 双态语义零变化）；disabled = 图标
    muted（现状口径）。FR-CHAT-10③ 图标钮无文字（aria-label 承载语义）零变更；
    #46/#48/#58-A⑤/#77 发送/隐藏/禁用/双态语义零触碰（纯视觉层手术——186 回归红线）。 */
+/* 【批 P11/#206 重锚（翻案 #186）】盘形态恢复：24px 单色反转盘（fg 底 / bg 图标、12px
+   图标——#77 既有手术覆写保持）；disabled 幽灵态（透明底 + muted 图标）；hover/pressed
+   单色阶梯 = 反转盘面 fg↔bg color-mix 阶梯（#68 交互族同档语义——透明 fill 在实底盘面
+   不可见，Demo 实测口径）；24×24 = --sd-ctl-h-sm 派生档零漂移（【批 M4/161 重锚】保持）。 */
 #btn-send {
   border: none;
-  border-radius: var(--sd-radius-sm);
-  /* 【批 M4/161 重锚】小钮命中区从字号派生：24×24 字面 → --sd-ctl-h-sm（13px 基号零漂移）。 */
+  border-radius: 50%; /* 盘圆档（#186 值域批 P11 扩容——50% 圆点档消费面随盘形态入册） */
   width: var(--sd-ctl-h-sm);
   height: var(--sd-ctl-h-sm);
   flex-shrink: 0;
@@ -1235,8 +1432,8 @@ body.input-resizing {
   place-items: center;
   padding: 0;
   cursor: pointer;
-  background: transparent;
-  color: var(--sd-fg);
+  background: var(--sd-fg);
+  color: var(--sd-bg);
 }
 
 #btn-send svg {
@@ -1244,15 +1441,16 @@ body.input-resizing {
 }
 
 #btn-send:not(:disabled):hover {
-  background: var(--sd-hover-fill);
+  background: color-mix(in srgb, var(--sd-fg) 88%, var(--sd-bg));
 }
 
 #btn-send:not(:disabled):active {
-  background: var(--sd-pressed-fill);
+  background: color-mix(in srgb, var(--sd-fg) 78%, var(--sd-bg));
 }
 
 #btn-send:disabled {
   cursor: default;
+  background: transparent;
   color: var(--sd-fg-muted);
 }
 
@@ -1262,16 +1460,22 @@ body.input-resizing {
    图标 .running 单源切换（同格叠放 grid-area 1/1，display 二选一；停止图标 12px 为
    Issue #77 字面规格，模板 15px 由 main.ts 手术覆写）；crossfade 不回归
    （零 transition 面，#58 A-⑤ 口径维持）。 */
+/* 【批 P11/#206 重锚】运行态原位双态红盘（#77 合并单钮双态保持强化）：--sd-error 派生
+   底（86% 混 bg）+ 白色停止图标（--sd-error-on 对比色 token）+ hover/pressed error 阶梯；
+   **位置零移动**——本规则域零 width/height/margin/padding/position/inset/transform 声明
+   （形变不入布局，四态矩形恒等口径；规则面断言锚 send-disc-batchP11）；在途 disabled
+   45% 压暗（A-⑤ 口径保持）。 */
 #btn-send.running {
-  color: var(--sd-error);
+  background: color-mix(in srgb, var(--sd-error) 86%, var(--sd-bg));
+  color: var(--sd-error-on);
 }
 
 #btn-send.running:not(:disabled):hover {
-  background: var(--sd-hover-fill);
+  background: color-mix(in srgb, var(--sd-error) 96%, var(--sd-bg));
 }
 
 #btn-send.running:not(:disabled):active {
-  background: var(--sd-pressed-fill);
+  background: var(--sd-error);
 }
 
 #btn-send.running:disabled {
@@ -1293,9 +1497,24 @@ body.input-resizing {
 /* 呼吸动效（#77 从 #btn-stop 迁入 send 停止态：1.6s pulse；disabled 停止呼吸 =
    「正在停止…」静止反馈）。【批 M4/156 重锚】时长收敛 token（--sd-motion-breathe-cycle
    ——与 159 thinking 呼吸同族同档）+【157 重锚】正向包裹（reduce 块退役）。 */
+/* 【批 P11/#206 重锚】白点呼吸灯：红盘完全静止（零缩放零辉光——位形不入布局）；盘内
+   停止图标 opacity 1↔0.4（--sd-motion-breathe-cycle 1.6s ease-in-out 无限——#159
+   sd-thinking-breathe 同曲线）；#157 no-preference 正向包裹；disabled 停止呼吸
+   （「正在停止…」静止反馈口径保持）。旧全钮 btn-stop-pulse 键名随白点口径退役
+   （composerInteractions.css 键名同步退役锄）。 */
 @media (prefers-reduced-motion: no-preference) {
-  #btn-send.running:not(:disabled) svg {
-    animation: btn-stop-pulse var(--sd-motion-breathe-cycle) ease-in-out infinite;
+  #btn-send.running:not(:disabled) .btn-send-icon-stop {
+    animation: btn-send-dot-breathe var(--sd-motion-breathe-cycle) ease-in-out infinite;
+  }
+}
+
+@keyframes btn-send-dot-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
   }
 }
 
@@ -1410,17 +1629,31 @@ body.sd-motion-off * {
   transition: max-height var(--sd-motion-details-height-duration) var(--sd-ease-out);
 }
 
-/* ---------- 底部行：内联模型选择器（FR-MOD-01③）+ 上下文用量（FR-MOD-04） ---------- */
+/* ---------- 卡内工具条（【批 P11/#205 重锚】原 #input-bottom 独立行迁入卡内——textarea
+   下方 .input-shell 内末位；控件统一胶囊全圆 999px / 22–24px 高 / compact 字号 / 6px 间距；
+   窄面板 flex-wrap:nowrap 防溢出（模型名 ellipsis 收缩面承接）；弹层定位祖先面随迁
+   （model-menu/usage-card/send-mode-menu 锚 bottom:calc(100%+4px)——行上方开口） ---------- */
 
-.input-bottom {
+.composer-toolbar {
   position: relative;
   display: flex;
   align-items: center;
-  gap: var(--sd-gap);
-  margin-top: 6px;
-  font-size: var(--sd-font-sm);
+  gap: 6px; /* 6–8px 间距档（#205 方案 2 字面下沿——组件内 gap 白名单域） */
+  padding: var(--sd-space-xs) var(--sd-space-xs) 0;
+  font-size: var(--sd-font-sm); /* compact 字号档 */
   /* 【批 M4/161 重锚】行基线从字号派生：24px 字面 → --sd-ctl-h-sm（同排双小钮档）。 */
   min-height: var(--sd-ctl-h-sm);
+  flex-wrap: nowrap; /* 窄面板防溢出（#205 验收 3——宽面板同口径：胶囊行紧凑恒单行） */
+}
+
+/* 右动作组（搁置/发送——margin-inline-start:auto 右锚；原 .input-bottom-spacer 分位
+   承接面，spacer 元素随独立行退役锄）。 */
+.composer-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+  flex: none;
 }
 
 .model-selector {
@@ -1439,7 +1672,11 @@ body.sd-motion-off * {
   padding: 1px var(--sd-space-sm);
   /* Issue 186（批 P1）：胶囊 999px → --sd-radius-sm（全交互面圆角矩形化——形状统一
      方案 1；hover 单色阶梯保持 #68 既有面）。 */
-  border-radius: var(--sd-radius-sm);
+  /* 【批 P11/#205 重锚】胶囊全圆回潮（#186 形状统一随 #205 翻案——统一胶囊全圆角 999px）
+   + 22–24px 高档（--sd-ctl-h-sm 派生）+ compact 内距 0 10px。 */
+  border-radius: 999px;
+  height: var(--sd-ctl-h-sm);
+  padding: 0 10px;
   max-width: 60%;
   min-width: 0;
 }
@@ -1511,10 +1748,6 @@ body.sd-motion-off * {
   white-space: nowrap;
 }
 
-.input-bottom-spacer {
-  flex: 1;
-}
-
 /* Issue #48：插话模式条件 chip（仅 running 显示，hidden 属性由 setRunState 控制）。
    【Issue #85 载体替换】#send-mode 由裸 <select> 改 combobox 触发钮（+自绘 #send-mode-menu
    弹层，见下方 .send-mode-menu 节）：appearance:none 归零原生外观（button 无系统下拉面，
@@ -1540,10 +1773,13 @@ body.sd-motion-off * {
   background: transparent;
   color: var(--sd-chip-fg);
   border: 1px solid var(--sd-border-subtle);
-  border-radius: var(--sd-radius-sm);
+  /* 【批 P11/#205 重锚】胶囊全圆回潮 + 22–24px 高档 + compact 内距（统一胶囊口径——
+     #186 形状统一随 #205 翻案，细描边识别面保持）。 */
+  border-radius: 999px;
   font-family: var(--sd-font);
   font-size: var(--sd-font-sm);
-  padding: 1px var(--sd-space-sm);
+  height: var(--sd-ctl-h-sm);
+  padding: 0 10px;
   flex-shrink: 0;
   cursor: pointer;
 }
@@ -1788,20 +2024,13 @@ body.sd-motion-off * {
    disabled 压暗/data-stop-alignment 贴顶/stop-gutter 34px 让位全套删除（停止语义并入
    #btn-send.running 域，见 #btn-send 节）；原 fast 档过渡（opacity/background-color
    双属性）随钮退役，#btn-send 域不新设过渡（crossfade 零回归，#58 A-⑤ 口径维持）。
-   @keyframes btn-stop-pulse 保留——呼吸 1.6s 迁入 #btn-send.running（上方 #btn-send 节
-   启用 + reduce 块降级；键名保持，消费面唯一）。 */
-@keyframes btn-stop-pulse {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.12);
-  }
-}
+   【批 P11/#206 退役锄】@keyframes btn-stop-pulse 随白点呼吸灯口径退役——全钮 scale
+   呼吸（形变入位形）被盘内停止图标 opacity 1↔0.4 呼吸灯替代（红盘完全静止——位置零
+   移动口径；新键名 btn-send-dot-breathe = composer.css #btn-send 节）。 */
 
-/* A-⑦ 搁置钮（图标钮，FR-CHAT-10③ 同口径）→ Issue #74 迁 #input-bottom 归队
-   （DOM 序：spacer → steer-chip → aside → send）；壳内并排让位（38px）随迁出退役；
+
+/* A-⑦ 搁置钮（图标钮，FR-CHAT-10③ 同口径）→ Issue #74 归队右动作组
+   （DOM 序：send-mode → aside → send——【批 P11/#205 重锚】卡内工具条 .composer-toolbar-actions 内）；壳内并排让位（38px）随迁出退役；
    空输入 disabled 40% 透明语义保留（A-⑦ 零语义变更）。
    【批 M4/161 重锚】小钮命中区从字号派生：24×24 字面 → --sd-ctl-h-sm。 */
 #btn-aside {
@@ -1876,10 +2105,10 @@ body.sd-motion-off * {
   stroke: var(--sd-error);
 }
 
-/* Issue #79：用量信息卡（计量表点击展开；#input-bottom 内绝对定位置于行上方——model-menu
-   同口径弹层锚；行式明细 label+value 两列，缺省静默不渲染——不闪 0 不占位）。
+/* Issue #79：用量信息卡（计量表点击展开；卡内工具条 .composer-toolbar 内绝对定位置于行上方——
+   model-menu 同口径弹层锚（【批 P11/#205 重锚】#input-bottom 独立行退役随迁）；行式明细 label+value 两列，缺省静默不渲染——不闪 0 不占位）。
    卡宽度自适应：max-width 100% 不溢出（300px 窄面板同口径）；token 全走 --sd-*（零裸色）；
-   字号继承 #input-bottom sm 档（零新增 font-size 档值消费）；密度面 6px/10px 字面域
+   字号继承 .composer-toolbar sm 档（零新增 font-size 档值消费）；密度面 6px/10px 字面域
    （.session-item 同口径）。
    【Issue #84 裁决注记】投影面：原「B-⑧ 弹层投影计数 2 冻结——卡以 border-strong 分层」
    例外随弹层家族口径统一取消（Issue #84 正文明确裁决：四弹层统一 --sd-shadow，
@@ -1932,6 +2161,30 @@ body.sd-motion-off * {
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
+}
+
+/* Issue #205（批 P11）顶帽连体：queue/draft 两行容器——与卡片同表面（--sd-card-surface）、
+   上半圆角 10px 档、负 margin -1px 焊接卡顶（卡 1px 透明描边槽内嵌——视觉连体单缝）、
+   高度上限 min(150px, 25vh) 内部滚动（≥8 行排队内容内滚不撑卡）+ overscroll 包含。
+   双行同隐 = 整帽 hidden（composerQueueDraft.syncComposerCapHidden 单源）。 */
+.composer-cap {
+  background: var(--sd-card-surface);
+  border-radius: var(--sd-radius-code) var(--sd-radius-code) 0 0; /* 上半圆角 10px 档（#205 方案 3 字面——值档复用 --sd-radius-code 同值 10px，零新增 token） */
+  margin-bottom: -1px; /* 焊接卡顶（负 margin——#205 负 margin 焊接字面） */
+  max-height: min(150px, 25vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--sd-space-xs) 10px;
+  box-shadow: 0 -2px 8px color-mix(in srgb, var(--sd-fg) 4%, transparent);
+}
+
+/* 帽内行距退役（原独立行 margin-bottom 6px——帽内流零行距面，帽 padding 单源）。 */
+.composer-cap .queue-row {
+  margin-bottom: 0;
+}
+
+.composer-cap .draft-row {
+  margin-bottom: 0;
 }
 
 /* A-⑥ 队列条目行（输入区上方）：chip 形态文本摘要 + 上移/下移/移除/转 steer 单发。 */

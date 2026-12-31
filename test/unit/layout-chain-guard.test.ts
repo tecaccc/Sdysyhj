@@ -89,14 +89,15 @@ describe("Issue #105/#103/#115 ① 滚动链静态锚（#chat-main 守卫保持 
     expect(rule).not.toMatch(/overflow-y:\s*auto/); // 退役锄保持（内层滚动双退口径不回潮——#103 唯一滚动容器）
   });
 
-  it("【#115 重锚】#input-area sticky 底锚：position:sticky + bottom:0（长会话输入框恒可达——「拉底才可输入」观感面退役）+ 实底背景遮流条件 + fixed/absolute 壳段回退锄", () => {
+  it("【批 P11/#204 重锚（翻案 #115）】#input-area 悬浮卡底锚：position:absolute + bottom:0 + left:50% 居中（长会话输入框恒可达——恒锚视口底）+ 不透明地面 + sticky 回退锄", () => {
     const rule = cssRule("#input-area");
     expect(rule, "#input-area 规则应在位").not.toBe("");
-    expect(rule).toMatch(/border-top:\s*1px solid var\(--sd-border\)/);
-    expect(rule).toMatch(/background:\s*var\(--sd-bg\)/); // sticky 遮流实底条件（透底即滚动内容渗漏）
-    expect(rule).toMatch(/position:\s*sticky/); // Issue #115：底锚本体
+    expect(rule).toMatch(/background:\s*var\(--sd-bg\)/); // 不透明地面（透底即滚动内容渗漏——#204 方案 3）
+    expect(rule).toMatch(/position:\s*absolute/); // 【批 P11/#204】悬浮卡底锚本体（ICB 视口锚——TASK-103 §0.1 实测）
     expect(rule).toMatch(/bottom:\s*0/);
-    expect(rule).not.toMatch(/position:\s*(fixed|absolute)/); // fixed/absolute 壳段回退锄（sticky 流内语义保持）
+    expect(rule).toMatch(/left:\s*50%/); // 水平居中
+    expect(rule).not.toMatch(/position:\s*sticky/); // sticky 回退锄（翻案 #115——流内全宽 footer 退役）
+    expect(rule).not.toMatch(/border-top:/); // 全宽顶边线随全宽 footer 退役锄
   });
 
   it("【#115 新增】#header sticky 顶锚：position:sticky + top:0 + z-index:30（设置钮恒可达——#103「滚顶才可达」观感面退役）+ 实底背景 + 全宽底边线遮流条件", () => {
@@ -193,9 +194,10 @@ describe("Issue #105/#103/#115 ② 长内容 DOM 滚动链锚（真实模板 + �
     const inputCol = document.getElementById("input-col") as HTMLElement;
     expect(appShell.contains(messagesCol)).toBe(true);
     expect(appShell.contains(inputCol)).toBe(true);
-    // 【#115 新增】双锚 computed 声明锚（sticky 双条——jsdom 无滚动引擎，锚定范围行为面为 MANUAL 项）
+    // 【批 P11/#204 重锚】双锚 computed 声明锚（头部 sticky 顶锚保持 + 输入区 absolute 视口底锚
+    // 翻案——jsdom 无滚动引擎，锚定范围行为面为 MANUAL 项）
     expect(getComputedStyle(document.getElementById("header") as HTMLElement).getPropertyValue("position")).toBe("sticky");
-    expect(getComputedStyle(document.getElementById("input-area") as HTMLElement).getPropertyValue("position")).toBe("sticky");
+    expect(getComputedStyle(document.getElementById("input-area") as HTMLElement).getPropertyValue("position")).toBe("absolute");
     // 唯一滚动容器锚：#app-shell 至两 col 链上无中间滚动容器（#chat-main 声明锚）；输入区（流末元素）在壳内
     expect(getComputedStyle(chatMain).getPropertyValue("overflow-y")).toBe("visible");
     const inputArea = document.getElementById("input-area") as HTMLElement;
