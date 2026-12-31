@@ -75,7 +75,7 @@ describe("Issue 186 ① 形状统一：全交互面 border-radius 值域断言�
     }
     // 【批 P11/#205 重锚】999px 胶囊全圆回潮 ×7（model-selector/steer-chip 工具条控件 +
     // 进度行两胶囊 + 命中条抓手药丸 + 顶帽域零——#186 形状统一随 #205 翻案；回退清零即红）
-    expect(execRules.match(/border-radius:\s*999px/g) ?? []).toHaveLength(5); // 【批 P11/#205】model-selector/steer-chip + 进度行两胶囊 + 命中条抓手药丸 ×5
+    expect(execRules.match(/border-radius:\s*999px/g) ?? []).toHaveLength(6); // 【批 P12/#207 重锚】5 → 6：滚动条 thumb 药丸入族（scrollbars.css 全局 thumb 全圆角——Issue 207 形态定稿；归因任务单 TASK-104 §3） // 【批 P11/#205】model-selector/steer-chip + 进度行两胶囊 + 命中条抓手药丸 ×5
   });
 
   it("胶囊族形态面【批 P11/#205 重锚】：工具条控件两员（model-selector/steer-chip）999px 全圆回潮；其余 chip 族保持 --sd-radius-sm", () => {

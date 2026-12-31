@@ -174,7 +174,9 @@ describe("Issue #204 ② 功能等价（#115/#103 等价性论证的结构面）
 
   it("恒可见：absolute 视口底锚（#app-shell 100vh 唯一滚动容器口径零触碰——文档零滚动面）", () => {
     // 等价性论证结构锚：滚动容器不变（overflow-y:auto + scrollbar-gutter:stable 原值在位）
-    const shellRule = cssRule(css, "#app-shell");
+    // 【批 P12 改锄（TASK-104）】判据面剥注释（规则本体）——原 raw 匹配被 #app-shell 块内
+    //   注释 scrollbar-gutter:stable 字面掩护（规则删而注释存时假绿；变异③实测改锄后咬合）。
+    const shellRule = cssRule(css.replace(/\/\*[\s\S]*?\*\//g, ""), "#app-shell");
     expect(shellRule).toMatch(/overflow-y:\s*auto/);
     expect(shellRule).toMatch(/scrollbar-gutter:\s*stable/);
     expect(shellRule).toMatch(/height:\s*100vh/);

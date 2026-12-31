@@ -14,7 +14,11 @@
 //     配平出账之一；点击监听仍在 main.ts A-⑦ 域——元素位置与监听零耦合）；
 //   ⑥新建/切换在途反馈两槽位（#127/#165 域体自 main.ts 迁入：toast 创建 + begin/end 收敛点，
 //     行为零漂移——调用名不变经 import 消费；beginSwitchSessionFeedback 经 main.ts 再导出
-//     保 sessionsMenu 既有 import 链）。
+//     保 sessionsMenu 既有 import 链）；
+//   ⑦转录滚动条悬停显形（批 P12/207）：#app-shell sb-show 类切换接线（mouseenter 加 /
+//     mouseleave 摘）——机制定夺 = TASK-101 发现②③（纯 CSS :hover 对 webkit 伪元素双向
+//     失效，类变更为唯一可行重算触发器）；规则面驻 webview/styles/scrollbars.css 跨切模块
+//     （本域只接线零样式）；main.ts 净增 0 红线由本承接达成（任务单 §2 定夺留痕）。
 // 形态留痕（split-guard 定夺）：本模块 = 新功能域非纯搬迁（#202 sessionView 先例口径，不入
 //   守恒算式；main.ts 净增量 ≤0 红线由本拆出达成）。循环 import 模式 = composerQueueDraft
 //   先例（模块顶层零 main 绑定访问，调用面全部 boot 后运行时）。
@@ -129,6 +133,15 @@ function syncScrollBottomBtn(): void {
 
 shellScrollEl.addEventListener("scroll", syncScrollBottomBtn, { passive: true });
 scrollBottomBtnEl.addEventListener("click", () => scrollMessagesToBottom());
+
+// ---------- ⑦ 转录滚动条悬停显形（批 P12/207：sb-show 类切换——发现②③唯一可行机制） ----------
+
+/* 机制留痕（TASK-101 §0 双实验）：纯 CSS :hover 对 webkit 伪元素双向失效（正/反向均不
+   重算）——类变更是唯一触发滚动条部件重算的机制（Demo 实测加类 318 亮像素显形 / 摘类
+   归零）。thumb 显形/三档色规则驻 styles/scrollbars.css 跨切模块；隐身态 thumb 透明但
+   仍可拖拽（透明非不存在）。 */
+shellScrollEl.addEventListener("mouseenter", () => shellScrollEl.classList.add("sb-show"));
+shellScrollEl.addEventListener("mouseleave", () => shellScrollEl.classList.remove("sb-show"));
 
 // ---------- ② 转录动态让位（ResizeObserver 单源：#messages padding-bottom + 进度行 bottom） ----------
 

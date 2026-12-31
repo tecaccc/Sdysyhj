@@ -169,7 +169,7 @@ describe("Issue #70 ② space/radius 全量采用（清零哨兵 + 算术自洽�
     // settings-scope-btn/settings-scope-badge/shell-include-toggle/toolcard-path-chip/
     // toolcard-line-badge/.sd-progress-indeterminate×2）→ --sd-radius-sm。
     const pills = componentRules.match(/border-radius:\s*999px/g) ?? [];
-    expect(pills.length).toBe(5); // 【批 P11/#205 重锚】999px 胶囊全圆回潮 ×5（model-selector/steer-chip + 进度行两胶囊 + 命中条抓手药丸——#186 形状统一随 #205 翻案「统一胶囊全圆角 999px」字面）
+    expect(pills.length).toBe(6); // 【批 P12/#207 重锚】5 → 6：滚动条 thumb 药丸入族（scrollbars.css 全局 thumb 全圆角——Issue 207 形态定稿；归因任务单 TASK-104 §3） // 【批 P11/#205 重锚】999px 胶囊全圆回潮 ×5（model-selector/steer-chip + 进度行两胶囊 + 命中条抓手药丸——#186 形状统一随 #205 翻案「统一胶囊全圆角 999px」字面）
     // 【#86 重锚】1 → 2：.session-dot（.sidebar-dot 随迁改名）+ .session-badge（会话钮
     // 徽标点——Issue #86 状态点可见性补偿新增 50% 圆）。
     // 【Issue #186 唯二例外口径】状态点/徽标 6/8px 圆点保留 50%（非按钮，人类确认保留）。

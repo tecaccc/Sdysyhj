@@ -9,7 +9,9 @@ import { mkdirSync, readFileSync, writeFileSync } from "fs";
 const watch = process.argv.includes("--watch");
 
 // 【批 N / R-68 拆分处置（TASK-084）】styles.css 域模块族构建期拼接（最小改动形态留痕）：
-// · 源 = webview/styles/ 域模块 11 件（按本注释节边界切分——token 基础/消息面板/输入框面/…），
+// · 源 = webview/styles/ 域模块 12 件（按本注释节边界切分——token 基础/消息面板/输入框面/…；
+//   【批 P12 增项（TASK-104/#207）】11 → 12：新增 scrollbars.css 跨切模块（全站滚动条药丸+
+//   转录悬停显形——12 面滚动条规则单驻；拼接尾位定夺 = 跨切全局收尾层，归因任务单 §2），
 //   拼接序 = STYLE_MODULES 数组单源（与 test/unit/webview-split-guard.test.ts R-68 锚定序一致）；
 // · 产物 = webview/styles/styles.css 生成物：拼接产物与拆分前原文件逐字节等价（守恒断言 =
 //   split-guard 测试「生成物 == 模块拼接」+ 构建输出 media/main.css 等价性 diff 自证）。
@@ -31,6 +33,7 @@ const STYLE_MODULES = [
   "webview/styles/settingsScreen.css",
   "webview/styles/visualPolish.css",
   "webview/styles/inputFace.css",
+  "webview/styles/scrollbars.css",
 ];
 function concatStyleModules() {
   writeFileSync("webview/styles/styles.css", STYLE_MODULES.map((p) => readFileSync(p, "utf8")).join(""));

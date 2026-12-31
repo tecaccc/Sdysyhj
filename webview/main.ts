@@ -895,6 +895,7 @@ function refreshHeader(model: string, thinkingLevel: string, sessionName: string
   // Issue #135：权威 model_info 到达 → 在途乐观切换链清空（权威态覆盖本地态——正文保持面口径）
   optimisticModelSwitches.length = 0;
   renderModelDisplay(model, thinkingLevel);
+  updateComposerRunVisuals(); // 批 P12 残差②收口（TASK-104 §5-②）：model_info 运行中后达 → 进度行目标胶囊即时重聚（弱时效面——原 setRunState 单点重聚迟至下一状态帧）
 }
 
 /** Issue #179：底部钮显示 ref 的 id 段派生（/ 或 : 分隔位后段——providerFromModelRef
