@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.68 — 会话列表入口迁移+弹层同宽(#208 批 P13·队列全清)
+
+- **入口迁移**(#208,翻案 #86/#108 载体):会话名称+▾+徽标点成为触发器(role=button/aria 三件套+Enter/空格等价+stopPropagation 防双处理);☰ 钮退役锄(源/DOM/样式零残留);头部=触发器+✚+⚙
+- **弹层几何**:与输入卡同 ICB 同一公式同列居中(left 直接解析,transform 让位动效)+y=JS 测头部下缘+4px;Pendant 面板规格逐值(radius 12/min(360px,100vh-64px)/影 0 18px 48px 26%/contain/z40)
+- **弹层内容**:搜索行过滤+modifiedAt 时间分组+标题 580/工作区次行/步骤预览行(15px 缩进)+trail 悬停动作+运行态 9px steps(36) spinner
+- **嫁接层全保留**:#97 键盘(Esc 还焦/索引时序恒定序)/#86 徽标迁触发器行/行内✎→rename_session/#202 即时交换/#165/#159/#183 a11y 三容器
+- **数据面增量唯一**:sessions_list 增 stepPreview 字段(JSONL 尾读 64KB+80 字符截断+降级省略)——协议成员计数不变(门禁 12/12 保持绿);四坑册防复发清单兑现
+- +26 例(红先,基线时光复现 26/26 全红);变异四向红 5/1/4/1;门禁 124 文件 1713 例/48/tsc 0/audit 0;宿主最小面(chatPanel 载荷+messages 字段);诚实降级三项留痕(⋯ 防占位/工作区 basename 档/行密度微差)
+- 追溯:任务单 TASK-105;核验 report-batchP13-t105 **PASS**(r51:四层逐项亲证+降级路径三态+变异四向+时光复现;7 项观察零阻断——真机像素 MANUAL 移交);P-08:上游监视/audit 0
+- **队列全清里程碑**:#204~#210 七张(悬浮卡化/卡视觉/发送盘/滚动条/会话列表/字排系统/卡身呼吸)四批连发全清(v0.1.65~68)
+
 ## 0.1.67 — 全站滚动条药丸统一+转录悬停显形(#207 批 P12)
 
 - **全站药丸**(#207 修订版):scrollbars.css 新跨切模块(102 行)——全局 6px 药丸(透明轨道+inset 描边[border 1px transparent+background-clip:padding-box]+全圆角+thumb 三档色 fg color-mix 26/44/58+button 部件显式归零——原生按钮组淘汰);12 滚动面全覆盖(转录/输入/弹层三族/思考/工具卡三域/代码块/shell/errors);Firefox 兜底 @supports not selector 走 thin(发现①互斥:标准属性仅驻该分支)
