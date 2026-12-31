@@ -107,9 +107,9 @@ describe("Issue #205 ① 卡片视觉语系（气泡同源 + 无边框 + 圆角 
     expect(rule).not.toMatch(/background:\s*var\(--sd-input-surface\)/); // #187 输入面消费退役锄
   });
 
-  it("底色派生断言：--sd-card-surface = --sd-user-tint 同族派生（color-mix 链含 user-tint）", () => {
+  it("底色断言（【实测反馈重锚】纯白主链：--sd-card-surface = --sd-input-surface 直取——user-tint 派生退役）", () => {
     const css2 = read("webview/styles/tokens.css");
-    expect(css2).toMatch(/--sd-card-surface:\s*color-mix\(in srgb,\s*var\(--sd-user-tint\)\s*60%,\s*var\(--sd-bg\)\)/);
+    expect(css2).toMatch(/--sd-card-surface:\s*var\(--sd-input-surface\)/);
     expect(css2).toMatch(/--sd-radius-card:\s*14px/);
     expect(css2).toMatch(/--sd-card-shadow:\s*0 4px 18px rgba\(0,\s*0,\s*0,\s*0\.32\)/);
   });

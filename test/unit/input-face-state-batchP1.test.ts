@@ -46,7 +46,7 @@ describe("Issue 187 ① 中性纸面底（token 派生零字面色值硬约束�
     expect(defLine, "零字面色值硬约束（rgba 白色字面禁止）").not.toMatch(/rgba?\(\s*255/);
   });
 
-  it("输入壳消费面【批 P11/#205 重锚】：.input-shell background = --sd-card-surface（气泡同族派生——#187 中性纸面口径随卡面语系翻案）", () => {
+  it("输入壳消费面【批 P11/#205 重锚】：.input-shell background = --sd-card-surface（【实测反馈重锚】纯白主链 input-surface——user-tint 派生退役）", () => {
     expect(cssRule(".input-shell")).toMatch(/background:\s*var\(--sd-card-surface\)/);
     expect(cssRule(".input-shell")).not.toMatch(/var\(--sd-surface-subtle\)/);
   });
@@ -71,9 +71,9 @@ describe("Issue 187 ① 中性纸面底（token 派生零字面色值硬约束�
 });
 
 describe("Issue 187 ② 焦点表述（灰阶描边 + 阴影焦点环——「主要是阴影表述」人类口径）", () => {
-  it("--sd-focus-ring token：0 0 0 3px fg 18% 低透明柔焦环（color-mix 一处定义）", () => {
+  it("--sd-focus-ring token：0 0 0 1px fg 70% 黑细线（【实测反馈重锚】原 3px 18% 柔环→1px 70% 细线）", () => {
     expect(rootBlock).toMatch(
-      /--sd-focus-ring:\s*0 0 0 3px color-mix\(in srgb, var\(--sd-fg\) 18%, transparent\)/,
+      /--sd-focus-ring:\s*0 0 0 1px color-mix\(in srgb, var\(--sd-fg\) 70%, transparent\)/,
     );
   });
 

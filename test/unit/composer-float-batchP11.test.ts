@@ -1,7 +1,7 @@
 // Issue #204（批 P11·TASK-103）：输入区悬浮卡化——absolute 居中浮动输入卡替代 sticky 全宽
 // footer（翻案 #115，Pendant 同构）。断言面（Issue 验收 1~4）：
 //   ① 布局断言：#input-area absolute 底锚 + left:50%/translateX(-50%) 居中；宽 =
-//     calc(min(100%, var(--sd-chat-max)) - 24px)（≤900px 与消息列 .content-col 同源单源）；
+//     calc(min(100%, var(--sd-chat-max)) - 24px)（与消息列 .content-col 同源单源——实测反馈 876px 收窄对齐卡宽）；
 //     #messages padding-bottom 随卡高动态写入（ResizeObserver 单源——jsdom 无 RO → 兜底
 //     直调同函数，行内值断言）。
 //   ② 功能等价：恒可见（视口底锚 + 零滚走——absolute 锚 ICB，#app-shell 100vh 唯一滚动容器
@@ -114,8 +114,8 @@ describe("Issue #204 ① 悬浮卡锚定（absolute 居中 + 不透明地面 + �
   it("宽度 = calc(min(100%, --sd-chat-max) - 24px)（≤900px 单源 + 窄面板 100%-24px 自适应不溢出）", () => {
     const rule = cssRule(css, "#input-area");
     expect(rule).toMatch(/width:\s*calc\(min\(100%,\s*var\(--sd-chat-max\)\)\s*-\s*24px\)/);
-    // 新 token 入册（900px 字面锚）
-    expect(css).toMatch(/--sd-chat-max:\s*900px/);
+    // token 入册（【实测反馈重锚】876px = 900-24 与卡宽同值对齐）
+    expect(css).toMatch(/--sd-chat-max:\s*876px/);
     // 消息列同源单源化：.content-col max-width 960px 字面 → var(--sd-chat-max)（三列同基准）
     expect(cssRule(css, ".content-col")).toMatch(/max-width:\s*var\(--sd-chat-max\)/);
     expect(cssRule(css, ".content-col")).not.toMatch(/max-width:\s*960px/);

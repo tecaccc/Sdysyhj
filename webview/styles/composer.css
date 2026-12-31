@@ -510,7 +510,7 @@ body.sd-motion-off * {
   display: flex;
   align-items: center;
   gap: 6px; /* 6–8px 间距档（#205 方案 2 字面下沿——组件内 gap 白名单域） */
-  padding: var(--sd-space-xs) var(--sd-space-xs) 0;
+  padding: var(--sd-space-xs) var(--sd-space-xs) var(--sd-space-sm); /* 底部 sm 预留(实测反馈:按钮与卡底线视觉重叠) */
   font-size: var(--sd-font-sm); /* compact 字号档 */
   /* 【批 M4/161 重锚】行基线从字号派生：24px 字面 → --sd-ctl-h-sm（同排双小钮档）。 */
   min-height: var(--sd-ctl-h-sm);

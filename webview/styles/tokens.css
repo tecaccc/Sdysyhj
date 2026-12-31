@@ -150,7 +150,7 @@
      口径的柔焦环本体；描边灰阶换 --sd-border-strong（187 方案 2：弃蓝 --sd-focus-border
      输入壳消费面，token 定义保留归设置屏/拖拽面既有消费）。 */
   --sd-input-surface: var(--vscode-input-background, var(--sd-popover-bg));
-  --sd-focus-ring: 0 0 0 3px color-mix(in srgb, var(--sd-fg) 18%, transparent);
+  --sd-focus-ring: 0 0 0 1px color-mix(in srgb, var(--sd-fg) 70%, transparent); /* 实测反馈:焦点黑细线(原 3px 18% 灰柔环→1px 70% 深细线) */
 
   /* ---------- Issue #74 发送钮单色反转盘：反转色对 token（【Issue 186 退役注记，批 P1】 ----------
      盘层形态随 186「静态填充退役」整体退役：#btn-send::before 盘层删除（idle 透明底 +
@@ -222,7 +222,7 @@
      （#205 字面 0 4px 18px rgba(0,0,0,.32)）；--sd-motion-card-settle：悬浮卡入场/让位
      过渡时长单源（~0.26s 口径——入场 transform 与 #messages padding-bottom 让位两消费面
      同源，156/71 时长收敛口径入族）。 */
-  --sd-chat-max: 900px;
+  --sd-chat-max: 876px; /* 实测反馈:正文收窄对齐输入卡(900-24 卡宽让位=同值对齐;三列同源不变) */
   /* #206 红盘停止图标对比色（--sd-error 底上的恒白——error 派生族「on」色；定义区唯一
      合法 hex 字面出现口径，组件规则域零裸色值纪律保持）。 */
   --sd-error-on: #ffffff;
@@ -230,7 +230,7 @@
   /* 【批 P13/#208】会话弹层圆角档（Pendant 实测 radius(6)+6 = 12px——值域新合法档随批
      入册；独立档非覆写，--sd-radius 三档零漂移，TASK-105 §1 留痕）。 */
   --sd-radius-popover: 12px;
-  --sd-card-surface: color-mix(in srgb, var(--sd-user-tint) 60%, var(--sd-bg));
+  --sd-card-surface: var(--sd-input-surface); /* 实测反馈:卡底纯白——主链直取 vscode-input-background(原 user-tint 派生退役) */
   --sd-card-shadow: 0 4px 18px rgba(0, 0, 0, 0.32);
   --sd-motion-card-settle: 260ms;
 

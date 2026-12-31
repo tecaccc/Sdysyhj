@@ -96,7 +96,8 @@ progressRowEl.appendChild(progressWorkEl);
 progressRowEl.appendChild(progressGoalEl);
 inputAreaEl.appendChild(progressRowEl);
 
-/** 运行态进度行联动（main.ts setRunState 单源调用——显形/隐没 + 目标胶囊随当前模型）。 */
+/** 运行态进度行联动（main.ts setRunState 单源调用——显形/隐没 + 目标胶囊随当前模型）。
+ *  【实测反馈·遮蔽修正联动】显隐切换随批重算让位 clearance（运行态 padding 叠加进度行高）。 */
 export function updateComposerRunVisuals(): void {
   const running = isRunning();
   progressRowEl.hidden = !running;
@@ -105,6 +106,7 @@ export function updateComposerRunVisuals(): void {
     progressGoalEl.textContent = model;
     progressGoalEl.hidden = !model;
   }
+  syncComposerClearance(); // 显隐切换即重算让位(hidden→0/可见→叠加)
 }
 
 // ---------- ③ 跳底钮（浮卡上方；滚离底显形） ----------
@@ -146,10 +148,14 @@ shellScrollEl.addEventListener("mouseleave", () => shellScrollEl.classList.remov
 // ---------- ② 转录动态让位（ResizeObserver 单源：#messages padding-bottom + 进度行 bottom） ----------
 
 /** 让位单源（#204 ②⑤ 同函数）：卡实际高 h → #messages padding-bottom = h+8（消息穿卡下/
- *  滚动条全高/内容渐隐让位）；进度行 bottom = h+14（浮卡上方同源）。 */
+ *  滚动条全高/内容渐隐让位）；进度行 bottom = h+14（浮卡上方同源）。
+ *  【实测反馈·进度行遮蔽修正】运行态（进度行可见）时进度行浮于卡上方,滚底时正文底与其
+ *  重叠→遮蔽正文。让位 padding 在运行态额外叠加进度行实高（+间距）——滚底时正文完整
+ *  位于进度行上方（底部可见性保证:滚到底 = 全部正文可读,「回复中」文案不再遮蔽）。 */
 export function syncComposerClearance(): void {
   const h = inputAreaEl.offsetHeight || 0;
-  messagesEl.style.paddingBottom = `${h + 8}px`;
+  const progressH = progressRowEl.hidden ? 0 : progressRowEl.offsetHeight + 6;
+  messagesEl.style.paddingBottom = `${h + 8 + progressH}px`;
   progressRowEl.style.bottom = `${h + 14}px`;
 }
 
