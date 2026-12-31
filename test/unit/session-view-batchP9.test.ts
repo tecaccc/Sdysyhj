@@ -85,7 +85,7 @@ afterAll(() => {
 
 // ---------- 桩与探针 ----------
 
-const sessionsBtn = (): HTMLButtonElement => document.getElementById("btn-sessions") as HTMLButtonElement;
+const sessionsBtn = (): HTMLElement => document.getElementById("session-trigger") as HTMLElement; // 【批 P13/#208 重锚】☰ 退役 → 会话名称触发器（aria-label 承载面同迁）
 const menuEl = (): HTMLElement => document.getElementById("sessions-menu") as HTMLElement;
 const messagesCol = (): HTMLElement => document.getElementById("messages-col") as HTMLElement;
 
@@ -209,11 +209,12 @@ describe("Issue #202 ②：侧栏运行态聚合（session_activity 快照消费
     openMenu();
     // C（池内非活动运行实例）：运行点闪烁 + 活消息数（列表快照 1 条 → 聚合活值 5 条）
     const cRow = rowByTitle("会话 C");
-    expect(cRow.querySelector(".session-dot")!.classList.contains("session-dot-running")).toBe(true);
-    expect(cRow.querySelector<HTMLElement>(".session-dot")!.title).toContain("后台运行");
-    expect(cRow.querySelector(".session-item-meta")!.textContent).toContain("5 条消息");
+    expect(cRow.classList.contains("session-item-running")).toBe(true); // 【批 P13/#208 重锚】行级状态点退役 → 运行态行类 + spinner（trail 内）
+    expect(cRow.querySelector(".session-item-spin")).not.toBeNull();
+    expect(cRow.title).toContain("后台运行"); // 行 title 承载后台运行注记
+    expect(cRow.querySelector(".session-item-count")!.textContent).toContain("5 条"); // trail 活计数（聚合帧活值覆写快照值）
     // B（池内非活动 idle）：运行点不亮（完成态聚合收敛）
-    expect(rowByTitle("会话 B").querySelector(".session-dot")!.classList.contains("session-dot-running")).toBe(false);
+    expect(rowByTitle("会话 B").classList.contains("session-item-running")).toBe(false);
     // 置顶：后台运行实例入「运行中」组排首（A 活动 idle 不置顶）
     expect(rowTitles()[0]).toBe("会话 C");
     // 徽标点聚合：1 运行中（后台实例计入 aria 计数）
@@ -226,15 +227,15 @@ describe("Issue #202 ②：侧栏运行态聚合（session_activity 快照消费
       { sessionId: "sess-p9-b", state: "idle", messageCount: 2 },
     ]);
     openMenu();
-    expect(rowByTitle("会话 C").querySelector(".session-dot")!.classList.contains("session-dot-running")).toBe(true);
+    expect(rowByTitle("会话 C").classList.contains("session-item-running")).toBe(true);
     // 后台完成帧（idle + 计数增长）——侧栏态收敛
     pushActivity([
       { sessionId: "sess-p9-c", state: "idle", messageCount: 7 },
       { sessionId: "sess-p9-b", state: "idle", messageCount: 2 },
     ]);
     const cRow = rowByTitle("会话 C");
-    expect(cRow.querySelector(".session-dot")!.classList.contains("session-dot-running")).toBe(false);
-    expect(cRow.querySelector(".session-item-meta")!.textContent).toContain("7 条消息");
+    expect(cRow.classList.contains("session-item-running")).toBe(false);
+    expect(cRow.querySelector(".session-item-count")!.textContent).toContain("7 条"); // trail 活计数随帧收敛
     expect(rowTitles()).toEqual(["会话 A", "会话 B", "会话 C"]); // 行序复原（置顶组解散）
     expect(sessionsBtn().getAttribute("aria-label")).toBe("会话列表");
   });
@@ -261,7 +262,7 @@ describe("Issue #202 ③：消息分区缓存与驱逐同步", () => {
     pushActivity([{ sessionId: "sess-p9-a", state: "streaming", messageCount: 2 }]);
     pushSessions([A(), B()], "sess-p9-b");
     openMenu();
-    expect(rowByTitle("会话 A").querySelector(".session-dot")!.classList.contains("session-dot-running")).toBe(true);
+    expect(rowByTitle("会话 A").classList.contains("session-item-running")).toBe(true);
     // 热切回 A：冻结分区即位（最后一帧——流式半幅文本在位）
     rowByTitle("会话 A").click();
     expect(messageTexts().join("|")).toContain("A-流式中");

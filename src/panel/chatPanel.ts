@@ -196,6 +196,59 @@ function sessionPathId(sessionPath: string): string {
   return (idx >= 0 ? base.slice(idx + 1) : base).replace(/\.jsonl$/, "");
 }
 
+/**
+ * 【批 P13/#208】步骤预览尾读窗口（末 64KB）：长会话免全量读——末条 user 消息几乎必然
+ * 落在尾部；窗口内无 user 行 → 降级省略字段（不回退全量读，成本上界优先）。定夺留痕
+ * docs/tasks/TASK-105-batchP13-sessionlist.md §1。
+ */
+const STEP_PREVIEW_TAIL_BYTES = 64 * 1024;
+/** 【批 P13/#208】步骤预览截断档（80 字符 + 省略号——firstLine 同源口径）。 */
+const STEP_PREVIEW_MAX_CHARS = 80;
+
+/**
+ * 【批 P13/#208】会话步骤预览（弹层行第三行文本）：末 64KB 尾读 + 反向扫描末条 user
+ * 消息文本（空白折叠单行 + 80 字符截断）。降级：读失败/JSON 行损坏/窗口内无 user
+ * 消息 → undefined（载荷字段缺省，webview 行渲染不造行）。数据面唯一增量载体。
+ */
+function readSessionStepPreview(sessionPath: string): string | undefined {
+  let raw: string;
+  try {
+    const size = fs.statSync(sessionPath).size;
+    const fd = fs.openSync(sessionPath, "r");
+    try {
+      const length = Math.min(size, STEP_PREVIEW_TAIL_BYTES);
+      const buffer = Buffer.alloc(length);
+      fs.readSync(fd, buffer, 0, length, size - length);
+      raw = buffer.toString("utf8");
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    return undefined;
+  }
+  const lines = raw.split("\n");
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i]!.trim();
+    if (line.length === 0) continue;
+    try {
+      const entry = JSON.parse(line) as { type?: unknown; message?: { role?: unknown; content?: unknown } | null };
+      if (entry.type !== "message" || entry.message?.role !== "user") continue;
+      const content = entry.message.content;
+      const text = typeof content === "string"
+        ? content
+        : Array.isArray(content)
+          ? content.map((b) => (typeof b === "object" && b !== null && (b as { type?: unknown }).type === "text" && typeof (b as { text?: unknown }).text === "string" ? (b as { text: string }).text : "")).filter((s) => s.length > 0).join("\n")
+          : "";
+      const collapsed = text.replace(/\s+/g, " ").trim();
+      if (collapsed.length === 0) continue; // 空 user 行（纯附件等）继续反向扫描
+      return firstLine(collapsed, STEP_PREVIEW_MAX_CHARS);
+    } catch {
+      continue; // 损坏行（尾读窗首行半行截断同族）继续扫描
+    }
+  }
+  return undefined;
+}
+
 export class ChatPanel implements vscode.WebviewViewProvider {
   public static readonly viewType = "sdysyhj.chatView";
 
@@ -1422,6 +1475,9 @@ export class ChatPanel implements vscode.WebviewViewProvider {
    * 推送 sessions_list。触发面均为低频事件（目录 mtime 变化 / session_reset / session_name /
    * external_change），不另做去重——快照须携最新 modifiedAt/path 供 webview 相邻帧差分（完成未读）。
    * activeSessionId 承接：session_reset 事件携带时直接采用（权威），否则保持当前值。
+   * 【批 P13/#208】步骤预览供给：末 64KB 尾读提取末条 user 消息文本（空白折叠 + 80 字符
+   * 截断；读失败/无 user 消息降级省略字段）。载体定夺 = JSONL 尾读（池内实例内存仅覆盖
+   * ≤3 活跃实例非全集，弃用）——留痕 docs/tasks/TASK-105-batchP13-sessionlist.md §1。
    */
   private pushSessionsList(activeSessionIdFromReset?: string): void {
     if (activeSessionIdFromReset !== undefined) this.activeSessionId = activeSessionIdFromReset;
@@ -1431,6 +1487,7 @@ export class ChatPanel implements vscode.WebviewViewProvider {
       title: s.title,
       modifiedAt: s.modifiedAt,
       messageCount: s.messageCount,
+      stepPreview: readSessionStepPreview(s.path),
     }));
     this.post({ kind: "sessions_list", sessions, activeSessionId: this.activeSessionId });
   }
@@ -1464,28 +1521,31 @@ export class ChatPanel implements vscode.WebviewViewProvider {
          双态（#77）承载；实时 tok/s 并入用量指示 hover title（main.ts usageTitleText 聚合段）。 -->
     <div class="content-col" id="header-col">
     <div class="header-row">
-      <span id="session-name" class="session-name" title="点击重命名">未命名会话</span>
+      <!-- Issue #208（批 P13）：会话列表入口迁会话名称（Pendant 胶囊口径，人类明示）——
+           #session-trigger = 名称 + ▾ + 徽标点（role=button/tabindex 键盘等价；aria-expanded
+           随开合同步）；☰ #btn-sessions 退役（头部 = 名称触发器 + ✚ 新建 + ⚙ 设置）；
+           重命名入口随迁弹层行内 ✎（选中该会话 → rename_session 既有通道）。
+           徽标点（#86 载体迁移）：运行中脉动/未读实心，计数入触发器 aria-label，
+           不打开弹层也能感知（sessionsMenu.ts 联动）。 -->
+      <span id="session-trigger" class="session-trigger" title="会话列表" role="button" tabindex="0" aria-haspopup="listbox" aria-expanded="false">
+        <span id="session-name" class="session-name">未命名会话</span>
+        <span class="session-chevron" aria-hidden="true">▾</span>
+        <span id="session-badge" class="session-badge" aria-hidden="true" hidden></span>
+      </span>
       <span class="header-actions">
-        <!-- Issue #86：会话导航收敛头部下拉——#session-sidebar 侧栏整体退役（窄宿主 220px
-             占比过高，人类实际使用否决形态）；会话钮 = 头部全局导航三钮之首（会话/新建/
-             设置同排），点击向下展开 #sessions-menu（弹层家族规格）；#session-badge 徽标点 =
-             侧栏常驻状态点可见性补偿（运行中脉动/未读实心，计数入 aria-label，main.ts 联动）。 -->
-        <button id="btn-sessions" title="会话列表" aria-label="会话列表" aria-haspopup="listbox" aria-expanded="false">
-          <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false"><path d="M2.5 4.25h7M2.5 8h7M2.5 11.75h5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" /><path d="M10.9 9.1l2 2 2-2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
-          <span id="session-badge" class="session-badge" aria-hidden="true" hidden></span>
-        </button>
         <button id="btn-new" title="新建会话" aria-label="新建会话">
           <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" /></svg>
         </button>
         <button id="btn-settings" title="设置" aria-label="设置">
           <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false"><path d="M8.15 1.33h-.29a1.33 1.33 0 0 0-1.33 1.33v.12a1.33 1.33 0 0 1-.67 1.15l-.29.17a1.33 1.33 0 0 1-1.33 0l-.1-.05a1.33 1.33 0 0 0-1.82.49l-.15.25a1.33 1.33 0 0 0 .49 1.82l.1.07a1.33 1.33 0 0 1 .67 1.15v.34a1.33 1.33 0 0 1-.67 1.16l-.1.06a1.33 1.33 0 0 0-.49 1.82l.15.25a1.33 1.33 0 0 0 1.82.49l.1-.05a1.33 1.33 0 0 1 1.33 0l.29.17a1.33 1.33 0 0 1 .67 1.15V13.33a1.33 1.33 0 0 0 1.33 1.33h.29a1.33 1.33 0 0 0 1.33-1.33v-.12a1.33 1.33 0 0 1 .67-1.15l.29-.17a1.33 1.33 0 0 1 1.33 0l.1.05a1.33 1.33 0 0 0 1.82-.49l.15-.26a1.33 1.33 0 0 0-.49-1.82l-.1-.05a1.33 1.33 0 0 1-.67-1.16v-.33a1.33 1.33 0 0 1 .67-1.16l.1-.06a1.33 1.33 0 0 0 .49-1.82l-.15-.25a1.33 1.33 0 0 0-1.82-.49l-.1.05a1.33 1.33 0 0 1-1.33 0l-.29-.17a1.33 1.33 0 0 1-.67-1.15V2.67a1.33 1.33 0 0 0-1.33-1.33z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" /><circle cx="8" cy="8" r="2" fill="none" stroke="currentColor" stroke-width="1.3" /></svg>
         </button>
-        <!-- Issue #86：会话列表面板（弹层殿后——绝对定位不参与行内序，#model-menu/
-             #send-mode-menu 同口径；行内容 = 会话行 + 新建入口，由 main.ts 渲染） -->
-        <div id="sessions-menu" class="sessions-menu" role="listbox" aria-label="历史会话" hidden></div>
       </span>
     </div>
     </div>
+    <!-- Issue #208（批 P13）：#sessions-menu 弹层随入口迁移重锚 #header 直挂（殿后位，
+         不参与行内序；position:fixed ICB 同公式几何——见 headerMenus.css；#183 三容器
+         契约保持：容器 presentation + 渲染期内层 listbox） -->
+    <div id="sessions-menu" class="sessions-menu" role="listbox" aria-label="历史会话" hidden></div>
   </header>
   <main id="messages" aria-live="polite"><div id="messages-col" class="content-col"></div></main>
   <!-- Issue #99（U-08）：#errors 容器 live region——role=log（隐式 aria-live=polite：错误卡非紧急

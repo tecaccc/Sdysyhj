@@ -38,6 +38,13 @@
   --sd-font-semibold: 600;
   --sd-font-medium: 500;
   --sd-letter-spacing: 0.01em;
+  /* 【批 P13（Issue 208）】Pendant 实测字面档（组件域零裸字重/字距纪律 → token 承载）：
+     --sd-font-title 580 = 会话弹层行标题档（500/600 之间的实测中间档）；
+     --sd-font-label 650 + --sd-letter-spacing-label 0.035em = 弹层分组标签强调档
+     （小字 650 字重 + .035em 字距——Issue 208 正文明示口径）。 */
+  --sd-font-title: 580;
+  --sd-font-label: 650;
+  --sd-letter-spacing-label: 0.035em;
   /* 【批 P10 重锚（Issue #209 方案 2）】1.7 → 1.55：正文档收紧（Pendant 行高实测——阅读优先）。
      定夺 = 既有 token 值调整（不新增 md 行高档）：.message-body 正文域 / [data-lines] 流式
      占位（visualPolish.css）/ .toolcard-output-md 富渲染三消费面随 var 引用自动联动——新增档
@@ -117,6 +124,10 @@
   --sd-code-border: color-mix(in srgb, var(--sd-border) 78%, transparent);
   --sd-link-underline: color-mix(in srgb, currentColor 50%, transparent);
   --sd-shadow: 0 2px 8px color-mix(in srgb, #000 35%, transparent); /* 收敛 :544/:667 两处硬编码投影 */
+  /* 【批 P13/#208】弹层悬浮投影档（Pendant session-list-popover 实测 0 18px 48px 26%——
+     定夺 = 独立档非 --sd-shadow 覆写：会话弹层与输入卡同宽后的重量级对齐实测口径，
+     既有弹层家族 --sd-shadow 零漂移；值域新合法投影档随批入册，TASK-105 §1 留痕）。 */
+  --sd-shadow-popover: 0 18px 48px color-mix(in srgb, #000 26%, transparent);
 
   /* ---------- Issue #68 ①色彩重量级：轻量派生层补全（color-mix 一处定义，同派生层口径） ----------
      六 token：surface-subtle 轻底 / hover-fill·pressed-fill·focus-fill 单色交互 fill 系统
@@ -216,6 +227,9 @@
      合法 hex 字面出现口径，组件规则域零裸色值纪律保持）。 */
   --sd-error-on: #ffffff;
   --sd-radius-card: 14px;
+  /* 【批 P13/#208】会话弹层圆角档（Pendant 实测 radius(6)+6 = 12px——值域新合法档随批
+     入册；独立档非覆写，--sd-radius 三档零漂移，TASK-105 §1 留痕）。 */
+  --sd-radius-popover: 12px;
   --sd-card-surface: color-mix(in srgb, var(--sd-user-tint) 60%, var(--sd-bg));
   --sd-card-shadow: 0 4px 18px rgba(0, 0, 0, 0.32);
   --sd-motion-card-settle: 260ms;

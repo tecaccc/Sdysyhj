@@ -188,7 +188,9 @@ describe("Issue 192 ④ 同类面扫描审计（修向 ③——流内 nowrap �
     expect(cssRule(".cmd-desc")).toMatch(/text-overflow:\s*ellipsis/);
     expect(cssRule(".cmd-desc")).toMatch(/white-space:\s*nowrap/);
     expect(cssRule(".session-item-title")).toMatch(/text-overflow:\s*ellipsis/);
-    expect(cssRule(".session-item-meta")).toMatch(/text-overflow:\s*ellipsis/);
+    // 【批 P13/#208 重锚】.session-item-meta（相对时间+条数次行）随行形态重定退役 → 工作区次行 .session-item-ws + 步骤预览行 .session-item-step 承接（nowrap 溢出防护面等价）
+    expect(cssRule(".session-item-ws")).toMatch(/text-overflow:\s*ellipsis/);
+    expect(cssRule(".session-item-step")).toMatch(/text-overflow:\s*ellipsis/);
     expect(cssRule(".model-item-name")).toMatch(/text-overflow:\s*ellipsis/);
     expect(cssRule(".toolcard-line-badge")).toMatch(/flex-shrink:\s*0/);
     expect(cssRule(".att-chip-label")).toMatch(/text-overflow:\s*ellipsis/);

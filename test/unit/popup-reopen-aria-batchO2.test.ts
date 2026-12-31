@@ -108,7 +108,7 @@ afterEach(() => {
 
 const modelBtnEl = (): HTMLButtonElement => document.getElementById("model-selector") as HTMLButtonElement;
 const modelMenuEl = (): HTMLElement => document.getElementById("model-menu") as HTMLElement;
-const sessionsBtnEl = (): HTMLButtonElement => document.getElementById("btn-sessions") as HTMLButtonElement;
+const sessionsBtnEl = (): HTMLElement => document.getElementById("session-trigger") as HTMLElement; // 【批 P13/#208 重锚】☰ 退役 → 会话名称触发器
 const sessionsMenuEl = (): HTMLElement => document.getElementById("sessions-menu") as HTMLElement;
 const sendModeChipEl = (): HTMLButtonElement => document.getElementById("send-mode") as HTMLButtonElement;
 const sendModeMenuEl = (): HTMLElement => document.getElementById("send-mode-menu") as HTMLElement;

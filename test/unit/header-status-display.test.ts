@@ -202,7 +202,7 @@ describe("Issue #107 ② 头部内容列化（#header-col 同源 .content-col—
     const row = headerEl().querySelector(".header-row") as HTMLElement;
     expect(row.parentElement).toBe(headerCol());
     expect(row.querySelector("#session-name")).not.toBeNull();
-    expect(row.querySelectorAll(".header-actions button").length).toBe(3); // 会话/新建/设置
+    expect(row.querySelectorAll(".header-actions button").length).toBe(2); // 新建/设置（【批 P13/#208 重锚】会话钮 ☰ 随入口迁名称触发器退役）
   });
 
   it("左缘同基准推导锚：#header 与 #messages 同 padding var(--sd-gap)（列容器等内边距 → 同 max-width + 同 margin auto = 左缘恒重合）", () => {
@@ -270,7 +270,7 @@ describe("Issue #83 ④ 行盒 28px 校准（.header-row 行盒 = 按钮高；�
     expect(rule).toMatch(/height:\s*var\(--sd-ctl-h\)/);
     // 挂载 DOM 三钮在位（header-convergence 同锚——#86 会话钮入首位）
     const buttons = [...document.querySelectorAll(".header-actions > button")];
-    expect(buttons.map((b) => b.id)).toEqual(["btn-sessions", "btn-new", "btn-settings"]);
+    expect(buttons.map((b) => b.id)).toEqual(["btn-new", "btn-settings"]); // 【批 P13/#208 重锚】☰ 退役锄（入口迁名称触发器）
   });
 
   it(".header-actions 显式行向容器：inline-flex + align-items center + gap xs（display:grid 钮块级堆叠根因修——双钮恒水平并列）", () => {

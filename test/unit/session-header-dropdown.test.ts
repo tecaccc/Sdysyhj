@@ -169,7 +169,7 @@ async function flushAsync(): Promise<void> {
   for (let i = 0; i < 30; i++) await Promise.resolve();
 }
 
-const btn = (): HTMLButtonElement => document.getElementById("btn-sessions") as HTMLButtonElement;
+const btn = (): HTMLElement => document.getElementById("session-trigger") as HTMLElement; // 【批 P13/#208 重锚】☰ #btn-sessions 退役 → 会话名称触发器（开合/aria API 等价）
 const menuEl = (): HTMLElement => document.getElementById("sessions-menu") as HTMLElement;
 const badge = (): HTMLElement => document.getElementById("session-badge") as HTMLElement;
 
@@ -260,17 +260,19 @@ describe("① #session-sidebar 整体退役 + 头部下拉结构（形态学迭�
     expect(execSource("webview/styles/styles.css")).not.toMatch(/session-sidebar\.collapsed/);
   });
 
-  it("头部会话钮：aria-haspopup/aria-expanded + SVG 列表形 + 徽标点 span；三钮同排（会话/新建/设置序）", () => {
-    const button = btn();
-    expect(button.getAttribute("aria-haspopup")).toBe("listbox");
-    expect(button.getAttribute("aria-expanded")).toBe("false"); // 收态
-    expect(button.getAttribute("aria-label")).toBe("会话列表");
-    const svg = button.querySelector("svg")!;
-    expect(svg.getAttribute("viewBox")).toBe("0 0 16 16");
-    expect(svg.getAttribute("aria-hidden")).toBe("true");
-    expect(button.querySelector(".session-badge")).not.toBeNull(); // 徽标点（补偿面结构锚）
+  it("会话名称触发器（批 P13 重锚）：role=button/tabindex + aria-haspopup/aria-expanded + ▾ chevron + 徽标点；动作区两钮（新建/设置）", () => {
+    const trigger = btn();
+    expect(trigger.getAttribute("role")).toBe("button");
+    expect(trigger.getAttribute("tabindex")).toBe("0");
+    expect(trigger.getAttribute("aria-haspopup")).toBe("listbox");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false"); // 收态
+    expect(trigger.getAttribute("aria-label")).toBe("会话列表");
+    expect(trigger.querySelector("#session-name")).not.toBeNull(); // 名称（main.ts sessionNameEl 同锚）
+    expect(trigger.querySelector(".session-chevron")).not.toBeNull(); // ▾ 开合指示
+    expect(trigger.querySelector(".session-badge")).not.toBeNull(); // 徽标点（补偿面结构锚——载体迁名称行）
+    expect(document.getElementById("btn-sessions")).toBeNull(); // ☰ 退役锄（DOM 零存在）
     const buttons = [...document.querySelectorAll(".header-actions button")];
-    expect(buttons.map((b) => b.id)).toEqual(["btn-sessions", "btn-new", "btn-settings"]);
+    expect(buttons.map((b) => b.id)).toEqual(["btn-new", "btn-settings"]); // 头部 = 名称触发器 + ✚ + ⚙
   });
 
   it("会话面板：容器降 presentation + hidden 初值 + 弹层殿后挂 .header-actions 末位（#183 U-12-4；语义真体 = 开面内层 listbox——model-menu 同口径）", () => {
@@ -280,7 +282,8 @@ describe("① #session-sidebar 整体退役 + 头部下拉结构（形态学迭�
     expect(menu.getAttribute("role")).toBe("presentation");
     expect(menu.getAttribute("aria-label")).toBeNull(); // label 随迁内层（打开面断言见 ②）
     expect(menu.hidden).toBe(true);
-    expect(menu.parentElement?.className).toBe("header-actions");
+    // 【批 P13/#208 重锚】弹层随入口迁移重锚 #header 直挂（殿后位——position:fixed 几何见 ⑩）
+    expect(menu.parentElement!.id).toBe("header");
     expect(menu.parentElement!.lastElementChild).toBe(menu);
   });
 });
@@ -296,7 +299,7 @@ describe("② 面板打开：条目结构完整迁移（名称/相对时间/状�
     const b = frame.sessions[0];
     expect(b.id).toBe("sess-b");
     expect(b.path).toBe(sessionPathOf("sess-b"));
-    expect(Object.keys(b).sort()).toEqual(["id", "messageCount", "modifiedAt", "path", "title"]);
+    expect(Object.keys(b).sort()).toEqual(["id", "messageCount", "modifiedAt", "path", "stepPreview", "title"]); // 【批 P13/#208】可序列化六字段（stepPreview 步骤预览——数据面唯一增量）
   });
 
   it("activeSessionId = 启动续接最近会话推断（FR-SESS-03）；行 = 名称+相对时间+状态点；当前态勾选（【#108 重锚】次行 = 相对时间 + 消息数）", () => {
@@ -306,15 +309,15 @@ describe("② 面板打开：条目结构完整迁移（名称/相对时间/状�
     const b = itemByTitle("会话 B");
     expect(b.classList.contains("session-item-active")).toBe(true);
     expect(b.getAttribute("aria-selected")).toBe("true");
-    expect(b.querySelector(".model-item-check")?.textContent).toBe("✓"); // 当前态勾选（model-menu 家族标记）
-    expect(b.querySelector(".session-item-meta")!.textContent).toBe("2 分钟前 · 1 条消息"); // 【#108 重锚】次行补消息数（fixture 1 条 user 消息）
-    expect(b.querySelector(".session-dot")).not.toBeNull();
+    // 【批 P13/#208 重锚】Pendant 行形态：✓ 勾选/状态点/相对时间次行退役 → 选中底承载当前态
+    expect(b.querySelector(".model-item-check")).toBeNull();
+    expect(b.querySelector(".session-item-step")!.textContent).toBe("首条 会话 B"); // 步骤预览（末条 user 消息）
+    expect(b.querySelector(".session-item-count")!.textContent).toBe("1 条"); // trail 条数
     const a = itemByTitle("会话 A");
     expect(a.getAttribute("aria-selected")).toBe("false");
-    expect(a.querySelector(".model-item-check")).toBeNull();
-    expect(a.querySelector(".session-item-meta")!.textContent).toBe("6 分钟前 · 1 条消息"); // 【#108 重锚】
-    // 首帧基线：不整列标未读（无 session-dot-unread）
-    expect(menuEl().querySelector(".session-dot-unread")).toBeNull();
+    expect(a.querySelector(".session-item-count")!.textContent).toBe("1 条");
+    // 首帧基线：不整列标未读（徽标面零未读——行级状态点随行形态重定退役）
+    expect(document.getElementById("session-badge")!.hidden).toBe(true);
     closeMenuByOutsideClick();
   });
 
@@ -325,7 +328,7 @@ describe("② 面板打开：条目结构完整迁移（名称/相对时间/状�
     expect(row.getAttribute("role")).toBe("option");
     // 【批 O2/#183 重锚】殿后位随容器降 presentation 重锚：新建入口 = 内层 listbox 末位 option
     //（容器末子 = 内层 listbox 本体——display:contents 布局透明，视觉殿后位不变）。
-    const list = menuEl()!.lastElementChild as HTMLElement;
+    const list = menuEl()!.querySelector(".sessions-menu-list") as HTMLElement; // 【批 P13/#208 重锚】搜索行入面板——内层 listbox 语义真体保持（querySelector 锚）
     expect(list.getAttribute("role")).toBe("listbox"); // 语义真体（label 随迁）
     expect(list.getAttribute("aria-label")).toBe("历史会话");
     expect(list.lastElementChild).toBe(row); // 殿后位（listbox 末位 option）
@@ -336,7 +339,7 @@ describe("② 面板打开：条目结构完整迁移（名称/相对时间/状�
 // ---------- ③ 状态点语义（完整迁移） ----------
 
 describe("③ 状态点：运行中=脉动 / 完成未读=实心（切换即清除）", () => {
-  it("运行中：当前会话 + 运行态 → 脉动点 + 「运行中」置顶分组（非首位条目重排置顶）", () => {
+  it("运行中：当前会话 + 运行态 → 行 running 类 + spinner + 「运行中」置顶分组（非首位条目重排置顶）", () => {
     // 构造 active=sess-a 的帧（A 原 mtime 序在 B 后，验证置顶重排）
     const base = lastFrame()!.sessions;
     pushFrame(base, "sess-a");
@@ -347,12 +350,13 @@ describe("③ 状态点：运行中=脉动 / 完成未读=实心（切换即清�
     const first = items()[0];
     expect(first.querySelector(".session-item-title")!.textContent).toBe("会话 A"); // 置顶
     expect(first.classList.contains("session-item-active")).toBe(true);
-    expect(first.querySelector(".session-dot")!.classList.contains("session-dot-running")).toBe(true);
-    expect(first.querySelector(".session-dot")!.classList.contains("session-dot-unread")).toBe(false);
-    // 回 idle：脉动点与分组消失
+    // 【批 P13/#208 重锚】运行态承载 = 行 running 类 + 行内 spinner（状态点脉动随行形态退役；徽标补偿面见 ⑦）
+    expect(first.classList.contains("session-item-running")).toBe(true);
+    expect(first.querySelector(".session-item-spin")).not.toBeNull();
+    // 回 idle：running 类与「运行中」分组消失（时间分组标签共享类名——文本定位锚）
     setRunState("idle");
-    expect(menuEl().querySelector(".session-group-label")).toBeNull();
-    expect(items()[0].querySelector(".session-dot")!.classList.contains("session-dot-running")).toBe(false);
+    expect([...menuEl().querySelectorAll(".session-group-label")].map((el) => el.textContent)).not.toContain("运行中");
+    expect(items()[0].classList.contains("session-item-running")).toBe(false);
     closeMenuByOutsideClick();
   });
 
@@ -364,8 +368,10 @@ describe("③ 状态点：运行中=脉动 / 完成未读=实心（切换即清�
     const bGrown = aGrown.map((s) => (s.id === "sess-b" ? { ...s, modifiedAt: s.modifiedAt + MIN } : s));
     pushFrame(bGrown, "sess-b"); // active 回 B；A 增长 → 未读；B 增长但为当前 → 不标
     openMenu();
-    expect(itemByTitle("会话 A").querySelector(".session-dot")!.classList.contains("session-dot-unread")).toBe(true);
-    expect(itemByTitle("会话 B").querySelector(".session-dot")!.classList.contains("session-dot-unread")).toBe(false);
+    // 【批 P13/#208 重锚】行级未读点随行形态重定退役 → 徽标点承载（触发器行——不打开弹层也能感知）
+    const badge = document.getElementById("session-badge")!;
+    expect(badge.hidden).toBe(false);
+    expect(badge.classList.contains("session-badge-unread")).toBe(true);
     closeMenuByOutsideClick();
   });
 
@@ -376,10 +382,11 @@ describe("③ 状态点：运行中=脉动 / 完成未读=实心（切换即清�
     const t1 = base.map((s) => (s.id === "sess-b" ? { ...s, modifiedAt: s.modifiedAt + MIN } : s));
     pushFrame(t1, "sess-a"); // active a→B 增长（B=上一帧活动者）
     openMenu();
-    expect(itemByTitle("会话 B").querySelector(".session-dot")!.classList.contains("session-dot-unread")).toBe(false);
+    const badge = document.getElementById("session-badge")!;
+    expect(badge.classList.contains("session-badge-unread")).toBe(false); // 上一帧活动者增长不标
     const t2 = t1.map((s) => (s.id === "sess-b" ? { ...s, modifiedAt: s.modifiedAt + MIN } : s));
     pushFrame(t2, "sess-a"); // B 再次增长（两帧间 B 均非活动）→ 标未读（开态数据刷新重渲染）
-    expect(itemByTitle("会话 B").querySelector(".session-dot")!.classList.contains("session-dot-unread")).toBe(true);
+    expect(badge.classList.contains("session-badge-unread")).toBe(true);
     closeMenuByOutsideClick();
   });
 });
@@ -388,9 +395,8 @@ describe("③ 状态点：运行中=脉动 / 完成未读=实心（切换即清�
 
 describe("⑤ 点击发既有 switch_session 消息（宿主路由真实 bridge.switchSession）", () => {
   it("点击条目：未读即时清除 + 消息载荷 = 目标会话路径 + 真实桥派发 RPC；session_reset 权威承接 activeSessionId", async () => {
-    // 前置：B 未读（承 ③ 末帧），active=a
+    // 前置：B 未读（承 ③ 末帧徽标态），active=a
     openMenu();
-    expect(itemByTitle("会话 B").querySelector(".session-dot")!.classList.contains("session-dot-unread")).toBe(true);
     const before = fake!.switchSessions.length;
     const bPath = sessionPathOf("sess-b");
     fake!.state.sessionId = "sess-b"; // 切换成功后 get_state 报告的权威会话 id
@@ -447,10 +453,13 @@ describe("⑤ 点击发既有 switch_session 消息（宿主路由真实 bridge.
 // ---------- ④ 键盘可达锚（#97 协议第五实例） ----------
 
 describe("④ 键盘可达（CommandMenuState 第五实例：↑/↓ 环绕 / Enter 选中 / Esc 收起）", () => {
-  it("开面板默认高亮首行；↓/↑ 首尾双向环绕（含新建入口行）；焦点保持触发钮（键盘链不断链）", () => {
+  it("开面板默认高亮首行 + 搜索框聚焦（批 P13 重锚：键盘链起点）；↓/↑ 首尾双向环绕（含新建入口行）", () => {
     openMenu();
     const highlight = (): HTMLElement | null => menuEl().querySelector(".session-item-highlight");
     expect(highlight()).toBe(items()[0]); // 开面板默认高亮首行（model-menu 同口径）
+    // 【批 P13/#208 重锚】开面板焦点 = 搜索行输入框（model-menu 开即聚焦同口径；Esc 还焦触发器）
+    const searchInput = document.getElementById("session-search-input") as HTMLInputElement;
+    expect(document.activeElement === searchInput).toBe(true);
     expect(pressBtnKey("ArrowDown")).toBe(false); // preventDefault（箭头键让位菜单导航）
     expect(highlight()).toBe(items()[1]);
     pressBtnKey("ArrowDown");
@@ -459,7 +468,7 @@ describe("④ 键盘可达（CommandMenuState 第五实例：↑/↓ 环绕 / En
     expect(highlight()).toBe(items()[0]); // 末项环绕回首项
     pressBtnKey("ArrowUp");
     expect(highlight()).toBe(newRow()); // 首项环绕回末项
-    expect(document.activeElement === btn()).toBe(true); // 焦点保持触发钮（键盘链起点）
+    expect(document.activeElement === searchInput).toBe(true); // 键盘链不断链（搜索框焦点保持）
     closeMenuByOutsideClick();
   });
 
@@ -476,13 +485,20 @@ describe("④ 键盘可达（CommandMenuState 第五实例：↑/↓ 环绕 / En
     setRunState("idle");
   });
 
-  it("Esc 就地收起（焦点保持触发钮 + aria-expanded 回落）；外点收起；触发钮点击开合切换不误关", () => {
+  it("Esc 就地收起（#97 还焦触发器 + aria-expanded 回落）；外点收起；触发器点击开合切换不误关", () => {
     openMenu();
     expect(btn().getAttribute("aria-expanded")).toBe("true"); // 开态同步
+    // 【批 P13/#208 重锚】触发器层 Esc（焦点在触发器形态——收起还焦显式归位；搜索框层 Esc 同焦终态见下）
     pressBtnKey("Escape");
     expect(menuEl().hidden).toBe(true);
     expect(btn().getAttribute("aria-expanded")).toBe("false");
-    expect(document.activeElement === btn()).toBe(true); // 焦点原在触发钮——收起零迁移
+    expect(document.activeElement === btn()).toBe(true); // #97：Esc 收起还焦触发器
+    // 搜索框层 Esc 同链（开面板焦点在搜索框——键盘链主路径）
+    openMenu();
+    const searchInput = document.getElementById("session-search-input") as HTMLInputElement;
+    searchInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    expect(menuEl().hidden).toBe(true);
+    expect(document.activeElement === btn()).toBe(true); // 搜索框 Esc 还焦触发器（#97）
     // 外点收起（菜单与触发钮外任一点）
     openMenu();
     closeMenuByOutsideClick();
@@ -555,9 +571,9 @@ describe("⑧ 数据源复用：外部创建/删除/重命名随目录 watcher �
     const frame = lastFrame()!;
     expect(frame.sessions.map((s) => s.title)).toEqual(["会话 B", "会话 A", "会话 C"]);
     openMenu();
-    expect(itemByTitle("会话 C").querySelector(".session-item-meta")!.textContent).toBe("3 小时前 · 1 条消息"); // 【#108 重锚】
-    // 新会话首见 = 基线（无内容可读），不标未读
-    expect(itemByTitle("会话 C").querySelector(".session-dot")!.classList.contains("session-dot-unread")).toBe(false);
+    expect(itemByTitle("会话 C").querySelector(".session-item-count")!.textContent).toBe("1 条"); // 【批 P13/#208 重锚】trail 条数（次行相对时间随行形态重定退役）
+    // 新会话首见 = 基线（无内容可读），不标未读（徽标面保持零未读）
+    expect(document.getElementById("session-badge")!.hidden).toBe(true);
     closeMenuByOutsideClick();
   });
 
@@ -579,7 +595,7 @@ describe("⑧ 数据源复用：外部创建/删除/重命名随目录 watcher �
     expect(a.path.endsWith("sess-a-renamed.jsonl")).toBe(true);
     // mtime 未变（rename 不触碰内容）→ 不误标未读
     openMenu();
-    expect(itemByTitle("会话 A").querySelector(".session-dot")!.classList.contains("session-dot-unread")).toBe(false);
+    expect(document.getElementById("session-badge")!.classList.contains("session-badge-unread")).toBe(false); // mtime 未变不误标未读（徽标面）
     closeMenuByOutsideClick();
     fs.renameSync(path.join(sessionsDir(), "sess-a-renamed.jsonl"), sessionPathOf("sess-a"));
     await vi.advanceTimersByTimeAsync(2600);
@@ -662,12 +678,21 @@ describe("⑩ 头部下拉 CSS 契约（弹层家族规格 + 状态点 + 徽标 
     return m ? m[0] : "";
   }
 
-  it("弹层家族第五成员：--sd-popover-bg 实色 + --sd-shadow 投影 + 头部向下锚 top calc(100%+4px) + z-index 20", () => {
+  it("【批 P13/#208 重锚】弹层几何：fixed ICB 同宽公式 + y=JS 内联（头部下 4px）+ Pendant 面板规格逐值 + 高 z 档", () => {
     const rule = cssRule(".sessions-menu");
-    expect(rule).toMatch(/background:\s*var\(--sd-popover-bg\)/);
-    expect(rule).toMatch(/box-shadow:\s*var\(--sd-shadow\)/);
-    expect(rule).toMatch(/top:\s*calc\(100% \+ 4px\)/); // 头部向下锚定（底部弹层 bottom 锚镜像变体）
-    expect(rule).toMatch(/z-index:\s*20/);
+    expect(rule).toMatch(/background:\s*var\(--sd-popover-bg\)/); // 家族底面保持
+    expect(rule).toMatch(/box-shadow:\s*var\(--sd-shadow-popover\)/); // Pendant 实测独立档（0 18px 48px 26%）
+    expect(rule).toMatch(/position:\s*fixed/); // ICB 同 containing block（与 #input-area 同公式构造面）
+    expect(rule).toMatch(/width:\s*calc\(min\(100%,\s*var\(--sd-chat-max\)\)\s*-\s*24px\)/); // 同一公式字面
+    expect(rule).toMatch(/max-height:\s*min\(360px,\s*calc\(100vh - 64px\)\)/);
+    expect(rule).toMatch(/overscroll-behavior:\s*contain/);
+    expect(rule).toMatch(/border-radius:\s*var\(--sd-radius-popover\)/); // 12px 档
+    expect(rule).toMatch(/z-index:\s*40/); // 高 z 档（Pendant z-95 同义）
+    // y 锚定机制：开面板 JS 测 #header rect.bottom + 4px（坑册①——y 位置入清单）
+    const sessionsMenuSrc = read("webview/main/sessionsMenu.ts");
+    expect(sessionsMenuSrc).toContain("Math.round(rect.bottom + 4)");
+    // 锚定上下文在位：#header sticky 定位元素（positioned 祖先亲证）
+    expect(cssRule("#header")).toMatch(/position:\s*sticky/);
   });
 
   it("行/状态点/分组/空态样式随迁移保持（密度值 + 选中态 + token 纪律）", () => {
@@ -682,16 +707,14 @@ describe("⑩ 头部下拉 CSS 契约（弹层家族规格 + 状态点 + 徽标 
     expect(executable).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
   });
 
-  it("状态点：运行中脉动（--sd-warning + pulse token 动画）/ 完成未读实心（--sd-accent）；徽标点同色系；门控（【批 M4/#156/#157 重锚】1.4s 收敛 token + reduce 块退役）", () => {
-    // 严格单选择器规则形态（主规则；正向包裹为逐选择器独立块——.usage-bar-fill
-    // 并集锚同口径的镜像：主规则唯一命中）
-    const dotRunning = (css.match(/\.session-dot-running\s*\{[^}]*\}/g) ?? []).join("\n");
+  it("【批 P13/#208 重锚】徽标点同色系 + 行内运行态 spinner（steps(36)）；门控（批 M4/156/157 口径保持——1.4s 收敛 token + reduce 块退役）", () => {
+    // 行级状态点随行形态重定退役——运行态承载 = 行内 spinner + 徽标点脉动（同 keyframes 单源）
     const badgeRunning = (css.match(/\.session-badge-running\s*\{[^}]*\}/g) ?? []).join("\n");
-    expect(dotRunning).toMatch(/background:\s*var\(--sd-warning\)/);
+    expect(css).toMatch(/\.session-item-running \.session-item-spin\s*\{[^}]*animation:\s*sd-spin var\(--sd-motion-spin-cycle\) steps\(36\) infinite/);
+    expect(cssRule(".session-item-spin")).toMatch(/width:\s*9px/); // 9px spinner（Issue 208 明示）
     expect(css).toMatch(/animation:\s*session-dot-pulse var\(--sd-motion-pulse-cycle\)/);
     expect(css).toContain("--sd-motion-pulse-cycle: 1.4s"); // token 零漂移锚
     expect(css).toContain("@keyframes session-dot-pulse");
-    expect(cssRule(".session-dot-unread")).toMatch(/background:\s*var\(--sd-accent\)/);
     expect(badgeRunning).toMatch(/background:\s*var\(--sd-warning\)/);
     expect(css.match(/@media \(prefers-reduced-motion: reduce\)/g) ?? []).toHaveLength(0); // reduce 块退役——门控 = 正向包裹缺位
   });
@@ -710,54 +733,66 @@ describe("⑫ Issue #108 条目布局收口 + 两行卡式结构（min 宽守卫
     return m ? m[0] : "";
   }
 
-  it("两行卡式结构锚（参考对齐）：主行 = 状态点 + 会话名 + 当前 ✓ 同行；次行 = 相对时间 + 消息数", () => {
+  it("【批 P13/#208 重锚】Pendant 行形态锚：main（title-col[标题+工作区] + 步骤预览）+ trail（spinner+条数+✎）；✓/状态点/相对时间次行退役", () => {
     // 状态基线自定（不承前块 ambient 活动态）：首帧数据 + active=sess-b（⑤/⑪ 切换后复位）
     pushFrame(frames()[0].sessions, "sess-b");
     openMenu();
     const b = itemByTitle("会话 B");
-    // 行级两子（dot + main 列）；main 列两行（title-row + meta）——结构升级点
-    expect([...b.children].map((c) => c.className.split(" ")[0])).toEqual(["session-dot", "session-item-main"]);
+    // 行级两子（main 主列 + trail 行尾）；main 列两件（title-col + step）——Issue 208 形态
+    expect([...b.children].map((c) => c.className.split(" ")[0])).toEqual(["session-item-main", "session-item-trail"]);
     const main = b.querySelector(".session-item-main")!;
-    expect([...main.children].map((c) => c.className)).toEqual(["session-item-title-row", "session-item-meta"]);
-    // 主行：会话名 + 当前 ✓ 同行（✓ 不再行级居中跨两行——随主行右侧）
-    const titleRow = main.querySelector(".session-item-title-row")!;
-    expect(titleRow.querySelector(".session-item-title")!.textContent).toBe("会话 B");
-    expect(titleRow.querySelector(".model-item-check")!.textContent).toBe("✓");
-    // 次行：相对时间 + 消息数 muted 小字
-    expect(main.querySelector(".session-item-meta")!.textContent).toBe("2 分钟前 · 1 条消息");
-    // 非当前条目：主行零 ✓（勾选仅当前态）
+    expect([...main.children].map((c) => c.className)).toEqual(["session-item-title-col", "session-item-step"]);
+    // 标题列：会话名 + 工作区次行（config.workspaceLabel 档）
+    const titleCol = main.querySelector(".session-item-title-col")!;
+    expect(titleCol.querySelector(".session-item-title")!.textContent).toBe("会话 B");
+    expect(titleCol.querySelector(".session-item-ws")!.textContent).toBe(path.basename(workDir)); // basename 档（config.workspaceLabel 捕获）
+    // 步骤预览行（末条 user 消息文本——fixture 首条）
+    expect(main.querySelector(".session-item-step")!.textContent).toBe("首条 会话 B");
+    // trail：spinner + 条数 + 行内 ✎（悬停显现）
+    const trail = b.querySelector(".session-item-trail")!;
+    expect(trail.querySelector(".session-item-spin")).not.toBeNull();
+    expect(trail.querySelector(".session-item-count")!.textContent).toBe("1 条");
+    expect(trail.querySelector(".session-item-rename")!.getAttribute("role")).toBe("button");
+    // 当前态承载 = 选中底类（✓ 勾选随行形态重定退役）
+    expect(b.classList.contains("session-item-active")).toBe(true);
     const a = itemByTitle("会话 A");
-    expect(a.querySelector(".session-item-title-row")!.querySelector(".model-item-check")).toBeNull();
+    expect(a.classList.contains("session-item-active")).toBe(false);
     closeMenuByOutsideClick();
   });
 
-  it("min 宽守卫族锚（Issue 108 方案 1——105 双轴守卫同款纪律；jsdom 布局盲区静态兜底）：行/列/主行/次行四级收口", () => {
+  it("min 宽守卫族锚（批 P13 重锚：行/主列/标题列/工作区/步骤预览五级收口——jsdom 布局盲区静态兜底）", () => {
     // 行级：min-width:0 + overflow:hidden（长内容撞不开行盒）
     const item = rule(".session-item");
     expect(item).toMatch(/min-width:\s*0/);
     expect(item).toMatch(/overflow:\s*hidden/);
-    // 列级：min-width:0 + overflow:hidden（title/meta 溢出面归零）
+    // 主列：min-width:0 + overflow:hidden（title-col/step 溢出面归零）
     const main = rule(".session-item-main");
     expect(main).toMatch(/min-width:\s*0/);
     expect(main).toMatch(/overflow:\s*hidden/);
-    // 主行容器：min-width:0（行内 flex 收口）
-    expect(rule(".session-item-title-row")).toMatch(/min-width:\s*0/);
-    // 主行名列：flex:1 + min-width:0 + 截断三件套（长会话名 ellipsis——长名溢出静态锚）
+    // 标题列容器：flex:1 + min-width:0（列内收口）
+    const titleCol = rule(".session-item-title-col");
+    expect(titleCol).toMatch(/flex:\s*1/);
+    expect(titleCol).toMatch(/min-width:\s*0/);
+    // 标题：min-width:0 + 截断三件套（长会话名 ellipsis——长名溢出静态锚）
     const title = rule(".session-item-title");
-    expect(title).toMatch(/flex:\s*1/);
     expect(title).toMatch(/min-width:\s*0/);
     expect(title).toMatch(/overflow:\s*hidden/);
     expect(title).toMatch(/text-overflow:\s*ellipsis/);
     expect(title).toMatch(/white-space:\s*nowrap/);
-    // 次行：截断双件（相对时间 + 消息数超长不撞行）
-    const meta = rule(".session-item-meta");
-    expect(meta).toMatch(/overflow:\s*hidden/);
-    expect(meta).toMatch(/text-overflow:\s*ellipsis/);
+    // 工作区/步骤预览行：截断双件（超长不撞行）+ 步骤预览缩进 15px（Issue 208 明示）
+    expect(rule(".session-item-ws")).toMatch(/text-overflow:\s*ellipsis/);
+    const step = rule(".session-item-step");
+    expect(step).toMatch(/text-overflow:\s*ellipsis/);
+    expect(step).toMatch(/padding-inline-start:\s*15px/);
   });
 
-  it("条目间分隔线锚（两行卡式视觉分层）：.session-item + .session-item border-top --sd-border-subtle", () => {
-    const sep = cssRules.match(/\.session-item \+ \.session-item\s*\{[^}]*\}/) ?? [""];
-    expect(sep[0]).toMatch(/border-top:\s*1px solid var\(--sd-border-subtle\)/);
+  it("【批 P13/#208 重锚】行间分隔线退役（Pendant 实测：组内行零分隔线）+ 分组间分层（margin+padding 5px）+ 新建入口分隔位保持", () => {
+    // 行间分隔线形态退役（负锚：规则零定义——回潮即红）
+    expect(cssRules).not.toMatch(/\.session-item \+ \.session-item\s*\{/);
+    // 分组间分层（.sessions-menu-group + .sessions-menu-group）
+    const group = cssRules.match(/\.sessions-menu-group \+ \.sessions-menu-group\s*\{[^}]*\}/) ?? [""];
+    expect(group[0]).toMatch(/margin-top:\s*5px/);
+    expect(group[0]).toMatch(/padding-top:\s*5px/);
     // 新建入口自带分隔位（殿后动作行——同值域收敛不叠加）
     expect(rule(".session-new-row")).toMatch(/border-top:\s*1px solid var\(--sd-border-subtle\)/);
   });
@@ -770,31 +805,35 @@ describe("⑫ Issue #108 条目布局收口 + 两行卡式结构（min 宽守卫
     expect(cssRules).not.toMatch(/\.session-item-highlight\s*\{[^}]*\}[^{]*\.session-item:hover/);
   });
 
-  it("状态点对齐归族锚（与工具卡状态色系统一——同行首行文字带）：align-self flex-start + 光学居中 margin-top", () => {
-    const dot = rule(".session-dot");
-    expect(dot).toMatch(/align-self:\s*flex-start/);
-    expect(dot).toMatch(/margin-top:\s*5px/);
-    // 既有语义保持（#86 交付面零回退）：运行脉动 --sd-warning / 未读实心 --sd-accent
-    expect((cssRules.match(/\.session-dot-running\s*\{[^}]*\}/g) ?? []).join("\n")).toMatch(/background:\s*var\(--sd-warning\)/);
-    expect(rule(".session-dot-unread")).toMatch(/background:\s*var\(--sd-accent\)/);
+  it("【批 P13/#208 重锚】行级状态点族退役（负锚）+ 徽标点色系保持（#86 交付面零回退：运行脉动 --sd-warning / 未读实心 --sd-accent）", () => {
+    // 行级状态点随行形态重定退役（规则零定义——回潮即红；运行态承载 = 行内 spinner）
+    expect(cssRules).not.toMatch(/\.session-dot\s*\{/);
+    expect(cssRules).not.toMatch(/\.session-dot-running\s*\{/);
+    expect(cssRules).not.toMatch(/\.session-dot-unread\s*\{/);
+    // 徽标点（触发器行）色系保持
+    expect((cssRules.match(/\.session-badge-running\s*\{[^}]*\}/g) ?? []).join("\n")).toMatch(/background:\s*var\(--sd-warning\)/);
+    expect(rule(".session-badge")).toMatch(/background:\s*var\(--sd-accent\)/);
   });
 
-  it("弹层定位祖先联动复核（Issue 108 根因 2——同源① 头部列化后 containing block 不变）：.header-actions 保持 position:relative 且弹层仍殿后挂其内", () => {
-    expect(rule(".header-actions")).toMatch(/position:\s*relative/);
+  it("【批 P13/#208 重锚】弹层锚定面复核：#header 直挂殿后位（fixed ICB 几何——.header-actions 锚随 ☰ 退役）+ #header 定位上下文在位（坑册①）", () => {
+    expect(rule("#header")).toMatch(/position:\s*sticky/); // 定位元素在位（y 测量锚定上下文）
     openMenu();
-    expect(menuEl().parentElement?.className).toBe("header-actions");
+    expect(menuEl().parentElement!.id).toBe("header");
     expect(menuEl()!.parentElement!.lastElementChild).toBe(menuEl()); // 殿后位保持（① 同锚复证）
     closeMenuByOutsideClick();
   });
 
-  it("次行消息数守卫：0 条消息不杜撰段（时间独占次行）；正数条目随首帧计数入行", () => {
-    const base = frames()[0].sessions; // 原始首帧（A=6 分钟前 / B=2 分钟前，各 1 条）
+  it("【批 P13/#208 重锚】trail 条数 + 步骤预览守卫：0 条如实呈现（零杜撰）；步骤预览缺省不造行（字段降级路径）", () => {
+    const base = frames()[0].sessions; // 原始首帧（A/B 各 1 条）
     pushFrame(base.map((s) => ({ ...s, messageCount: 0 })), "sess-b"); // 计数清零帧
     openMenu();
-    expect(itemByTitle("会话 A").querySelector(".session-item-meta")!.textContent).toBe("6 分钟前"); // 0 条无段
-    pushFrame(base, "sess-b"); // 复位（后续块不承污染）
+    expect(itemByTitle("会话 A").querySelector(".session-item-count")!.textContent).toBe("0 条"); // 0 条如实（无消息段面）
+    closeMenuByOutsideClick();
+    // 步骤预览缺省（字段省略——降级路径）：行内不造空行
+    pushFrame(base.map((s) => ({ ...s, stepPreview: undefined })), "sess-b");
     openMenu();
-    expect(itemByTitle("会话 B").querySelector(".session-item-meta")!.textContent).toBe("2 分钟前 · 1 条消息");
+    expect(itemByTitle("会话 A").querySelector(".session-item-step")).toBeNull(); // 缺省不造行
+    pushFrame(base, "sess-b"); // 复位（后续块不承污染）
     closeMenuByOutsideClick();
   });
 });
@@ -835,13 +874,12 @@ describe("⑬ Issue #119 选择器命中面（.session-item 行钮被 .header-ac
   it("挂载 DOM 命中面：> 组合器恒三图标钮；开态行钮 = 后代非子钮（修复前 .header-actions button 几何规则即以此面波及行钮）", () => {
     pushFrame(frames()[0].sessions, "sess-b"); // 状态基线自定（不承前块 ambient 活动态）
     openMenu();
-    expect(items().length).toBe(2); // 行钮在位（后代面真实存在——回归前提）
+    expect(items().length).toBe(2); // 行钮在位（弹层内——不在 .header-actions 域，几何隔离面）
+    // 【批 P13/#208 重锚】两图标钮（☰ 退役）；弹层迁 #header 直挂——行钮脱离 .header-actions 后代域
     const childButtons = [...document.querySelectorAll(".header-actions > button")];
-    expect(childButtons.map((b) => b.id)).toEqual(["btn-sessions", "btn-new", "btn-settings"]);
-    // 后代面 ⊃ 子面：三图标钮 + 两会话行 + 新建入口行（后代形态规则若复活即以此 6 钮命中）
+    expect(childButtons.map((b) => b.id)).toEqual(["btn-new", "btn-settings"]);
     const descendantButtons = [...document.querySelectorAll(".header-actions button")];
-    expect(descendantButtons.length).toBe(childButtons.length + items().length + 1);
-    expect(descendantButtons.filter((b) => b.classList.contains("session-item")).length).toBe(3);
+    expect(descendantButtons.length).toBe(childButtons.length); // 后代面 = 子面（弹层出域——#119 波及面根因不复存）
     closeMenuByOutsideClick();
   });
 });

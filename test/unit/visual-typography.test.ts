@@ -62,6 +62,10 @@ const TYPO_TOKENS = [
   "--sd-font-medium",
   "--sd-letter-spacing",
   "--sd-line-height-body",
+  // 【批 P13/#208】Pendant 实测字面档（会话弹层行形态：580 标题/650 分组标签 + .035em 字距）
+  "--sd-font-title",
+  "--sd-font-label",
+  "--sd-letter-spacing-label",
 ] as const;
 
 /** 提取单条 CSS 规则块（选择器声明域；本文件断言面的选择器首次出现即目标规则）。 */
@@ -118,18 +122,18 @@ describe("Issue #69 ② 五档全量采用（71 处硬编码收敛）", () => {
   it("五档消费算术自洽：xs 17 / sm 37 / md 19 / lg 1 / xl 1 = 75（【批 M3b 重锚（TASK-077）】sm 36→37 + md 18→19：图省略占位 + 未知工具富渲染输出域；【批 M1 重锚（TASK-074）】xs 16→17：132 不可用置顶警示行 .model-item-warn font-size xs +1；#73 头部钮 SVG 化：字符钮 font-size 面退役，xl 消费 2→1；#78 模型行元信息 chip 新增 xs 一处；TASK-056 #89：组头计数徽标 xs +1 + 总耗时/展开段 sm +2；TASK-057 #85：插话自绘行 .send-mode-item md +1 + .send-mode-item-desc xs +1；【#86 重锚】#session-sidebar-title 随侧栏整体退役 sm -1（37→36）；【Issue #106 重锚】代码文本面 mono 改道 md -3（21→18）；【#107 重锚】.status-line 规则随状态行整行退役 sm -1（36→35）；【#110 重锚】计数徽标 xs 消费随分布 chips 升级迁位：.toolcard-group-count -1 + .toolcard-group-chip/.toolcard-group-icons-more +2（15→16）；【#125 重锚】sm 35→36：.message-error-hint font-size sm +1）", () => {
     const count = (token: string): number =>
       (componentRules.match(new RegExp(`font-size:\\s*var\\(${token}\\)`, "g")) ?? []).length;
-    expect(count("--sd-font-xs")).toBe(20); // 【批 P2 重锚（TASK-089/#189）】19→20：@file-menu 树目录行展开指示 ::after 字号 xs +1（aria-expanded 三角字形——mono 辅助指示） // 【批 M5 重锚（TASK-079）】17→19：#172 ghost Tab 徽章 + #171 图片占位标记 font-xs +2 // 【批 M1 重锚】16→17：.model-item-warn 警示行字号 xs +1（132）
+    expect(count("--sd-font-xs")).toBe(21); // 【批 P13/#208 重锚】20→21：会话弹层行形态重定——.session-item-meta 次行退役（xs -1）+ .session-group-label xs→sm（650 字重 .035em 字距档）+ 行尾 .session-item-count/.session-item-rename xs +2 + ▾ chevron xs +1 // 【批 P2 重锚（TASK-089/#189）】19→20：@file-menu 树目录行展开指示 ::after 字号 xs +1（aria-expanded 三角字形——mono 辅助指示） // 【批 M5 重锚（TASK-079）】17→19：#172 ghost Tab 徽章 + #171 图片占位标记 font-xs +2 // 【批 M1 重锚】16→17：.model-item-warn 警示行字号 xs +1（132）
     // 【#86 重锚】37 → 36：#session-sidebar-title（会话标题行）随侧栏形态整体退役；
     // 其余 sm 消费面零增减（.session-empty 等迁移面改名不改档）。
     // 【#107 重锚】36 → 35：.status-line（状态行 font-sm 消费）随状态行整行退役。
-    expect(count("--sd-font-sm")).toBe(42); // 【批 P11 重锚（TASK-103）】41→42：.composer-progress-goal 进度行目标胶囊字号 sm +1（#204 ⑤ 浮卡上进度行） // 【批 P6 重锚（TASK-093/#198）】40→41：.usage-run-elapsed 会话轮耗时秒表附段字号 sm +1（与 .toolcard-elapsed / .toolcard-group-elapsed 计时显示族三面同档） // 【批 L 重锚（TASK-081/#175）】39→40：.model-menu-locknote 提示行字号 sm +1（运行中锁定提示行——Issue #175 信令重设计） // 【批 M5 重锚（TASK-079）】37→39：#170 右键菜单分组标签/条目 font-sm +2 // 【#125 重锚】35→36：.message-error-hint font-size sm +1；【批 M3b 重锚（TASK-077）】36→37：.md-img-omitted 图片省略占位字号 sm +1
+    expect(count("--sd-font-sm")).toBe(45); // 【批 P13/#208 重锚】42→45：会话弹层行形态重定——.session-group-label sm +1 + 工作区次行 .session-item-ws + 步骤预览行 .session-item-step sm +2 // 【批 P11 重锚（TASK-103）】41→42：.composer-progress-goal 进度行目标胶囊字号 sm +1（#204 ⑤ 浮卡上进度行） // 【批 P6 重锚（TASK-093/#198）】40→41：.usage-run-elapsed 会话轮耗时秒表附段字号 sm +1（与 .toolcard-elapsed / .toolcard-group-elapsed 计时显示族三面同档） // 【批 L 重锚（TASK-081/#175）】39→40：.model-menu-locknote 提示行字号 sm +1（运行中锁定提示行——Issue #175 信令重设计） // 【批 M5 重锚（TASK-079）】37→39：#170 右键菜单分组标签/条目 font-sm +2 // 【#125 重锚】35→36：.message-error-hint font-size sm +1；【批 M3b 重锚（TASK-077）】36→37：.md-img-omitted 图片省略占位字号 sm +1
     // 【#86 重锚】22 → 21：#session-sidebar-toggle（折叠钮）随侧栏形态整体退役；
     // .session-item 迁移面改名不改档（md 消费保持）。
     // 【Issue #106 重锚】21 → 18：三处代码文本面 mono 载体（.md pre.code-block 组块/
     // .toolcard-diff/.shell-result-output）font-size 由 --sd-font-md 直引改道
     // --sd-font-mono-size（代码字号独立可控——null 默认同值，渲染零漂移）；设置屏
     // stepper 控件（.settings-stepper-btn/.settings-stepper-input）为 UI 控件面保持 md 档。
-    expect(count("--sd-font-md")).toBe(20); // 【批 P11 重锚（TASK-103）】19→20：.composer-progress-work 进度行动词短语字号 md +1（#204 ⑤） // 【批 M3b 重锚（TASK-077）】18→19：.toolcard-output-md 未知工具富渲染输出域字号 md +1
+    expect(count("--sd-font-md")).toBe(22); // 【批 P13/#208 重锚】20→22：会话弹层搜索行（.session-search-icon/.session-search-input md +2——Pendant .sp-search 实测口径） // 【批 P11 重锚（TASK-103）】19→20：.composer-progress-work 进度行动词短语字号 md +1（#204 ⑤） // 【批 M3b 重锚（TASK-077）】18→19：.toolcard-output-md 未知工具富渲染输出域字号 md +1
     // 【批 M2 重锚（TASK-075 #141）】lg 1→2：.provider-icon-letter 首字母兜底字号走基号档
     // （与品牌 glyph 13 视口同档——Issue #142 尺寸口径收敛面；测试侧字面量 13 锚在
     // provider-icon-chain.test.ts 三消费位 width 断言）。
@@ -177,7 +181,7 @@ describe("Issue #69 ③ 字重两档语义 + 正文行高字面锚", () => {
     // （.queue-item-text/.draft-item-text）；正文与描述文本保持 400（层级靠字重差）。
     // 【#116 重锚】9 → 10：#btn-compact 迁卡改版带文字标签（次级钮文本档入族——
     // 旁挂图标单源时代零 font-weight 面，迁卡整宽动作行文字面与 .model-selector 钮文本同类）。
-    expect(medium.length).toBe(10);
+    expect(medium.length).toBe(11); // 【批 P13/#208 重锚】10→11：会话弹层行形态重定——.session-item-title 580 字面（Pendant 实测档）退役 medium -1 + .session-item-ws/.session-item-step medium +2
   });
 
   it("正文行高 + 字距 .01em 双联于 .message-body（正文可读性载体；行高档值【批 P10/#209 重锚】1.7 → 1.55）", () => {
@@ -244,12 +248,12 @@ describe("Issue #87 ③ 字距铺开（小字号标签面 ≥8 处——Issue �
     // 零文本面）；【#110 重锚】.toolcard-group-count → .toolcard-group-chip 承接（分布 chips
     // 迁位非回退），下限锚不动。
     expect(refs.length).toBeGreaterThanOrEqual(8); // Issue 下限锚
-    expect(refs.length).toBe(12); // 精确现值锚（回退即红）
+    expect(refs.length).toBe(11); // 【批 P13/#208 重锚】12→11：会话弹层行形态重定——.session-item-meta 退役（-1，工作区次行 .session-item-ws 承接 +1）+ .session-group-label 改道 --sd-letter-spacing-label（Pendant 实测 .035em 档——批 P13 新 token，非铺开面回退）
   });
 
   it("微标签代表面逐规则锚（时间戳/会话次行/节标签/徽标四类代表；【#107 重锚】状态行代表位随载体退役 → .session-item-meta 同档小字面承接）", () => {
     expect(cssRule(".message-time")).toMatch(/letter-spacing:\s*var\(--sd-letter-spacing\)/);
-    expect(cssRule(".session-item-meta")).toMatch(/letter-spacing:\s*var\(--sd-letter-spacing\)/);
+    expect(cssRule(".session-item-ws")).toMatch(/letter-spacing:\s*var\(--sd-letter-spacing\)/); // 【批 P13/#208 重锚】会话次行载体迁移（.session-item-meta 随行形态重定退役 → 工作区次行 .session-item-ws 同档小字面承接）
     expect(cssRule(".toolcard-section-label")).toMatch(/letter-spacing:\s*var\(--sd-letter-spacing\)/);
     expect(cssRule(".model-item-chip")).toMatch(/letter-spacing:\s*var\(--sd-letter-spacing\)/);
   });
@@ -286,13 +290,13 @@ describe("Issue #87 ④ UI 行高分档（--sd-leading-ui 1.4 / --sd-leading-com
 
 describe("Issue #87 ⑤ UI 字重 500 铺开（上面 ③ 域重锚承接：9 处）", () => {
   it("UI 控件族铺开面逐规则代表锚（菜单行名/条目名/钮文本/chip 文本四类代表）+ 计数 9", () => {
-    expect(cssRule(".session-item-title")).toMatch(/font-weight:\s*var\(--sd-font-medium\)/);
+    expect(cssRule(".session-item-title")).toMatch(/font-weight:\s*var\(--sd-font-title\)/); // 【批 P13/#208 重锚】条目名 580 实测档（--sd-font-title token 承载）
     expect(cssRule(".send-mode-item-label")).toMatch(/font-weight:\s*var\(--sd-font-medium\)/);
     expect(cssRule(".model-selector")).toMatch(/font-weight:\s*var\(--sd-font-medium\)/);
     expect(cssRule(".att-chip")).toMatch(/font-weight:\s*var\(--sd-font-medium\)/);
     expect(cssRule("#btn-compact")).toMatch(/font-weight:\s*var\(--sd-font-medium\)/); // 【#116】迁卡钮文本代表
     const medium = componentRules.match(/font-weight:\s*var\(--sd-font-medium\)/g) ?? [];
-    expect(medium.length).toBe(10); // 精确计数（1 + 8 重锚 +【#116】迁卡压缩钮 +1，见 ③ 域注记）
+    expect(medium.length).toBe(11); // 【批 P13/#208 重锚】10→11：会话弹层行形态重定——.session-item-title 580 字面（Pendant 实测档）退役 medium -1 + .session-item-ws/.session-item-step medium +2 // 精确计数（1 + 8 重锚 +【#116】迁卡压缩钮 +1，见 ③ 域注记）
     // 正文与描述文本保持 400：无新增裸 font-weight 数字（白名单域外清零保持）
     expect(componentRules).not.toMatch(/font-weight:\s*\d+/);
   });

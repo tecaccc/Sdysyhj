@@ -69,7 +69,7 @@ describe("Issue 186 ① 形状统一：全交互面 border-radius 值域断言�
     for (const decl of radii) {
       const value = decl.replace(/^border(?:-(?:top|right|bottom|left))?-radius:\s*/, "").replace(/;$/, "").trim();
       expect(
-        ["var(--sd-radius-sm)", "var(--sd-radius)", "var(--sd-radius-lg)", "var(--sd-radius-code)", "50%", "999px", "var(--sd-radius-card)", "var(--sd-radius-card) var(--sd-radius-card) 0 0", "var(--sd-radius-code) var(--sd-radius-code) 0 0"], // 【批 P11】#input-area 地面上沿多值字面（#204 卡圆角地面形态） // 【批 P11/#205/#206 重锚】三值扩容：999px 胶囊全圆回潮（#205 统一胶囊字面）/ var(--sd-radius-card) 卡面 14px 新档（#205 方案 1）
+        ["var(--sd-radius-sm)", "var(--sd-radius)", "var(--sd-radius-lg)", "var(--sd-radius-code)", "50%", "999px", "var(--sd-radius-card)", "var(--sd-radius-card) var(--sd-radius-card) 0 0", "var(--sd-radius-code) var(--sd-radius-code) 0 0", "var(--sd-radius-popover)"], // 【批 P13/#208 入册】会话弹层 12px 档（Pendant 实测 radius(6)+6——第六合法档随批入册）// 【批 P11】#input-area 地面上沿多值字面（#204 卡圆角地面形态） // 【批 P11/#205/#206 重锚】三值扩容：999px 胶囊全圆回潮（#205 统一胶囊字面）/ var(--sd-radius-card) 卡面 14px 新档（#205 方案 1）
         `非法圆角值「${value}」（值域断言：Issue #186 验收标准 ①）`,
       ).toContain(value);
     }
@@ -93,8 +93,8 @@ describe("Issue 186 ① 形状统一：全交互面 border-radius 值域断言�
     }
   });
 
-  it("唯二例外口径：状态点/徽标 6/8px 圆点 50% 保留（.session-dot + .session-badge）", () => {
-    expect(cssRule(".session-dot")).toMatch(/border-radius:\s*50%/);
+  it("唯二例外口径：状态点/徽标 6/8px 圆点 50% 保留（【批 P13/#208 重锚】.session-dot 随行形态重定退役 → .session-item-spin 承接 + .session-badge）", () => {
+    expect(cssRule(".session-item-spin")).toMatch(/border-radius:\s*50%/); // 运行态 spinner 9px 圆（#208）
     expect(cssRule(".session-badge")).toMatch(/border-radius:\s*50%/);
     // 【批 P11/#206 重锚】50% 圆四处：状态点/徽标两面 + #btn-send 盘圆（盘形态恢复——
     // #186 值域随 #206 翻案）+ .composer-progress-spin 进度环（#204 ⑤）；第五处即越权扩散

@@ -40,7 +40,10 @@ function cssRule(selector: string): string {
 /** 弹层家族规则清单（#file-menu 复用 .cmd-menu 不单列——载体断言见 ② 末用例）。
  * 【#86 重锚】四 → 五：.sessions-menu 入族（会话头部下拉——头部向下锚定 top calc(100%+4px)
  * 变体：底部弹层 bottom 锚的镜像，背景/投影/border-strong/z-index 家族口径全量复用）。 */
-const POPOVER_RULES = [".cmd-menu", ".model-menu", ".usage-card", ".send-mode-menu", ".sessions-menu"] as const;
+// 【批 P13/#208 重锚】.sessions-menu 投影改独立档 --sd-shadow-popover（Pendant 实测 0 18px 48px 26%——
+// 与输入卡同宽后的重量级对齐）——出 --sd-shadow 统一锄域（本循环体），背景锄域保持（下同）。
+const POPOVER_RULES = [".cmd-menu", ".model-menu", ".usage-card", ".send-mode-menu"] as const;
+const POPOVER_BG_RULES = [...POPOVER_RULES, ".sessions-menu"] as const;
 /** 底部锚定子集（输入区向上展开四弹层——头部向下锚定的 .sessions-menu 除外）。 */
 const BOTTOM_ANCHORED = [".cmd-menu", ".model-menu", ".usage-card", ".send-mode-menu"] as const;
 
@@ -65,8 +68,8 @@ describe("Issue #84 ① --sd-popover-bg token 锚（定义恰一处 + fallback �
 });
 
 describe("Issue #84 ② 弹层归位（background 统一 --sd-popover-bg；--sd-surface 引用清零）", () => {
-  it("五弹层规则 background 均引 --sd-popover-bg（家族一致且永不透明；【#86】.sessions-menu 入族第五面）", () => {
-    for (const selector of POPOVER_RULES) {
+  it("五弹层规则 background 均引 --sd-popover-bg（家族一致且永不透明；【#86】.sessions-menu 入族第五面；【批 P13】投影分档但底面同族——POPOVER_BG_RULES 域）", () => {
+    for (const selector of POPOVER_BG_RULES) {
       const rule = cssRule(selector);
       expect(rule, `${selector} 规则缺失`).not.toBe("");
       expect(rule, `${selector} background 未归位 --sd-popover-bg`).toMatch(/background:\s*var\(--sd-popover-bg\)/);
@@ -74,7 +77,7 @@ describe("Issue #84 ② 弹层归位（background 统一 --sd-popover-bg；--sd-
   });
 
   it("五弹层规则 --sd-surface 引用清零（transparent 兜底回退即红）", () => {
-    for (const selector of POPOVER_RULES) {
+    for (const selector of POPOVER_BG_RULES) {
       expect(cssRule(selector), `${selector} 弹层不得回退 --sd-surface（transparent 兜底根因面）`).not.toMatch(
         /var\(--sd-surface\)/,
       );
@@ -89,15 +92,13 @@ describe("Issue #84 ② 弹层归位（background 统一 --sd-popover-bg；--sd-
 });
 
 describe("Issue #84 ③ 投影口径锚（弹层家族统一 --sd-shadow；B-⑧ 冻结例外取消）", () => {
-  it("五弹层规则 box-shadow 统一 var(--sd-shadow)（含 usage-card 补投影——border-strong 分层例外退役）", () => {
+  it("四弹层规则 box-shadow 统一 var(--sd-shadow)（含 usage-card 补投影——border-strong 分层例外退役；【批 P13/#208 重锚】.sessions-menu 出族改独立档 --sd-shadow-popover——Pendant 实测 0 18px 48px 26%，design-tokens/file-menu 双锄同锚）", () => {
     for (const selector of POPOVER_RULES) {
       expect(cssRule(selector), `${selector} 投影未统一 --sd-shadow`).toMatch(/box-shadow:\s*var\(--sd-shadow\)/);
     }
-    // 家族计数：【#86 重锚】4 → 5（.sessions-menu 入族；#file-menu 复用 .cmd-menu 不新增）
-    // 【批 M5 重锚（TASK-079）】5 → 6：.sd-context-menu 入族（#170 输入框右键上下文菜单
-    // ——fixed 定位坐标锚为族内差异面，投影/背景规格同源）
+    // 家族计数：【批 P13/#208 重锚】7 → 6：.sessions-menu 出族（--sd-shadow-popover 独立档）
     const shadows = css.match(/box-shadow:\s*var\(--sd-shadow\)/g) ?? [];
-    expect(shadows.length).toBe(7); // 【批 P11 重锚】6 → 7：跳底钮浮层 .scroll-bottom-btn.visible 入弹层投影家族（#204 浮卡上方钮——--sd-shadow 同源消费）
+    expect(shadows.length).toBe(6); // 【批 P11 重锚】6 → 7：跳底钮浮层 .scroll-bottom-btn.visible 入弹层投影家族（#204 浮卡上方钮——--sd-shadow 同源消费）
   });
 
   it("弹层投影零硬编码回退（组件规则域 box-shadow 裸值清零——design-tokens 同口径双锄）", () => {
@@ -115,12 +116,16 @@ describe("Issue #84 ④ 边界锚（定位/锚定零触碰 + --sd-surface 本体
     }
   });
 
-  it("【#86 新锚】头部向下锚定变体：.sessions-menu top calc(100%+4px)（头部会话钮向下展开——底部 bottom 锚镜像）+ z-index 20", () => {
+  it("【批 P13/#208 重锚】会话弹层几何变体：position:fixed ICB + 同宽公式（与 #input-area 同 containing block——底部 bottom 锚族的头部镜像）+ 高 z 档 + y 锚定上下文在位（坑册①）", () => {
     const rule = cssRule(".sessions-menu");
-    expect(rule, ".sessions-menu 头部向下锚缺失").toMatch(/top:\s*calc\(100% \+ 4px\)/);
-    expect(rule).toMatch(/z-index:\s*20/);
-    // 锚定上下文在位：.header-actions position:relative（弹层定位祖先——.input-bottom 同构）
-    expect(cssRule(".header-actions")).toMatch(/position:\s*relative/);
+    expect(rule, ".sessions-menu fixed 几何缺失").toMatch(/position:\s*fixed/);
+    expect(rule).toMatch(/left:\s*calc\(50% - \(min\(100%,\s*var\(--sd-chat-max\)\) - 24px\) \/ 2\)/); // 同一公式同列（width 同字面——逐项重合构造面）
+    expect(rule).toMatch(/width:\s*calc\(min\(100%,\s*var\(--sd-chat-max\)\)\s*-\s*24px\)/);
+    expect(rule).toMatch(/z-index:\s*40/); // 高 z 档（Pendant z-95 同义）
+    // y 锚定上下文在位（坑册①：定位祖先亲证——#header position:sticky 定位元素，JS rect.bottom+4px 测量面）
+    expect(cssRule("#header")).toMatch(/position:\s*sticky/);
+    // 弹层家族底面保持（--sd-popover-bg）
+    expect(rule).toMatch(/background:\s*var\(--sd-popover-bg\)/);
   });
 
   it("--sd-surface 本体保留 + 既有非弹层消费不动（token 不孤儿化——.settings-row 既有面）", () => {

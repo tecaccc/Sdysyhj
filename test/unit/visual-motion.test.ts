@@ -192,7 +192,7 @@ describe("Issue #71 ② 过渡 token 化收敛（三处散写归位 + 组件域�
     // move：#session-sidebar ×1 随侧栏退役（#86）——token 同步退役，零悬空引用。
     // Issue #77：#btn-stop 双属性（opacity/background-color）×2 随钮整体退役 5→3
     // （#btn-send 双态切换不新设过渡，display 二选一零渐变面）。
-    expect(fastRefs.length).toBe(3);
+    expect(fastRefs.length).toBe(5); // 【批 P13/#208 重锚】3→5：会话弹层换形——▾ chevron 旋转过渡 + 行尾 trail 悬停显隐过渡（.session-chevron/.session-item-trail——Pendant 交互面，fast 60ms 档入族）
     expect(moveRefs.length).toBe(0);
   });
 });
@@ -342,8 +342,9 @@ describe("Issue #71 ⑤ 动效门控降级（#48 口径 →【批 M4/#157 重锚
     expect(positive).toMatch(/#btn-send\.running:not\(:disabled\) \.btn-send-icon-stop\s*\{[\s\S]*?animation:\s*btn-send-dot-breathe var\(--sd-motion-breathe-cycle\)/); // 【批 P11/#206 重锚】白点呼吸灯：目标收窄盘内停止图标（红盘静止）
     expect(positive).toMatch(/\.stream-cursor\s*\{[\s\S]*?animation:\s*sd-cursor-blink var\(--sd-motion-cursor-cycle\)/);
     expect(positive).toMatch(/\.stream-pulse-dots\s*\{[\s\S]*?animation:\s*stream-pulse var\(--sd-motion-pulse-cycle\)/);
-    expect(positive).toMatch(/\.session-dot-running\s*\{[\s\S]*?animation:\s*session-dot-pulse var\(--sd-motion-pulse-cycle\)/);
+    // 【批 P13/#208 重锚】行级状态点脉动随行形态重定退役（运行态承载 = 行内 spinner）；徽标点脉动保持
     expect(positive).toMatch(/\.session-badge-running\s*\{[\s\S]*?animation:\s*session-dot-pulse var\(--sd-motion-pulse-cycle\)/);
+    expect(positive).toMatch(/\.session-item-running \.session-item-spin\s*\{[\s\S]*?animation:\s*sd-spin var\(--sd-motion-spin-cycle\) steps\(36\) infinite/); // 【批 P13/#208】行内运行态 spinner（steps(36) 步进——Issue 208 明示口径）
     // 【批 M4/#157 重锚】宿主开关第二层：body.sd-motion-off 全动效熄（!important 压过正向块）。
     expect(css).toMatch(/body\.sd-motion-off,\s*\nbody\.sd-motion-off \*\s*\{[\s\S]*?animation:\s*none !important/);
     expect(css).toMatch(/body\.sd-motion-off,\s*\nbody\.sd-motion-off \*\s*\{[\s\S]*?transition:\s*none !important/);

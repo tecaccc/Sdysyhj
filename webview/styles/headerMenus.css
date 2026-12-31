@@ -1,11 +1,15 @@
-/* ---------- 会话头部下拉（Issue #86：#session-sidebar 侧栏整体退役，导航收敛头部） ----------
-   形态学迭代：窄宿主（300px 级）220px 侧栏占比过高，人类实际使用否决——侧栏/折叠图标条/
-   420px 断点种子全退役，#app-shell 单列回归（#chat-main 独占）。会话导航 = 头部会话钮 +
-   #sessions-menu 弹层（弹层家族规格：--sd-popover-bg 实色 / --sd-shadow 投影 / 头部向下
-   锚 top: calc(100%+4px)——底部弹层 bottom 锚的镜像变体 / #82 [hidden] 守卫）；条目 =
-   名称 + 相对时间 + 状态点（运行中脉动/完成未读实心）+ 当前态 ✓；运行中置顶分组 + 新建
-   入口殿后。会话钮徽标点 = 侧栏常驻状态点的可见性补偿（运行中脉动/未读实心，计数入
-   aria-label——main.ts 联动）。全部着色走 --sd-* token。 */
+/* ---------- 会话头部弹层（Issue 208 批 P13：入口迁会话名称 + 弹层与输入列同宽） ----------
+   #session-trigger = 名称 + ▾ + 徽标点（Pendant 胶囊口径，人类明示；☰ #btn-sessions 退役
+   ——头部 = 名称触发器 + ✚ 新建 + ⚙ 设置两钮）；弹层几何 = position:fixed（Pendant z-95
+   同构高 z 档）与底部输入卡 #input-area 同 ICB containing block 同一公式 width/
+   calc(min(100%, --sd-chat-max) - 24px)（窄/宽双口径逐项重合由构造保证）；居中平移不走
+   transform（弹层家族出入场动效 sd-motion-in/out 的 transform 声明与 translateX(-50%)
+   同属性互斥——margin-left 面等价居中：50% − min/2 + 12px ≡ translateX(-50%) 同值域）；
+   y = 开面板 JS 测 #header（sticky 定位祖先——坑册①亲证在位）rect.bottom + 4px 内联定位
+   （sessionsMenu.ts positionSessionsMenu）；面板规格 = Pendant 实测（radius 12 /
+   max-height min(360px,100vh-64px) / 影 0 18px 48px 26% / overscroll contain）；行形态 =
+   标题 + 工作区次行 + 步骤预览行 + trail 悬停动作 + 运行 spinner；时间分组由 modifiedAt
+   派生；徽标点 = #86 载体迁名称触发器行（运行中脉动/未读实心，计数入 aria-label）。 */
 
 #app-shell {
   display: flex;
@@ -48,20 +52,53 @@
   flex-direction: column;
 }
 
-/* Issue #86：会话钮（#73 图标钮规格成员——.header-actions button 28×28 共用规则承载外观；
-   此处仅定位上下文：徽标点绝对定位于钮右上角）。 */
-#btn-sessions {
-  position: relative;
+/* Issue 208（批 P13）：会话名称触发器（入口迁移——名称 + ▾ + 徽标点；role=button/
+   tabindex=0 键盘等价，aria-expanded 随开合同步）。flex:1 1 auto 占据行内主列
+   （.header-actions 弹性收缩让位——与旧 ☰ 钮时代布局零冲突）。 */
+#session-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: 1 1 auto;
+  cursor: pointer;
+  user-select: none;
 }
 
-/* 会话钮徽标点（Issue #86 状态点可见性补偿）：6px 圆点，右上角 3px 偏移；运行中脉动
-   （--sd-warning）/ 完成未读实心（--sd-accent），运行优先单点呈现（计数入 aria-label）。 */
+/* hover 下划线保持（#session-name 段 messages.css 零触碰域既有规则随迁本域；触发器
+   全域 hover（含 ▾/徽标位）均点亮下划线）。 */
+#session-trigger:hover .session-name {
+  text-decoration: underline;
+}
+
+#session-trigger:focus-visible {
+  outline: 1px solid color-mix(in srgb, var(--sd-fg) 40%, transparent);
+  outline-offset: 2px;
+  border-radius: var(--sd-radius-sm);
+}
+
+/* ▾ chevron：开合旋转（aria-expanded 状态驱动——旋转 + fg 提亮）。 */
+.session-chevron {
+  color: var(--sd-fg-muted);
+  /* ▾ 字形档：Pendant 实测 9px ≈ xs 档（10px）——组件域零裸 px 字号纪律（visual-typography
+     哨兵）取 token 档。 */
+  font-size: var(--sd-font-xs);
+  flex: none;
+  transition: transform var(--sd-transition-fast) var(--sd-ease-out);
+}
+
+#session-trigger[aria-expanded="true"] .session-chevron {
+  transform: rotate(180deg);
+  color: var(--sd-fg);
+}
+
+/* 徽标点（#86 载体迁名称触发器行——触发器行内尾位 flex 成员）：6px 圆点，运行中脉动
+   （--sd-warning）/ 完成未读实心（--sd-accent），运行优先单点呈现（计数入触发器
+   aria-label——不打开弹层也能感知）。 */
 .session-badge {
-  position: absolute;
-  top: 3px;
-  right: 3px;
   width: 6px;
   height: 6px;
+  flex: none;
   border-radius: 50%;
   background: var(--sd-accent);
   pointer-events: none;
@@ -78,20 +115,69 @@
   }
 }
 
-/* 会话列表面板（弹层家族第五成员——#84 单一真源消费面；头部向下锚定变体）。 */
+/* 会话列表面板（Issue 208：弹层与底部输入卡同源同宽——position:fixed ICB 同 containing
+   block；头部向下锚定变体（y = JS 内联 top，坑册①入验证清单）；【批 P13】投影独立档
+   --sd-shadow-popover（Pendant 实测 0 18px 48px 26%）；#82 [hidden] 守卫（本规则零
+   display 声明——UA 隐藏链保持）。 */
 .sessions-menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  min-width: 240px;
-  max-width: 100%;
-  max-height: 320px;
+  position: fixed;
+  top: 4px; /* 兜底基态（JS 到位前）；开面板必覆写（positionSessionsMenu 单源） */
+  /* 居中定位面（transform 让位动效族 sd-motion-in/out——left 直接解析：50% − 卡宽/2 ≡
+     输入卡 left:50% + translateX(-50%) 同值域（卡宽 = 同一公式 width）；同一公式同列
+     双口径逐项重合的构造面）。 */
+  left: calc(50% - (min(100%, var(--sd-chat-max)) - 24px) / 2);
+  width: calc(min(100%, var(--sd-chat-max)) - 24px);
+  max-height: min(360px, calc(100vh - 64px));
   overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--sd-popover-bg);
   border: 1px solid var(--sd-border-strong);
-  border-radius: var(--sd-radius-sm);
-  box-shadow: var(--sd-shadow);
-  z-index: 20;
+  border-radius: var(--sd-radius-popover);
+  box-shadow: var(--sd-shadow-popover);
+  z-index: 40; /* 高 z 档（Pendant z-95 同义；#header z30 层叠上下文内） */
+  padding: var(--sd-space-sm); /* Pendant 实测 8px = sm 档（裸档值清零哨兵——token 承载） */
+}
+
+/* 顶部搜索行（Issue 208 Pendant 实测：透明边框 hover 显填充；flex 行 = ⌕ 图标 +
+   输入框（即时过滤——CommandMenuState 查询面）。 */
+.session-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0 0 6px;
+  padding: 5px var(--sd-space-sm); /* Pendant 实测 5px 8px（8 = sm 档 token 承载） */
+  border: 1px solid transparent;
+  border-radius: var(--sd-radius);
+  background: transparent;
+  color: var(--sd-fg-muted);
+}
+
+.session-search:hover {
+  background: var(--sd-hover-fill);
+  color: var(--sd-fg);
+}
+
+.session-search:focus-within {
+  color: var(--sd-fg);
+}
+
+.session-search-icon {
+  flex: none;
+  font-size: var(--sd-font-md);
+}
+
+.session-search-input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: inherit;
+  font: inherit;
+  font-size: var(--sd-font-md);
+  padding: 0;
 }
 
 .session-item {
@@ -118,11 +204,8 @@
   border-radius: var(--sd-radius-sm);
 }
 
-/* Issue 108 条目间分隔线（border-subtle）：两行卡式结构的视觉分层（分组标签/新建入口
-   自带分隔位不叠加——新建入口 .session-new-row 既有 border-top 同值域收敛）。 */
-.session-item + .session-item {
-  border-top: 1px solid var(--sd-border-subtle);
-}
+/* Issue 108 条目间分隔线 → Issue 208 形态重定退役：行间零分隔线（Pendant 实测——
+   分组间 margin/padding 分层承接，组内行仅 hover/选中底分层）；新建入口自带分隔位保持。 */
 
 .session-item:hover,
 .session-item-highlight {
@@ -138,42 +221,128 @@
 .session-item-main {
   flex: 1;
   min-width: 0;
-  /* Issue 108：列级收口（title 行/meta 行溢出面归零——meta 超长截断不撞开行盒）。 */
+  /* Issue 108：列级收口（溢出面归零）→ Issue 208 形态重定：三行主列（title-col +
+     步骤预览）间距 2px（Pendant 实测 .sp-main gap 2）。 */
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  /* Issue 208：Pendant 实测 .sp-main gap 2——密度归一 1px（title-col gap 1 同档；
+     白名单 2px 域外字面纪律，微差留痕 TASK-105 §1）。 */
   gap: 1px;
 }
 
-/* Issue 108 两行卡式主行（参考对齐）：状态点 + 会话名 ellipsis + 当前 ✓ 同行——
-   行内 flex 收口守卫族与外层同款（min-width:0）。 */
-.session-item-title-row {
+/* Issue 208：标题列（column gap 1——Pendant 实测 .sp-title；标题 580 字重 lh 1.3 +
+   工作区次行 small muted 500）。 */
+.session-item-title-col {
   display: flex;
-  align-items: center;
-  gap: 6px;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1;
   min-width: 0;
 }
 
 .session-item-title {
-  /* Issue #87 ⑤：列表条目名 UI 字重 500（与正文 400 形成层级）。 */
-  font-weight: var(--sd-font-medium);
-  /* Issue 108：主行名列收口（flex:1 + min-width:0 + 三件套——长会话名截断不撞行）。 */
-  flex: 1;
+  /* Issue 208：标题字重 580（Pendant 实测 580 档——token 化承载：--sd-font-title，
+     组件域零裸字重纪律保持）；行高 1.3（标题紧凑档）。 */
+  font-weight: var(--sd-font-title);
+  line-height: 1.3;
+  /* Issue 108：主行名列收口（min-width:0 + 三件套——长会话名截断不撞行）。 */
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.session-item-meta {
-  font-size: var(--sd-font-xs);
+/* 工作区次行（Issue 208：config.workspaceLabel 档——muted 小字 500）。 */
+.session-item-ws {
   color: var(--sd-fg-muted);
-  white-space: nowrap;
-  /* Issue 108：次行收口（相对时间 + 消息数——超长截断不撞开行盒）。 */
+  font-size: var(--sd-font-sm);
+  font-weight: var(--sd-font-medium);
+  /* 87 ③：小字号标签面字距收紧（.session-item-meta 退役承接——铺开面等价）。 */
+  letter-spacing: var(--sd-letter-spacing);
+  line-height: 1.2;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-  /* Issue #87 ③：小字号标签面字距收紧（时间戳面）。 */
-  letter-spacing: var(--sd-letter-spacing);
+  white-space: nowrap;
+}
+
+/* 步骤预览行（Issue 208：末条 user 消息截断文本——缩进 15px + ellipsis；muted 小字）。 */
+.session-item-step {
+  color: var(--sd-fg-muted);
+  font-size: var(--sd-font-sm);
+  font-weight: var(--sd-font-medium);
+  line-height: 1.2;
+  padding-inline-start: 15px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 行尾 trail（Issue 208：spinner + 条数 + ✎ 悬停显现——基态 opacity 0 →
+   hover/键盘高亮/激活三态 1（键盘高亮 = hover 等价面，#97 焦点链可达）。 */
+.session-item-trail {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sd-space-xs); /* Pendant 实测 4px = xs 档（token 承载） */
+  opacity: 0;
+  transition: opacity var(--sd-transition-fast) var(--sd-ease-out);
+}
+
+.session-item:hover .session-item-trail,
+.session-item-highlight .session-item-trail,
+.session-item-active .session-item-trail {
+  opacity: 1;
+}
+
+/* 运行态 9px spinner（Issue 208：steps(36) 步进——sd-spin 键名单源复用（messages.css），
+   时序函数为会话行专属口径；静态面独立于媒体包裹（157：关动效时静态环在位）。 */
+.session-item-spin {
+  width: 9px;
+  height: 9px;
+  flex: none;
+  border: 1.5px solid color-mix(in srgb, currentColor 35%, transparent);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  color: var(--sd-fg);
+  display: none;
+}
+
+.session-item-running .session-item-spin {
+  display: inline-block;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .session-item-running .session-item-spin {
+    animation: sd-spin var(--sd-motion-spin-cycle) steps(36) infinite;
+  }
+}
+
+/* 条数（trail 静态成员——muted 小字）。 */
+.session-item-count {
+  font-size: var(--sd-font-xs);
+  color: var(--sd-fg-muted);
+}
+
+/* 行内 ✎ 重命名（Issue 208：span[role=button] 载体不嵌套交互元素——.model-item-pin
+   同构；行尾动作位 18×18）。 */
+.session-item-rename {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--sd-radius-sm);
+  color: var(--sd-fg-muted);
+  font-size: var(--sd-font-xs);
+  cursor: pointer;
+}
+
+.session-item-rename:hover {
+  color: var(--sd-fg);
+  background: var(--sd-hover-fill);
 }
 
 /* 新建入口（Issue #86：面板内新建——殿后分隔位，#btn-new 同源 click 路径）。 */
@@ -188,31 +357,9 @@
   font-weight: var(--sd-font-medium);
 }
 
-/* 状态点：默认空心环；运行中脉动；完成未读实心。
-   Issue 108 对齐归族（与工具卡状态色系统一——同行首行文字带）：两行卡式下点随主行——
-   align-self:flex-start + margin-top 光学居中（title 行盒 ≈ 17px（md 12px × 1.45 紧凑档），
-   (17−8)/2 ≈ 4.7 → 取 5px；行级 align-items:center 遂行覆盖）。 */
-.session-dot {
-  width: 8px;
-  height: 8px;
-  flex-shrink: 0;
-  align-self: flex-start;
-  margin-top: 5px;
-  border-radius: 50%;
-  background: transparent;
-  border: 1px solid var(--sd-fg-faint);
-}
-
-.session-dot-running {
-  border: none;
-  background: var(--sd-warning);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .session-dot-running {
-    animation: session-dot-pulse var(--sd-motion-pulse-cycle) ease-in-out infinite;
-  }
-}
+/* 状态点族 → Issue 208 形态重定退役（行级状态点随两行卡式退役——运行态承载迁行内
+   spinner + 徽标点）；@keyframes session-dot-pulse 保持（徽标点脉动单源——
+   .session-badge-running 消费面在位）。 */
 
 @keyframes session-dot-pulse {
   0%,
@@ -225,18 +372,22 @@
   }
 }
 
-.session-dot-unread {
-  border: none;
-  background: var(--sd-accent);
+/* 分组标签（Issue 208：时间分组/运行中组共用——小字 650 字重 + .035em 字距，
+   Pendant 实测 .sp-group-label 口径）。 */
+.session-group-label {
+  font-size: var(--sd-font-sm);
+  color: var(--sd-fg-muted);
+  padding: var(--sd-space-xs) 10px 6px; /* Pendant 实测 3px 10px 6px（3px 档系化 xs=4——裸档值清零哨兵，微差留痕） */
+  user-select: none;
+  /* Issue 208：650 字重 + .035em 字距（Pendant 实测——token 化承载，组件域零裸字面纪律） */
+  font-weight: var(--sd-font-label);
+  letter-spacing: var(--sd-letter-spacing-label);
 }
 
-.session-group-label {
-  font-size: var(--sd-font-xs);
-  color: var(--sd-fg-muted);
-  padding: var(--sd-space-xs) var(--sd-space-sm) var(--sd-space-xs);
-  user-select: none;
-  /* Issue #87 ③：小字号标签面字距收紧（节标签面）。 */
-  letter-spacing: var(--sd-letter-spacing);
+/* 分组间分层（Pendant 实测 .sp-group + .sp-group：margin+padding 5px）。 */
+.sessions-menu-group + .sessions-menu-group {
+  margin-top: 5px;
+  padding-top: 5px;
 }
 
 .session-empty {

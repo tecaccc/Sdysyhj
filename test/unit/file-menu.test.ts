@@ -558,7 +558,7 @@ describe("Issue #76 ⑥ 协议改造（追加式恰两条新成员 + QuickPick �
     // 【#86 重锄归因】.sessions-menu 入族第五成员，投影计数 4 → 5（同上双锄口径）。
     // 【批 M5 重锄归因】.sd-context-menu 入族第六成员（#170 右键上下文菜单——弹层家族
     // 规格复用同锚；#file-menu 载体零新增语义不变）。
-    expect(shadows.length).toBe(7); // 【批 P11 重锚】6 → 7：跳底钮浮层 .scroll-bottom-btn.visible 入弹层投影家族（#204 浮卡上方钮——--sd-shadow 同源消费） // .cmd-menu（含 #file-menu 复用）/ .model-menu / .usage-card / .send-mode-menu / .sessions-menu / .sd-context-menu
+    expect(shadows.length).toBe(6); // 【批 P13/#208 重锚】7 → 6：.sessions-menu 投影改独立档 --sd-shadow-popover（design-tokens 同锚双锄）
     // 壳锚（降级注记面）：弹层贴壳（#file-menu 在 #input-shell 内）
     expect(fileMenuEl().parentElement?.id).toBe("input-shell");
     expect(document.querySelector("#input-toolbar #file-menu")).toBeNull(); // 【批 P11/#205 重锚】#input-bottom 退役 → .input-toolbar（file-menu 锚 = .input-shell 内 cmd-menu 前）

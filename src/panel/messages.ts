@@ -115,6 +115,10 @@ export interface SessionSidebarItem {
   title: string;
   modifiedAt: number;
   messageCount: number;
+  /** Issue #208（批 P13）：步骤预览行文本（该会话最后一条用户消息截断——宿主侧尾读供给；
+   *  无 user 消息/读失败降级省略。字段级增量：union 成员计数不变[protocol-members 门禁]，
+   *  config.locale 成员扩字段先例同族）。 */
+  stepPreview?: string;
 }
 
 // ---------- Issue #59：内置设置屏（settings 读写协议恰四条新成员 + 共享类型） ----------

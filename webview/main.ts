@@ -42,7 +42,7 @@ import {
   setSettingsStatus,
   settingsRouteActive,
 } from "./main/settingsScreen";
-import { applySessionsSnapshot, renderSessions } from "./main/sessionsMenu";
+import { applySessionsSnapshot, applySessionsWorkspaceLabel, renderSessions } from "./main/sessionsMenu";
 import { applyModelMenuRunState, applyModelsList, applyModelPinResult, applyPinnedModelsConfig, handleModelMenuDismiss } from "./main/modelMenu";
 import { providerIconNodeFromRef } from "./main/providerIconView";
 import {
@@ -1370,7 +1370,8 @@ settingsBtn.addEventListener("click", () => {
   if (settingsRouteActive) exitSettingsRoute();
   else enterSettingsRoute();
 });
-sessionNameEl.addEventListener("click", () => post({ kind: "rename_session" }));
+// 【批 P13/#208】入口迁会话名称触发器：#session-name 直点改名监听退役——重命名唯一入口
+// = 弹层行内 ✎（选中该会话 → rename_session 既有通道；sessionsMenu.ts 承接）。
 // Issue #83：状态行转纯展示——click→switch_model / dblclick→switch_thinking 双监听退役
 // （宿主 QuickPick 路由同步删除，chatPanel case 分支见彼处注记；模型切换行内唯一入口 =
 // 底部模型菜单，命令面板 sdysyhj.switchModel/switchThinking 通道保留——#73 历史钮退役口径同族）。
@@ -2613,6 +2614,8 @@ function handleHostMessage(raw: unknown): void {
     case "config": {
       sendModeEl.value = msg.sendMode;
       refreshSendModeLabel(); // Issue #85：载体标签同步（config 权威快照 → 按钮文案；#48 时代由 select option 原生承接）
+      // 【批 P13/#208】工作区标签捕获（弹层行工作区次行数据源——零新协议，config 既有字段）
+      applySessionsWorkspaceLabel(msg.workspaceLabel);
       // Issue #53 阶段三:粘贴徽标阈值(宿主传入;旧 host 不发 → 默认 15)
       if (typeof msg.pasteBadgeThreshold === "number") pasteBadgeThreshold = msg.pasteBadgeThreshold;
       // Issue #58 B-⑨ 预置 pin：宿主 config 载荷传入（阶段三同构）；旧 host 不发 → 缺省空数组 = 无置顶分组

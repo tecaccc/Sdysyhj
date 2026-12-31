@@ -100,7 +100,7 @@ describe("Issue #73 ① #btn-history 退役（双点零命中；QuickPick 通道
   it("DOM 零存在 + 头部三钮（会话/新建/设置，序 = 会话 → 新建 → 设置；【#86 重锚】两钮 → 三钮：会话钮入首位的头部全局导航区）", () => {
     expect(document.getElementById("btn-history")).toBeNull();
     const buttons = [...document.querySelectorAll(".header-actions button")];
-    expect(buttons.map((b) => b.id)).toEqual(["btn-sessions", "btn-new", "btn-settings"]);
+    expect(buttons.map((b) => b.id)).toEqual(["btn-new", "btn-settings"]); // 【批 P13/#208 重锚】三钮 → 两钮：☰ #btn-sessions 随入口迁会话名称触发器退役（头部 = 名称触发器 + ✚ + ⚙）
   });
 
   it("webview/main.ts 引用同步移除：getElementById/点击监听双点零命中（无死引用悬空面）", () => {
