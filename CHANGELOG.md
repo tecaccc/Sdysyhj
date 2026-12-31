@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.63 — 架构 A 阶段二·协议路由层(#201 批 P8)
+
+- **全量消息 sessionId 路由**(#201):HostToWebview/WebviewToHost 63 处成员扩可选路由字段(成员扩字段形态——config.locale 先例,弃 envelope 包层[全量收发面解包改造 vs 扩字段对旧消费方零破坏];session_reset 既有必填同字段同义零重复)
+- **非活动会话事件聚合**:新协议成员 session_activity(全量替换快照——池内实例内存权威读零 RPC;帧指纹去重零变化零推送[带宽纪律];触发面=非活动事件流入+切换/新建指针迁移含 LRU 驱逐退出帧)
+- **webview 动作路由**:五动作族(prompt/abort/set_model/refresh_session/request_compact)携目标 sessionId→池内实例(含非活动——可对后台会话发动作;未命中回退活动兑底);sessionRoute.ts 新模块最小接线(main.ts 净零 2999→2999,split-guard 守恒)
+- **向下兼容三层**:协议字段可选/宿主缺省归活动(requireRoutedBridge 单源)/webview 未知会话零携带——单实例形态零变化
+- +14 例(红先 4);变异三向红×4+核验自创去重失效红×1;门禁 117 文件 1598 例/48 例/tsc 0/audit 0;协议成员 python 亲数 Host 34/Webview 30
+- 追溯:任务单 TASK-096;核验 report-batchP8-t096 **PASS 无保留**(r46:四验收独立成立+阶段边界[#202 零预埋+池域 diff=0]+三变异复现红输出逐字一致);P-08:pi 1.8.0→1.12.0 既有登记跳变维持上游监视/minimatch override 11.0.31=latest 零落后/audit 0/pi-real-smoke 1/1 绿
+
 ## 0.1.62 — 架构 A 阶段一·桥层多进程池(#200 批 P7)
 
 - **每会话独立 Pi 进程池(Pendant 同构·阶段一)**(#200,人类指令「直接按照 A」):BridgePool 桥层多实例(Map<sessionId,PiBridge>+活动指针)——切换池内会话=指针换向零 RPC 零等待;池外冷启 --session 入池转正;LRU 上限(默认 3,新配置项 sdysyhj.maxSessionProcesses 1~16,重载窗口后生效);旧会话后台继续跑(切换不 abort,run 至自然结束,非活动事件静默);单实例崩溃隔离(crashStreak 实例域);watcher 逐实例化
