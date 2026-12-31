@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.66 — 作曲域三连·悬浮卡化(#204/#205/#206 批 P11)
+
+- **输入区悬浮卡化**(#204,翻案 #115/Pendant 同构):#input-area sticky 全宽 footer → absolute 底锚水平居中,宽 min(100%,--sd-chat-max 900px)-24px(三列同源单源化);ResizeObserver 单源动态让位(卡高→转录 padding-bottom+进度行 bottom 联动,~0.26s 过渡);不透明地面+壳关子开;跳底钮浮卡上方滚离底显形;进度行(spinner+动词+模型胶囊);入场动画(token 化+reduce 包裹);#115/#103 等价性断言在案(恒可见/两列恒宽/滚动条全高)
+- **输入卡视觉语系**(#205):无边框气泡同族派生底(color-mix --sd-card-surface)+--sd-radius-card 14px+柔影+focus 柔焦环;工具条入卡(textarea 下,#input-bottom 独立行退役);控件胶囊全圆 999px/24px/nowrap+模型名 ellipsis;队列/草稿顶帽连体(同表面+负 margin 焊接+min(150px,25vh) 内滚);拖拽命中条 8→6px 逻辑零触碰
+- **发送钮盘形态**(#206,翻案 #186/#77 双态保持):24px 反转盘+幽灵态+阶梯;运行态原位红盘(位置零移动——.running 规则域零布局位声明)+title/aria 双态联动;白点呼吸灯(图标 opacity 1↔.4/1.6s/红盘静止);btn-stop-pulse+--stop-gutter 退役锄
+- composerLayout.ts 新模块 206 行(工具条手术/让位观测/跳底/进度/入场/搁置/#127/#165 槽位)——main.ts 2927 净减 59;+43 例(红先 33 红时光复现);变异四向红 3/1/1/1;23 既有文件 61 断言随翻案重锚;门禁 122 文件 1674 例/48×2/tsc 0/audit 0
+- 追溯:任务单 TASK-103;核验 report-batchP11-t103 **PASS 无保留**(r49:ICB 锚定论证独立复核[祖先链零 position 程序化扫描]+守恒 sha256 双侧同一+重锚面语义抽样核;10 项观察零阻断——残差两项[scrollbar 半沟槽 ~7.5px/进度行目标胶囊弱时效]随 #207 泳道收口);P-08:上游跳变维持监视/audit 0
+
 ## 0.1.65 — 正文字排系统+工具卡卡身呼吸(#209/#210 批 P10)
 
 - **markdown 字排系统**(#209,12 项 delta):正文 14px 独立档(--sd-font-body-xl,基号×1.08 圆整)+行高 1.55(token 值调整——[data-lines] 占位与富渲染两 var 消费面自动联动)+字距 .003em+antialiased(#87 第四件)+em 间距系统(p .7/ul·ol .8+2em/li .45/嵌套 .3/标题 1.5 0 .7)+h1~h6 阶梯(600/1.3)+行内码裸态(#192 断行防护保持)+pre 10px 圆角/78% 边框/12 14 内距+链接 1px/2px/50% 下划线+blockquote 3px 左线+表格 compact 行底线(#152 对齐核保持);mono 归一保持 #87① 拦截(决策点留痕);#87 字基基座(x-height 0.5/synthesis none)零触碰
