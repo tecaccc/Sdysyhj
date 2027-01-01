@@ -144,7 +144,7 @@ function openMenu(): void {
 }
 
 describe("Issue #78 ①② 模型行三区结构 + 元信息 chip 渲染", () => {
-  it("【批 O2/#179 重锚】主行结构（name 纯 id + 勾选标记 + chip 组）+ desc 次行退役 + reasoning ④ chip", () => {
+  it("【批 P17/#216 重锚】主行结构（name 名称首段 + 勾选标记 + chip 组）+ desc 次行退役 + reasoning ④ chip", () => {
     sendModelInfo("anthropic/sonnet", "high"); // 当前模型锚（勾选标记）
     sendModels(RICH_FULL);
     openMenu();
@@ -153,7 +153,7 @@ describe("Issue #78 ①② 模型行三区结构 + 元信息 chip 渲染", () =>
     // 主行结构：main > name + check + chips；desc 次行整行退役（#179——provider 组头已示）
     const main = first.querySelector(".model-item-main") as HTMLElement;
     expect(main).not.toBeNull();
-    expect(main.querySelector(".model-item-name")?.textContent).toBe("sonnet"); // 行主名 = 纯 model.id
+    expect(main.querySelector(".model-item-name")?.textContent).toBe("Claude Sonnet"); // 【批 P17/#216 重锚】行主名 = 名称首段（name 优先）
     expect(main.querySelector(".model-item-chips")).not.toBeNull();
     expect(first.querySelector(".model-item-desc")).toBeNull(); // desc 次行退役（零节点不占位）
     // 可达性语义保全：行 aria-label 承完整 ref（AT 读全名——视觉聚焦与读屏全量不冲突）
@@ -232,10 +232,10 @@ describe("Issue #78 ③ 搜索域扩 inputs（搜 image/vision/图片 命中多�
     search.dispatchEvent(new Event("input", { bubbles: true }));
     const names = [...modelMenuEl().querySelectorAll(".model-item-name")].map((n) => n.textContent);
     expect(names).toHaveLength(2); // sonnet + flash（text 模态串命中 image 检索词）
-    // 【批 O2/#179 重锚】行主名 = 纯 id（搜索域 inputs 模态零变化）
-    expect(names).toContain("sonnet");
-    expect(names).toContain("flash");
-    expect(names).not.toContain("mini");
+    // 【批 P17/#216 重锚】行主名 = 名称首段（搜索域 inputs 模态零变化）
+    expect(names).toContain("Claude Sonnet");
+    expect(names).toContain("Gemini Flash");
+    expect(names).not.toContain("GPT Mini");
     document.body.click();
   });
 
@@ -275,7 +275,7 @@ describe("Issue #78 ④ B-⑨ 回归（set_model 通道 + pin 置顶零改动）
     // 【批 M1 重锚（#131）】「全部模型」平铺头退役 → provider 分组头（置顶 google/flash 外
     // 余项 anthropic/sonnet + openai/mini → 双组头，组间首次出现序）。
     expect(labels).toEqual(["置顶", "anthropic", "openai"]);
-    expect([...modelMenuEl().querySelectorAll(".model-item-name")][0].textContent).toBe("flash"); // 【批 O2/#179 重锚】主名纯 id
+    expect([...modelMenuEl().querySelectorAll(".model-item-name")][0].textContent).toBe("Gemini Flash"); // 【批 P17/#216 重锚】主名 = 名称首段（置顶行同源）
     expect([...modelMenuEl().querySelectorAll(".model-item")][0].querySelectorAll(".model-item-chip").length).toBeGreaterThan(0); // 置顶行富信息同构
     document.body.click();
   });

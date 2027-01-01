@@ -274,7 +274,7 @@ describe("B-⑨ 菜单搜索：顶部搜索框 + 即时过滤", () => {
     search.dispatchEvent(new Event("input", { bubbles: true }));
     const items = [...modelMenuEl().querySelectorAll(".model-item-name")].map((n) => n.textContent);
     expect(items.length).toBe(1);
-    expect(items[0]).toBe("sonnet"); // 【批 O2/#179 重锚】行主名 = 纯 id（provider/id 过滤域不动）
+    expect(items[0]).toBe("Claude Sonnet"); // 【批 P17/#216 重锚】行主名 = 名称首段（provider/id 过滤域不动）
     // name 字段过滤 + 大小写不敏感
     search.value = "MOCK ALPHA";
     search.dispatchEvent(new Event("input", { bubbles: true }));
@@ -339,10 +339,10 @@ describe("B-⑨ 预设 pin：置顶分组（config.pinnedModels 载荷透传）"
     // pin 命中外唯一余项 mock/alpha → 单 mock 组头。
     expect(labels).toEqual(["置顶", "mock"]);
     const items = [...modelMenuEl().querySelectorAll(".model-item-name")].map((n) => n.textContent);
-    // 配置序置顶（sonnet 先于 beta，非 modelsCache 序）；【批 O2/#179 重锚】行主名 = 纯 id
-    expect(items[0]).toBe("sonnet");
-    expect(items[1]).toBe("beta");
-    expect(items[2]).toBe("alpha"); // 非命中归全部
+    // 配置序置顶（sonnet 先于 beta，非 modelsCache 序）；【批 P17/#216 重锚】行主名 = 名称首段
+    expect(items[0]).toBe("Claude Sonnet");
+    expect(items[1]).toBe("Mock Beta");
+    expect(items[2]).toBe("Mock Alpha"); // 非命中归全部
     // 切换仍走既有 set_model 通道（零新增语义）：置顶项点击同路由
     sent.length = 0;
     (modelMenuEl().querySelectorAll(".model-item")[0] as HTMLElement).click();
@@ -383,7 +383,7 @@ describe("B-⑨ 预设 pin：置顶分组（config.pinnedModels 载荷透传）"
     // 置顶区警示行（.model-item-warn，「ref · 当前不可用」）呈现（Issue 132 验收 2）。
     expect(labels).toEqual(["置顶", "mock", "anthropic"]);
     const pinnedNames = [...modelMenuEl().querySelectorAll(".model-item-name")].map((n) => n.textContent);
-    expect(pinnedNames.filter((t) => t === "alpha").length).toBe(1); // 重复去重（【批 O2/#179 重锚】主名纯 id——data-model-ref 键不动，行去重断言语义保持）
+    expect(pinnedNames.filter((t) => t === "Mock Alpha").length).toBe(1); // 重复去重（【批 P17/#216 重锚】主名 = 名称首段——data-model-ref 键不动，行去重断言语义保持）
     expect(modelMenuEl().querySelectorAll(".model-item").length).toBe(3); // 命中行三（警示行非 .model-item）
     const warns = [...modelMenuEl().querySelectorAll(".model-item-warn")].map((w) => w.textContent);
     expect(warns).toEqual(["不存在/provider · 当前不可用"]); // 警示行（零 emoji——SVG 警示三角）
@@ -405,7 +405,7 @@ describe("B-⑨ 预设 pin：置顶分组（config.pinnedModels 载荷透传）"
     );
     // 【批 M1 重锚（#131）】「全部模型」头 → provider 组头（余项 mock/alpha → mock 组）。
     expect(labels).toEqual(["置顶", "mock"]);
-    expect([...modelMenuEl().querySelectorAll(".model-item-name")][0].textContent).toBe("beta"); // 【批 O2/#179 重锚】主名纯 id
+    expect([...modelMenuEl().querySelectorAll(".model-item-name")][0].textContent).toBe("Mock Beta"); // 【批 P17/#216 重锚】主名 = 名称首段
     // 过滤掉全部 pin 命中 → 「置顶」组头零渲染（空分组不杜撰；provider 组头随命中项保留——
     // 【批 M1 重锚（#131）】平铺时代零组头判定退役，组头存在性 = 命中行存在性）。
     search.value = "alpha";

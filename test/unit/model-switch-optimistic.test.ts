@@ -124,7 +124,7 @@ describe("Issue #135 模型切换乐观更新（选中即改本地态 + 失败�
     expect(setModel).toEqual({ kind: "set_model", provider: "openai", modelId: "gpt-b" });
     expect((sent.filter((m) => (m as { kind?: string }).kind === "model_info") as unknown[]).length).toBe(0); // 无权威回推参与乐观帧
     expect(modelMenuEl().hidden).toBe(true); // 选中即关闭（既有行为）
-    expect(modelNameEl().textContent).toBe("gpt-b"); // 乐观态即时呈现（【批 O2/#179 重锚】钮名 = ref id 段——title/aria 保 ref 全串断言面在 model-menu-batchO2.test.ts）
+    expect(modelNameEl().textContent).toBe("GPT B"); // 乐观态即时呈现（【批 P17/#216 重锚】钮名 = 乐观帧名称首段——title/aria 保 ref 全串断言面在 model-menu-batchO2.test.ts）
     // 图标段随乐观态刷新（#140 双参面 ref 解析链——openai 品牌 glyph + #142 调试属性）
     const iconSvg = document.querySelector("#model-selector .model-selector-icon svg") as SVGSVGElement;
     expect(iconSvg.getAttribute("data-provider-icon")).toBe("openai");
@@ -143,7 +143,7 @@ describe("Issue #135 模型切换乐观更新（选中即改本地态 + 失败�
     sent.length = 0;
     modelBtnEl().click();
     menuRow("openai/gpt-b").click();
-    expect(modelNameEl().textContent).toBe("gpt-b"); // 乐观态在位
+    expect(modelNameEl().textContent).toBe("GPT B"); // 乐观态在位（【批 P17/#216 重锚】乐观帧名称）
     send({ kind: "set_model_failed", provider: "openai", modelId: "gpt-b", detail: "RPC boom" });
     expect(modelNameEl().textContent).toBe("claude-a"); // 回滚旧态
     expect(toastTexts().some((t) => t.includes("切换模型失败") && t.includes("RPC boom") && t.includes("已回滚"))).toBe(true);
@@ -162,11 +162,11 @@ describe("Issue #135 模型切换乐观更新（选中即改本地态 + 失败�
     sendModelInfo("openai/gpt-b");
     sent.length = 0;
     send({ kind: "set_model_failed", provider: "openai", modelId: "gpt-b", detail: "late" });
-    expect(modelNameEl().textContent).toBe("gpt-b"); // 覆盖态不回滚
+    expect(modelNameEl().textContent).toBe("GPT B"); // 覆盖态不回滚（【批 P17/#216 重锚】同 ref 无名权威重发不清洗名称——ref 键属性口径）
     expect(toastTexts().some((t) => t.includes("切换模型失败"))).toBe(false); // 零误报 toast
     // 无在途记录的失败（宿主 QuickPick 通道等）→ 本地面零动作
     send({ kind: "set_model_failed", provider: "deepseek", modelId: "chat-x", detail: "alien" });
-    expect(modelNameEl().textContent).toBe("gpt-b");
+    expect(modelNameEl().textContent).toBe("GPT B"); // 本地面零动作（【批 P17/#216 重锚】展示名口径）
     expect(toastTexts().some((t) => t.includes("切换模型失败"))).toBe(false);
   });
 
@@ -178,9 +178,9 @@ describe("Issue #135 模型切换乐观更新（选中即改本地态 + 失败�
     menuRow("openai/gpt-b").click(); // 选中 B（链 [{B, prev:A}]，展示 B）
     modelBtnEl().click();
     menuRow("deepseek/chat-c").click(); // 覆盖选 C（链 [{B, prev:A}, {C, prev:B}]，展示 C）
-    expect(modelNameEl().textContent).toBe("chat-c");
+    expect(modelNameEl().textContent).toBe("Chat C"); // 【批 P17/#216 重锚】乐观帧名称首段
     send({ kind: "set_model_failed", provider: "openai", modelId: "gpt-b", detail: "first" });
-    expect(modelNameEl().textContent).toBe("chat-c"); // 覆盖态保护：B 失败不动 C 展示
+    expect(modelNameEl().textContent).toBe("Chat C"); // 【批 P17/#216 重锚】乐观帧名称首段 // 覆盖态保护：B 失败不动 C 展示
     expect(toastTexts().some((t) => t.includes("切换模型失败"))).toBe(false); // 覆盖态失败零误报
     send({ kind: "set_model_failed", provider: "deepseek", modelId: "chat-c", detail: "second" });
     // 链压缩：C 的回滚位已由失败态 B 改指 B 前位 → 回滚终点 = 真实旧态 A（非已失败乐观态 B）

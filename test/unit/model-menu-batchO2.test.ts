@@ -161,18 +161,19 @@ const O2_MODELS = [
   { id: "glm-4.7", provider: "new-api", name: "GLM 4.7", reasoning: false },
 ];
 
-describe("Issue #179 行聚焦模型名（主名纯 id 三形态统一 + desc 退役 + 内部匹配键零改动）", () => {
-  it("① 行主名 = 纯 model.id（行/置顶段/分组段三形态统一）；title 悬停兜底显完整 ref", () => {
+describe("Issue #179 行聚焦模型名（【批 P17/#216 重锚】主名 name 优先三形态统一 + desc 退役 + 内部匹配键零改动）", () => {
+  it("① 行主名 = 名称首段 name 优先（【批 P17/#216 重锚】行/置顶段/分组段三形态统一）；title 悬停兜底显完整 ref", () => {
     setRunState("idle");
     sendConfig(["new-api/glm-5.3"]); // 置顶段命中一项（置顶/分组两形态同判）
     sendModels(O2_MODELS);
     openMenu();
-    // 分组段行 + 置顶段行主名均纯 id（三形态统一——provider 前缀退役）
-    expect(nameTexts()).toEqual(["glm-5.3", "gpt-b", "glm-4.7"]);
+    // 分组段行 + 置顶段行主名均名称首段（三形态统一——#216 name 优先；无名模型落 id 末段/全串）
+    expect(nameTexts()).toEqual(["GLM 5.3", "GPT B", "GLM 4.7"]);
     for (const row of rows()) {
       const name = row.querySelector(".model-item-name") as HTMLElement;
       const ref = row.getAttribute("data-model-ref") as string;
-      expect(name.textContent).toBe(ref.split("/").slice(1).join("/")); // 纯 id
+      const model = O2_MODELS.find((m) => `${m.provider}/${m.id}` === ref)!;
+      expect(name.textContent).toBe(model.name); // 名称首段（本 fixture 无「·」整串即首段）
       expect(name.title).toBe(ref); // #95 兜底保持：title = 完整 provider/id
     }
     document.body.click();
@@ -228,20 +229,28 @@ describe("Issue #179 行聚焦模型名（主名纯 id 三形态统一 + desc �
     setRunState("idle");
   });
 
-  it("⑤ 搜索域保持 provider/id/name：provider 词命中行可见零分片；id 词命中分片落位", () => {
+  it("⑤ 搜索域保持 provider/id/name（【批 P17/#216 重锚】名称展示行零分片；无名行 id 分片落位）", () => {
+    // 【批 P17/#216 改锚语义核】原 #133 分片面锚在名称在位行上——名称首段展示后命中区间
+    // 不落名称文本（非 label 尾段零分片，#179 provider 段同构退化）；分片契约改由无名 fixture
+    // 锚定（展示 = id 尾段 → 分片照常落位——搜索域/匹配行为零变化）。
+    const NO_NAME = [
+      { id: "glm-5.3", provider: "new-api" },
+      { id: "gpt-b", provider: "openai", name: "GPT B" },
+    ];
     setRunState("idle");
     sendConfig();
-    sendModels(O2_MODELS);
+    sendModels(NO_NAME);
     openMenu();
     typeFilter("new-api"); // provider 词命中（过滤域不动——搜供应商名仍滤出该组）
-    expect(rows()).toHaveLength(2);
+    expect(rows()).toHaveLength(1);
     expect(modelMenuEl().querySelectorAll(".model-item-name-hl")).toHaveLength(0); // 命中区间落 id 外 → 零分片（行保持可见）
-    typeFilter("glm"); // id 词命中 → 分片落位（#133 高亮只作用于显示文本 id）
-    expect(rows()).toHaveLength(2);
+    typeFilter("glm"); // id 词命中 → 分片落位（无名行展示 = id → #133 高亮作用于显示文本）
+    expect(rows()).toHaveLength(1);
     const hl = [...(rows()[0].querySelector(".model-item-name") as HTMLElement).querySelectorAll(".model-item-name-hl")];
     expect(hl.map((h) => h.textContent)).toEqual(["glm"]); // id 段分片
-    typeFilter("GLM 5.3"); // name 域命中（大小写不敏感）——行可见零分片
+    typeFilter("GPT B"); // name 域命中（大小写不敏感）——行可见零分片（名称展示无区间映射）
     expect(rows()).toHaveLength(1);
+    expect(rows()[0].querySelector(".model-item-name")?.textContent).toBe("GPT B");
     expect(modelMenuEl().querySelectorAll(".model-item-name-hl")).toHaveLength(0);
     document.body.click();
   });
@@ -481,12 +490,13 @@ describe("批 O2 源码锚（P-18：判据 = 源码文本字面，不 import 实
     expect(i18nSrc).toContain('document.documentElement.setAttribute("lang", currentPack);');
   });
 
-  it("底部钮 id 段派生 + Shift+P 协议 + desc 退役源码锚（防静默回退）", () => {
+  it("底部钮展示名单源 + Shift+P 协议 + desc 退役源码锚（【批 P17/#216 重锚】防静默回退）", () => {
     const mainSrc = read("webview/main.ts");
-    expect(mainSrc).toContain("function modelIdFromRef(ref: string): string {");
-    expect(mainSrc).toContain("modelNameEl.textContent = model ? modelIdFromRef(model) : ");
+    expect(mainSrc).not.toContain("function modelIdFromRef("); // 【批 P17/#216 重锚】首分隔切片退役——三段回退链归 modelMenu 单源
+    expect(mainSrc).toContain("modelDisplayText(currentModelName, model)"); // 底部钮消费面（【批 P17/#216 重锚】）
     const menuSrc = read("webview/main/modelMenu.ts");
     expect(menuSrc).toContain("function clipModelRangesToId(");
+    expect(menuSrc).toContain("export function modelDisplayText("); // 展示名单源在位（【批 P17/#216 重锚】）
     expect(menuSrc).toContain('event.key.toLowerCase() === "p"');
     expect(menuSrc).not.toContain('className = "model-item-desc"'); // desc 次行退役（DOM 构建零残留）
   });

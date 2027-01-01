@@ -297,11 +297,19 @@ export type HostToWebview =
       detail?: string;
     }
   | {
+      /** Issue #216：模型名称/provider 可选字段（字段级增量——union 成员零变化，#201/
+       *  #208 成员扩字段先例口径；协议成员计数门禁保持 34/30）。name 与 models_list 的
+       *  ModelSummary.name 同源（pi Model.name；供给链 = piBridge get_state 权威腿 +
+       *  models_list 查表腿）；缺省 = 名称未知 → 消费面展示回退链 id 口径（不虚构）。 */
       kind: "model_info";
       sessionId?: string;
       model: string;
       thinkingLevel: string;
       sessionName: string;
+      /** 模型名称（如「Model X5.3 · Route · Relay」——展示面取首段） */
+      name?: string;
+      /** 模型 provider（get_state model.provider 与 models_list 同源字段） */
+      provider?: string;
     }
   | {
       /** Issue #135：set_model 失败回滚通道（模型切换乐观更新的失败回执）。新增 union 成员

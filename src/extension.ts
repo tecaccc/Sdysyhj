@@ -169,7 +169,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }
     const info = bridge.getModelInfo();
     const state = bridge.getRunState();
-    const model = info.model || "(未设置模型)";
+    // Issue #216（批 P17）：模型段展示口径与底部钮同源（名称首段 → id 末段 → id 全串——
+    // modelDisplayText 双端单源对表见任务单 TASK-110 §3；对齐矩阵单测 = model-name-batchP17）
+    const model = info.model ? modelDisplayText(info.name, info.model) : "(未设置模型)";
     const thinking = info.thinkingLevel || "—";
     statusBar.text = `$(comment-discussion) Sdysyhj: ${model} · ${thinking} · ${STATE_LABELS[state] ?? state}`;
     statusBar.tooltip = `会话：${info.sessionName || "未命名"}｜点击打开聊天`;
@@ -266,6 +268,20 @@ async function guardCommand(fn: () => Promise<void>, logger: Logger): Promise<vo
 
 function stamp(): string {
   return new Date().toISOString();
+}
+
+/** Issue #216（批 P17）：状态栏模型段展示名单源（宿主侧）——与 webview/main/modelMenu.ts
+ *  modelDisplayText 同构双端单源（src→webview 依赖方向零先例不可反转——DOM 模块级副作用
+ *  不可入宿主包；对表 = 任务单 TASK-110 §3 + model-name-batchP17 矩阵对齐单测双保险）。
+ *  三段回退链：名称首段（「·」分段首段）→ id 末段（末分隔位 / 或 : 后段）→ id 全串。 */
+export function modelDisplayText(name: string | undefined, ref: string): string {
+  if (typeof name === "string") {
+    const head = name.split("·")[0]!.trim();
+    if (head.length > 0) return head;
+  }
+  const sep = Math.max(ref.lastIndexOf("/"), ref.lastIndexOf(":"));
+  const tail = sep >= 0 ? ref.slice(sep + 1) : ref;
+  return tail.length > 0 ? tail : ref;
 }
 
 export async function deactivate(): Promise<void> {

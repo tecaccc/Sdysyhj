@@ -445,8 +445,9 @@ describe("Issue #95（U-04）模型行 name ellipsis 三件套（同卡 desc 同
     modelBtn.click();
     expect(menu.hidden).toBe(false);
     const name = menu.querySelector(".model-item-name") as HTMLElement;
-    // 【批 O2/#179 重锚】行主名 = 纯 id（provider 前缀退役）；title 兜底保全完整 ref
-    expect(name.textContent).toBe(longId);
+    // 【批 P17/#216 重锚】行主名 = 名称首段（#95 面重锚：截断压力落名称列——长 id 场景经
+    // 无名行同构覆盖，title 兑底仍保全完整 ref）；title 兜底保全完整 provider/id
+    expect(name.textContent).toBe("长名模型");
     expect(name.title).toBe(`prov/${longId}`); // title 全名兜底（buildItem 静态挂载——截断悬停显完整 provider/id）
     document.body.click(); // 关菜单
     expect(menu.hidden).toBe(true);

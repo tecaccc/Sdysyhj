@@ -197,7 +197,8 @@ function selectModelItem(model: ModelSummary): void {
   post({ kind: "set_model", provider: model.provider, modelId: model.id });
   // Issue #135：乐观更新——选中即改本地态（底部钮图标/名称就地刷新，无网络等待感）；
   // 失败回滚经宿主 set_model_failed 回执（applySetModelFailed），权威覆盖经 model_info 既有路径。
-  applyOptimisticModel(model.provider, model.id);
+  // Issue #216：乐观帧携 ModelSummary.name（选中即显名称首段；缺省 → 展示回退链）。
+  applyOptimisticModel(model.provider, model.id, model.name);
   closeModelMenu();
 }
 
@@ -262,6 +263,8 @@ function substringRanges(hay: string, needle: string): Array<[number, number]> {
  *  provider + "/" + id，id 段起点 = label.length - id.length；provider 段命中的区间整体落于
  *  id 外 → 摘除（行无分片但保持可见——搜索域 provider/id/name 不动）。 */
 function clipModelRangesToId(ranges: Array<[number, number]>, label: string, id: string): Array<[number, number]> {
+  // Issue #216：id 形参 = 展示文本（label 尾段——名称首段/末段/全串三态；非尾段形态调用侧前置
+  // endsWith 守卫零分片）；区间坐标语义零变化（#133 口径）。
   const idStart = label.length - id.length;
   const clipped: Array<[number, number]> = [];
   for (const [start, end] of ranges) {
@@ -270,6 +273,23 @@ function clipModelRangesToId(ranges: Array<[number, number]>, label: string, id:
     if (to > from) clipped.push([from - idStart, to - idStart]);
   }
   return clipped;
+}
+
+/** Issue #216：模型展示名单源（底部钮与菜单行共源；状态栏同步面 = extension.ts 同构
+ *  双端单源——对表见任务单 TASK-110 §3，对齐单测 = model-name-batchP17 矩阵锚）。
+ *  三段回退链：①名称首段（名称按「·」分段取首段 trim——与名称构造格式「Model X5.3 ·
+ *  Route · Relay」对齐；无「·」整串即首段；首段空白视同缺失）→ ②id 末段（ref 按分隔符
+ *  `/`/`:` 取末分隔位后段——多段网关 id relay-prefix/route-token/model-x5.3 →
+ *  model-x5.3，不再整串直显）→ ③id 全串（无分隔位/末段空时整串——无分隔自定义形态
+ *  整串显示口径承接 modelIdFromRef）。名称缺省不虚构。 */
+export function modelDisplayText(name: string | undefined, ref: string): string {
+  if (typeof name === "string") {
+    const head = name.split("·")[0]!.trim();
+    if (head.length > 0) return head;
+  }
+  const sep = Math.max(ref.lastIndexOf("/"), ref.lastIndexOf(":"));
+  const tail = sep >= 0 ? ref.slice(sep + 1) : ref;
+  return tail.length > 0 ? tail : ref;
 }
 
 /** Issue #133：glob 正则构造（`*` → `.*`，其余字符正则转义——转义字符不炸；^…$ 全串锚，
@@ -660,26 +680,29 @@ function buildModelItem(entry: ModelMatchEntry): HTMLButtonElement {
   main.appendChild(providerIcon);
   const name = document.createElement("span");
   name.className = "model-item-name";
-  // Issue #179：行主名 = 纯 model.id（行/置顶段/分组段三形态统一——provider 冗余退役，
-  // 组头已示 provider）；Issue #95（U-04）title 悬停兜底保完整 ref（长 id 截断时悬停显
-  // 完整 provider/id——title 与 aria-label 同口径保全 ref 语义面）。
+  // Issue #216（批 P17）：行主名 = modelDisplayText 单源（名称首段优先——#179 id 口径修订，
+  // 行/置顶段/分组段三形态统一；多段网关 id 无名落末段不再整串直显）；Issue #95（U-04）
+  // title 悬停兜底保完整 ref（长名/长 id 截断时悬停显完整 provider/id——title 与
+  // aria-label 同口径保全 ref 语义面零触碰）。
   name.title = label;
-  const idRanges = clipModelRangesToId(entry.ranges, label, model.id);
+  const displayText = modelDisplayText(model.name, label);
+  // Issue #133+#216：命中片段分片高亮只作用于显示文本（零 innerHTML——DOMPurify/CSP
+  // 口径保持）；显示文本非 label 尾段（名称形态）或命中区间落展示段外时整行无分片但
+  // 保持可见（搜索域 provider/id/name 不动——纯展示面手术，#179 provider 段同构先例）
+  const idRanges = label.endsWith(displayText) ? clipModelRangesToId(entry.ranges, label, displayText) : [];
   if (idRanges.length === 0) {
-    name.textContent = model.id;
+    name.textContent = displayText;
   } else {
-    // Issue #133+#179：命中片段分片高亮只作用于显示文本 id（零 innerHTML——DOMPurify/CSP
-    // 口径保持；provider 段命中区间落 id 外时整行无分片但保持可见——搜索域 provider/id/name 不动）
     let cursor = 0;
     for (const [start, end] of idRanges) {
-      if (start > cursor) name.appendChild(document.createTextNode(model.id.slice(cursor, start)));
+      if (start > cursor) name.appendChild(document.createTextNode(displayText.slice(cursor, start)));
       const hit = document.createElement("span");
       hit.className = "model-item-name-hl";
-      hit.textContent = model.id.slice(start, end);
+      hit.textContent = displayText.slice(start, end);
       name.appendChild(hit);
       cursor = end;
     }
-    if (cursor < model.id.length) name.appendChild(document.createTextNode(model.id.slice(cursor)));
+    if (cursor < displayText.length) name.appendChild(document.createTextNode(displayText.slice(cursor)));
   }
   main.appendChild(name);
   if (isCurrent) {

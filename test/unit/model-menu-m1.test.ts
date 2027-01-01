@@ -310,11 +310,20 @@ describe("Issue #133 通配符搜索（`*` glob 正则 + 命中片段高亮 + �
     { id: "x.y(v1)", provider: "re+pro", name: "Weird Meta" },
     { id: "visionless", provider: "acme", name: "Plain Model", inputs: ["image"] },
   ];
+  /** 【批 P17/#216 重锚】分片契约 fixture：名称缺省行（展示 = id 尾段——命中区间 clip 至展示文本，
+   *  分片行为与 #179 同构零变化；名称在位行的零分片退化形态锚定在 model-name-batchP17 /
+   *  model-menu-batchO2 ⑤——本套例专注 #133 契约面）。 */
+  const WILD_NO_NAME = [
+    { id: "qwen3", provider: "qwen" },
+    { id: "gpt-4o-mini", provider: "openai" },
+    { id: "llama-3-8b", provider: "meta" },
+    { id: "x.y(v1)", provider: "re+pro" },
+  ];
 
-  it("qwen* / *8b / gpt*mini 类查询命中正确（^…$ 全串锚）", () => {
+  it("qwen* / *8b / gpt*mini 类查询命中正确（^…$ 全串锚；分片契约经无名 fixture 锚定）", () => {
     setRunState("idle");
     sendConfig();
-    sendModels(WILD);
+    sendModels(WILD_NO_NAME);
     openMenu();
     typeFilter("qwen*");
     expect(rows().map((r) => r.getAttribute("data-model-ref"))).toEqual(["qwen/qwen3"]);
@@ -323,11 +332,19 @@ describe("Issue #133 通配符搜索（`*` glob 正则 + 命中片段高亮 + �
     typeFilter("openai*mini"); // ^openai.*mini$——label 全串命中
     const hlWild = [...(rows()[0].querySelector(".model-item-name") as HTMLElement).querySelectorAll(".model-item-name-hl")];
     expect(hlWild).toHaveLength(1);
-    // 【批 O2/#179 重锚】行主名 = 纯 id——label 整串命中区间 clip 至 id 段（分片 = 整 id）
+    // 【批 P17/#216 重锚】无名行展示 = id 尾段——label 整串命中区间 clip 至展示段（分片 = 整 id，#179 同构）
     expect(hlWild[0].textContent).toBe("gpt-4o-mini");
     // 通配 name 域命中（label 未匹配 ^gpt）——行呈现零 label 高亮段（区间仅随 label 命中携带）
     typeFilter("gpt*mini");
+    expect(rows()).toHaveLength(0); // 无名 fixture 无 name 域——零命中（name 域命中面在下块 WILD 锚）
+    document.body.click();
+    // 通配 name 域命中（label 未匹配 ^gpt——WILD 名称域正则承接；【批 P17/#216 重锚】
+    // 名称在位行展示 = 名称首段零 label 分片——行可见性/匹配行为零变化）
+    sendModels(WILD);
+    openMenu();
+    typeFilter("gpt*mini");
     expect(rows()).toHaveLength(1);
+    expect(rows()[0].querySelector(".model-item-name")?.textContent).toBe("GPT 4o mini");
     expect(modelMenuEl().querySelectorAll(".model-item-name-hl").length).toBe(0);
     });
 
@@ -343,26 +360,25 @@ describe("Issue #133 通配符搜索（`*` glob 正则 + 命中片段高亮 + �
     expect(modelMenuEl().textContent).toContain("无匹配模型");
   });
 
-  it("命中片段高亮：label 域命中分片渲染（.model-item-name-hl）+ title 兜底保持 + 零 innerHTML 面", () => {
-    sendModels(WILD);
+  it("命中片段高亮：label 域命中分片渲染（无名 fixture——展示 = id 尾段分片同构 #179）+ title 兜底保持 + 零 innerHTML 面", () => {
+    sendModels(WILD_NO_NAME);
     openMenu();
     typeFilter("gpt");
     const nameEl = rows()[0].querySelector(".model-item-name") as HTMLElement;
     const hl = [...nameEl.querySelectorAll(".model-item-name-hl")] as HTMLElement[];
     expect(hl).toHaveLength(1);
     expect(hl[0].textContent).toBe("gpt");
-    // 【批 O2/#179 重锚】行主名 = 纯 id（provider 前缀退役——分段拼接全量还原落 id 段）
+    // 【批 P17/#216 重锚】无名行主名 = id 尾段（provider 前缀退役——分段拼接全量还原落展示段）
     expect(nameEl.textContent).toBe("gpt-4o-mini");
     expect(nameEl.title).toBe("openai/gpt-4o-mini"); // #95 title 兜底保全完整 ref（悬停显全名）
-    // 通配 label 域命中 = 整串单区间（^…$ 全串锚——#179 后 clip 至 id 段：分片 = 整 id）
+    // 通配 label 域命中 = 整串单区间（^…$ 全串锚——clip 至展示段：分片 = 整 id）
     typeFilter("openai*mini");
     const hlWild = [...(rows()[0].querySelector(".model-item-name") as HTMLElement).querySelectorAll(".model-item-name-hl")];
     expect(hlWild).toHaveLength(1);
     expect(hlWild[0].textContent).toBe("gpt-4o-mini");
-    // 通配 name 域命中（label 未匹配 ^gpt）——行呈现零 label 高亮段（区间仅随 label 命中携带）
+    // 通配 name 域命中（label 未匹配 ^gpt）——无名 fixture 零命中（name 域零分片面在上块 WILD 锚）
     typeFilter("gpt*mini");
-    expect(rows()).toHaveLength(1);
-    expect(modelMenuEl().querySelectorAll(".model-item-name-hl").length).toBe(0);
+    expect(rows()).toHaveLength(0);
   });
 
   it("非通配路径行为零变化：name 域命中零 label 高亮 + #78 模态域保持 + 通配域不含模态", () => {

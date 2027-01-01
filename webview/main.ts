@@ -43,7 +43,7 @@ import {
   settingsRouteActive,
 } from "./main/settingsScreen";
 import { applySessionsSnapshot, applySessionsWorkspaceLabel, renderSessions } from "./main/sessionsMenu";
-import { applyModelMenuRunState, applyModelsList, applyModelPinResult, applyPinnedModelsConfig, handleModelMenuDismiss } from "./main/modelMenu";
+import { applyModelMenuRunState, applyModelsList, applyModelPinResult, applyPinnedModelsConfig, handleModelMenuDismiss, modelDisplayText } from "./main/modelMenu";
 import { providerIconNodeFromRef } from "./main/providerIconView";
 import {
   DEFAULT_FILE_ICON,
@@ -251,6 +251,8 @@ let stopAbortInFlight = false;
 let lastAtTrigger = 0;
 /** 当前模型名（FR-MOD-01③ 底部选择器展示与当前项标记） */
 let currentModel = "";
+/** Issue #216（批 P17）：当前模型名称（model_info.name 权威/乐观帧 ModelSummary.name；缺省 → 回退链）。 */
+let currentModelName: string | undefined;
 /** 【M1 拆分】模型菜单域读取面（./main/modelMenu.ts 消费：当前模型行锚定）——写入仅限本文件（ESM 单向写权）。 */
 export function currentModelRef(): string {
   return currentModel;
@@ -260,21 +262,24 @@ export function currentThinkingLevelRef(): string {
   return currentThinkingLevel;
 }
 /** Issue #135：在途乐观切换链（ref + 回滚位）——选中即改本地态；失败回滚 = 链条目逆恢复；
- *  权威 model_info 到达整链清空（覆盖语义，正文「保持面」口径）。 */
+ *  权威 model_info 到达整链清空（覆盖语义，正文「保持面」口径）。Issue #216：回滚位携名称。 */
 interface OptimisticModelSwitch {
   ref: string;
   previousModel: string;
+  previousName: string | undefined;
 }
 const optimisticModelSwitches: OptimisticModelSwitch[] = [];
 
 /** Issue #135：模型切换乐观更新——选中即本地改 currentModel + 底部钮就地刷新（无网络等待感；
  *  菜单勾选标记随 currentModelRef 单源同步）；同一模型重选 = 无操作（零链条目）。
- *  modelMenu.selectModelItem 在 post set_model 后调用（失败回滚经 set_model_failed 回执）。 */
-export function applyOptimisticModel(provider: string, modelId: string): void {
+ *  modelMenu.selectModelItem 在 post set_model 后调用（失败回滚经 set_model_failed 回执）。
+ *  Issue #216（批 P17）：name = 乐观帧名称（ModelSummary.name 源；缺省→回退链）。 */
+export function applyOptimisticModel(provider: string, modelId: string, name?: string): void {
   const ref = `${provider}/${modelId}`;
   if (currentModel === ref) return;
-  optimisticModelSwitches.push({ ref, previousModel: currentModel });
+  optimisticModelSwitches.push({ ref, previousModel: currentModel, previousName: currentModelName });
   currentModel = ref;
+  currentModelName = name;
   renderModelDisplay(ref, currentThinkingLevel);
 }
 
@@ -289,12 +294,16 @@ export function applySetModelFailed(provider: string, modelId: string, detail?: 
   if (idx === -1) return; // 无在途记录（非本面板乐观路径，如宿主侧 QuickPick 通道失败）——本地态未被乐观改，零动作
   const entry = optimisticModelSwitches[idx]!;
   optimisticModelSwitches.splice(idx, 1);
-  // R-79 链压缩：失败态从未真实在位——以之为回滚位的在途条目改指失败项前位（交错回滚终点正确性）
+  // R-79 链压缩：失败态从未真实在位——以之为回滚位的在途条目改指失败项前位（交错回滚终点正确性；#216 名称同指）
   for (const later of optimisticModelSwitches) {
-    if (later.previousModel === ref) later.previousModel = entry.previousModel;
+    if (later.previousModel === ref) {
+      later.previousModel = entry.previousModel;
+      later.previousName = entry.previousName;
+    }
   }
   if (currentModel !== ref) return; // 已被更新乐观态/权威 model_info 覆盖——不回滚覆盖态
   currentModel = entry.previousModel;
+  currentModelName = entry.previousName; // Issue #216：回滚恢复展示名（回退位名称随链恢复）
   renderModelDisplay(entry.previousModel, currentThinkingLevel);
   // Issue #162（批 M4）：错误域经 d() 键表单源（error.switchModelFailed；detail 为宿主错误
   // 原文透传不入键表——宿主侧文案面不在 webview 键表域）。
@@ -885,10 +894,12 @@ function applyPopoverAlphaFloor(): void {
 // 用量指示 hover title（usageTitleText 聚合段）。宿主侧 VS Code 状态栏（extension.ts
 // refreshStatusBar）不在本退役面——webview 内头部状态行唯一载体退役。
 
-function refreshHeader(model: string, thinkingLevel: string, sessionName: string): void {
+function refreshHeader(model: string, thinkingLevel: string, sessionName: string, name?: string): void {
   sessionNameEl.textContent = sessionName || "未命名会话";
   // FR-MOD-01③/FR-MOD-03：底部内联选择器常显当前模型（Issue #104 后模型展示唯一常驻位），与命令面板入口同步
+  const sameRef = model === currentModel; // Issue #216：名称为 ref 键属性——同 ref 无名重发不清洗
   currentModel = model;
+  currentModelName = sameRef && name === undefined ? currentModelName : name;
   currentThinkingLevel = thinkingLevel;
   modelInfoReceived = true; // 批 M5（#169）：未就绪占位证据面（model_info 已达——模型空即正向证据）
   updatePlaceholderOverlay();
@@ -898,15 +909,9 @@ function refreshHeader(model: string, thinkingLevel: string, sessionName: string
   updateComposerRunVisuals(); // 批 P12 残差②收口（TASK-104 §5-②）：model_info 运行中后达 → 进度行目标胶囊即时重聚（弱时效面——原 setRunState 单点重聚迟至下一状态帧）
 }
 
-/** Issue #179：底部钮显示 ref 的 id 段派生（/ 或 : 分隔位后段——providerFromModelRef
- *  反向语义，providerIconView.ts refSeparatorIndex 同一分隔口径；无分隔符自定义形态
- *  整串显示）。 */
-function modelIdFromRef(ref: string): string {
-  const slash = ref.indexOf("/");
-  const colon = ref.indexOf(":");
-  const sep = slash === -1 ? colon : colon === -1 ? slash : Math.min(slash, colon);
-  return sep > 0 ? ref.slice(sep + 1) : ref;
-}
+/** Issue #179（批 P17/#216 重锚）：底部钮显示名单源 = modelDisplayText（modelMenu 域函数——
+ *  名称首段 → id 末段 → id 全串三段回退链；原 modelIdFromRef 首分隔位切片退役——多段网关
+ *  id 整串直显根因消除；分隔口径 / 与 : 双分隔保持 providerIconView refSeparatorIndex 同源）。 */
 
 /** FR-MOD-01③/Issue #135：底部模型钮模型段渲染单源（品牌图标 + 名称 + thinking 次文本 +
  *  aria-label + 用量 title 聚合段）——model_info 权威路径与 #135 乐观更新/回滚路径共源
@@ -917,10 +922,10 @@ function renderModelDisplay(model: string, thinkingLevel: string): void {
   // 未命中 → #141 兑底三态：首字母 span / 纯符号中性芯片，槽位恒在零布局跳变）。
   modelIconEl.textContent = "";
   modelIconEl.appendChild(providerIconNodeFromRef(model));
-  // Issue #179：钮名 = ref 的 id 段（与菜单行主名统一聚焦面）；title 挂完整 ref（窄面板
-  // 截断悬停兜底 #95 口径同源；未设置态保持模板动作提示文案零新硬编码）。aria-label 既有
+  // Issue #216（批 P17）：钮名 = modelDisplayText 单源（名称首段优先——#179 id 口径修订）；title 挂
+  // 完整 ref（窄面板截断悬停兜底 #95 口径同源；未设置态保持模板动作提示文案零新硬编码）。aria-label 既有
   // 全串不动（title/aria 保 ref 全串——issue 正文第 3 点）。
-  modelNameEl.textContent = model ? modelIdFromRef(model) : "(未设置模型)";
+  modelNameEl.textContent = model ? modelDisplayText(currentModelName, model) : "(未设置模型)";
   modelBtn.setAttribute("title", model || "切换模型（底部内联选择器）");
   // Issue #81：模型钮 thinking 次文本（model_info 既有数据零新增协议；空/off = 空次文本不占位）
   modelThinkingEl.textContent = thinkingLevel && thinkingLevel !== "off" ? `· ${thinkingLevel}` : "";
@@ -2729,7 +2734,8 @@ function handleHostMessage(raw: unknown): void {
       break;
     }
     case "model_info": {
-      refreshHeader(msg.model, msg.thinkingLevel, msg.sessionName);
+      // Issue #216（批 P17）：name 透传（缺省 = 名称未知 → 回退链；同 ref 无名重发不清洗）
+      refreshHeader(msg.model, msg.thinkingLevel, msg.sessionName, msg.name);
       break;
     }
     case "set_model_failed": {

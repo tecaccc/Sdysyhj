@@ -285,6 +285,12 @@ export class PiBridge extends TypedEmitter<BridgeEventMap> {
   private sessionId = "";
   private sessionName = "";
   private modelName = "";
+  /** Issue #216：当前模型名称（pi Model.name 保留面——供给链① get_state 权威腿：refreshState
+   *  拼 `${provider}/${id}` 时曾丢弃 name，此处复位承接；供给链② models_list 查表腿见
+   *  resolveModelNameFromModels。undefined = 名称未知 → model_info 字段缺省不虚构）。 */
+  private modelInfoName: string | undefined;
+  /** Issue #216：当前模型 provider（get_state model.provider 保留面——model_info 可选字段透传）。 */
+  private modelInfoProvider: string | undefined;
   private thinkingLevel = "";
   private sessionFile: string | null = null;
 
@@ -679,7 +685,20 @@ export class PiBridge extends TypedEmitter<BridgeEventMap> {
   async listModels(): Promise<ModelInfo[]> {
     const client = await this.requireClient();
     if (!client) return [];
-    return client.getAvailableModels();
+    const models = await client.getAvailableModels();
+    this.resolveModelNameFromModels(models); // Issue #216：供给链② models_list 查表腿
+    return models;
+  }
+
+  /** Issue #216：供给链② models_list 查表腿——listModels 拉取后按当前 ref 查表，命中即
+   *  刷新缓存名称并补发 model_info（webview 冷启快照合成面[chatPanel 禁写域]不携名——
+   *  #130 启动监视器/request_models 触达 listModels 即名称到达兑底通道）；查表未命中 =
+   *  字段缺省不虚构（get_state 权威面保持，零清洗零补发；同名零补发去重）。 */
+  private resolveModelNameFromModels(models: ModelInfo[]): void {
+    const hit = models.find((m) => `${m.provider}/${m.id}` === this.modelName && typeof m.name === "string");
+    if (!hit || hit.name === this.modelInfoName) return;
+    this.modelInfoName = hit.name;
+    this.emitModelInfo();
   }
 
   async setModel(provider: string, modelId: string): Promise<void> {
@@ -730,8 +749,8 @@ export class PiBridge extends TypedEmitter<BridgeEventMap> {
     return this.runState;
   }
 
-  getModelInfo(): { model: string; thinkingLevel: string; sessionName: string } {
-    return { model: this.modelName, thinkingLevel: this.thinkingLevel, sessionName: this.sessionName };
+  getModelInfo(): { model: string; thinkingLevel: string; sessionName: string; name?: string } {
+    return { model: this.modelName, thinkingLevel: this.thinkingLevel, sessionName: this.sessionName, name: this.modelInfoName };
   }
 
   /** FR-MOD-04：上下文用量快照（webview ready 重放用）。Issue #79：usage 明细一并携带（无则缺省）。 */
@@ -894,6 +913,10 @@ export class PiBridge extends TypedEmitter<BridgeEventMap> {
       this.sessionId = state.sessionId ?? "";
       this.sessionName = state.sessionName ?? "";
       this.modelName = state.model ? `${state.model.provider}/${state.model.id}` : "";
+      // Issue #216：供给链① get_state 权威腿——name/provider 随 ref 一同保留（换模型/换会话
+      // 权威覆盖；无名 = undefined 清洗，不携旧模型名称）。FR-MOD-04 ② 上下文窗口同点。
+      this.modelInfoName = state.model?.name;
+      this.modelInfoProvider = state.model?.provider;
       this.thinkingLevel = state.thinkingLevel ?? "";
       this.sessionFile = state.sessionFile ?? null;
       // FR-MOD-04 ②：上下文窗口 = get_state 的 model.contextWindow
@@ -914,6 +937,9 @@ export class PiBridge extends TypedEmitter<BridgeEventMap> {
       model: this.modelName,
       thinkingLevel: this.thinkingLevel,
       sessionName: this.sessionName,
+      // Issue #216：name/provider 字段级透传（缺省不携带——协议可选字段口径，不虚构）
+      ...(this.modelInfoName !== undefined ? { name: this.modelInfoName } : {}),
+      ...(this.modelInfoProvider !== undefined ? { provider: this.modelInfoProvider } : {}),
     });
   }
 
