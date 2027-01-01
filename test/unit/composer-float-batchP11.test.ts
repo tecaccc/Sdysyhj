@@ -1,6 +1,6 @@
 // Issue #204（批 P11·TASK-103）：输入区悬浮卡化——absolute 居中浮动输入卡替代 sticky 全宽
 // footer（翻案 #115，Pendant 同构）。断言面（Issue 验收 1~4）：
-//   ① 布局断言：#input-area absolute 底锚 + left:50%/translateX(-50%) 居中；宽 =
+//   ① 布局断言：#input-area absolute 底锚 + left:50%−补偿(212)/translateX(-50%) 居中；宽 =
 //     calc(min(100%, var(--sd-chat-max)) - 24px)（与消息列 .content-col 同源单源——实测反馈 876px 收窄对齐卡宽）；
 //     #messages padding-bottom 随卡高动态写入（ResizeObserver 单源——jsdom 无 RO → 兜底
 //     直调同函数，行内值断言）。
@@ -98,13 +98,18 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 describe("Issue #204 ① 悬浮卡锚定（absolute 居中 + 不透明地面 + 壳关子开）", () => {
   const css = read("webview/styles/styles.css");
 
-  it("absolute 底锚 + left:50%/translateX(-50%) 居中（sticky 退役锄——回退即红）", () => {
+  it("absolute 底锚 + left 补偿居中（【212 重锚】流内空间基准 50%−滚动条半宽；sticky 退役锄——回退即红）", () => {
     const rule = cssRule(css, "#input-area");
     expect(rule).not.toBe("");
     expect(rule).toMatch(/position:\s*absolute/);
     expect(rule).not.toMatch(/position:\s*sticky/);
     expect(rule).toMatch(/bottom:\s*0/);
-    expect(rule).toMatch(/left:\s*50%/);
+    // 【212 重锚】left 基准补偿：ICB 全宽基准 → 流内空间基准（50% − 滚动条半宽 var
+    //   --sd-sb-center-comp）；bare left:50% 回退 = 居中基准回视口全宽即错位复发（回退锄）。
+    //   详断言面（算术 ≤1px / 6px 药丸互锚）归 align-micro212.test.ts（212 验收簿）。
+    expect(rule).toMatch(/left:\s*calc\(50%\s*-\s*var\(--sd-sb-center-comp\)\)/);
+    expect(rule).not.toMatch(/left:\s*50%/);
+    expect(rule).toMatch(/--sd-sb-center-comp:\s*3px/);
     // 入场态含居中平移（transform 单源同帧承载居中 + 入场位移——entered 终态字面）
     expect(cssRule(css, "#input-area.entered")).toMatch(/transform:\s*translate\(-50%,\s*0\)/);
     // 布局位面独立声明（transform 声明域承载平移）

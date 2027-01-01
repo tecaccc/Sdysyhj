@@ -202,6 +202,7 @@
    不拉正文，正文 shrink-to-fit 残余仍在）。 */
 .message-assistant .message-body {
   width: 100%;
+  padding: 0 14px; /* Issue #212（微批快验·TASK-106）内距补课（双因之二）：水平 14px 与 .message-user .message-body 同口径；border-box 下盒宽不变、定宽子元素（代码块/工具卡）随内容区自然收口——算术与口径论证留痕任务单 §3 */
 }
 
 /* Issue #69 ②排版体系：正文行高 + 字距微调（正文可读性双联，正文面统一口径）。【批 P10/#209 重锚】行高档 1.7 → 1.55（正文档收紧——token 值调整，定夺留痕 tokens.css 批 P10 节）。 */

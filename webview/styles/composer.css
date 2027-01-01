@@ -14,9 +14,14 @@
    scale(.985)+淡入，--sd-ease-out 家族）经 .entered 终态类双 rAF 触发（composerLayout
    域）；transform 单源同帧承载居中平移 + 入场位移（终态 translate(-50%,0)）。 */
 #input-area {
+  /* Issue #212（微批快验·TASK-106）因①：居中基准补偿——流内居中（margin auto）基准
+     与本规则视口基准（absolute left 50%）相差常驻滚动条半宽（scrollbar-gutter:stable
+     时流内空间 = 视口 − 滚动条宽）；3px = scrollbars.css 全局药丸宽 6px 之半（真机
+     UA 滚动条宽差异残差 MANUAL 项，任务单 §3 留痕）。 */
+  --sd-sb-center-comp: 3px;
   position: absolute;
   bottom: 0;
-  left: 50%;
+  left: calc(50% - var(--sd-sb-center-comp));
   width: calc(min(100%, var(--sd-chat-max)) - 24px);
   z-index: 30;
   padding-bottom: var(--sd-space-sm);

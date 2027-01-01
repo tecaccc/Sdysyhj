@@ -89,13 +89,16 @@ describe("Issue #105/#103/#115 ① 滚动链静态锚（#chat-main 守卫保持 
     expect(rule).not.toMatch(/overflow-y:\s*auto/); // 退役锄保持（内层滚动双退口径不回潮——#103 唯一滚动容器）
   });
 
-  it("【批 P11/#204 重锚（翻案 #115）】#input-area 悬浮卡底锚：position:absolute + bottom:0 + left:50% 居中（长会话输入框恒可达——恒锚视口底）+ 不透明地面 + sticky 回退锄", () => {
+  it("【批 P11/#204 重锚（翻案 #115）】【212 重锚】#input-area 悬浮卡底锚：position:absolute + bottom:0 + left 补偿居中（流内空间基准 50%−滚动条半宽；长会话输入框恒可达——恒锚视口底）+ 不透明地面 + sticky 回退锄", () => {
     const rule = cssRule("#input-area");
     expect(rule, "#input-area 规则应在位").not.toBe("");
     expect(rule).toMatch(/background:\s*var\(--sd-bg\)/); // 不透明地面（透底即滚动内容渗漏——#204 方案 3）
     expect(rule).toMatch(/position:\s*absolute/); // 【批 P11/#204】悬浮卡底锚本体（ICB 视口锚——TASK-103 §0.1 实测）
     expect(rule).toMatch(/bottom:\s*0/);
-    expect(rule).toMatch(/left:\s*50%/); // 水平居中
+    // 【212 重锚】水平居中 = left:50% + 流内基准补偿（--sd-sb-center-comp = 常驻滚动条
+    //   半宽——ICB 全宽基准右偏锄：bare left:50% 复发即红；算术互锚详面归
+    //   align-micro212.test.ts 212 验收簿）
+    expect(rule).toMatch(/left:\s*calc\(50%\s*-\s*var\(--sd-sb-center-comp\)\)/);
     expect(rule).not.toMatch(/position:\s*sticky/); // sticky 回退锄（翻案 #115——流内全宽 footer 退役）
     expect(rule).not.toMatch(/border-top:/); // 全宽顶边线随全宽 footer 退役锄
   });

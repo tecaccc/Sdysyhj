@@ -312,7 +312,7 @@ describe("② 弹层几何：y=头部下缘+4px + 宽/x 与输入卡同公式同
     closeMenuByOutsideClick();
   });
 
-  it("宽/x 与底部输入卡逐项重合：同一公式字面（position:fixed ICB 同 containing block + left:50% + 同一 width calc + margin 居中等价面）", () => {
+  it("宽/x 与底部输入卡逐项重合：同一公式字面（position:fixed ICB 同 containing block + 同一 width calc + margin 居中等价面【212 重锚：输入卡 left 基准补偿，弹层 ICB 基准保持】）", () => {
     const menu = rule(".sessions-menu");
     const input = rule("#input-area");
     // 同一公式断言：两规则 width 声明逐字符相等（min(100%, --sd-chat-max) - 24px）
@@ -322,10 +322,14 @@ describe("② 弹层几何：y=头部下缘+4px + 宽/x 与输入卡同公式同
     expect(widthOf(menu)).toBe(widthOf(input)); // 同源同一公式（双口径由同构造保证）
     // 同列居中机制：left 直接解析 50% − 卡宽/2（卡宽 = 同一公式 width）≡ 输入卡 left:50% +
     // translateX(-50%) 同值域（定夺留痕：transform 让位弹层家族出入场动效 sd-motion-in/out）
+    // 【212 重锚】输入卡 left 基准加流内补偿（50% − 滚动条半宽 var --sd-sb-center-comp）；
+    //   弹层保持 ICB 全宽基准（#208 同公式域不在 212 单件范围：与补偿后输入卡中心差 3px，
+    //   弹层基准收口归后续批次裁决——留痕 TASK-106 §5）；同公式 width 构造面不变（上锄）
     expect(menu).toMatch(/position:\s*fixed/);
     expect(menu).toMatch(/left:\s*calc\(50% - \(min\(100%,\s*var\(--sd-chat-max\)\) - 24px\) \/ 2\)/);
-    expect(input).toMatch(/left:\s*50%/);
-    expect(input).toMatch(/transform:\s*translate\(-50%/); // 输入卡 transform 居中（同值域互证）
+    expect(input).toMatch(/left:\s*calc\(50%\s*-\s*var\(--sd-sb-center-comp\)\)/);
+    expect(input).not.toMatch(/left:\s*50%;/); // bare 50% 回退锄（212 补偿复发四锄）
+    expect(input).toMatch(/transform:\s*translate\(-50%/); // 输入卡 transform 居中（补偿后中心 = 流内居中轴；弹层中心 − 3px）
   });
 
   it("面板规格逐值（Pendant 实测）：radius 12 / max-height min(360px,100vh-64px) / 投影 0 18px 48px 26% / overscroll contain / 高 z 档", () => {
