@@ -1167,22 +1167,47 @@ export class ChatPanel implements vscode.WebviewViewProvider {
   /** Issue #138：新建会话 + 默认模型应用单源（webview new_session 消息与命令面板
    *  sdysyhj.newSession 两入口共源）——会话建立成功方应用默认模型（失败/防重入吞并
    *  零应用）；错误面与既有 guard 同源（错误卡 + 宿主通知，两入口统一）。
+   *  Issue #219（批 P14）：池形态分流——新建会话改走池路径（pool.newSession 起新实例
+   *  入池 + 指针换向，旧活动实例转非活动后台继续）；单实例形态保持 requireBridge()
+   *  .newSession 原路径（行为零变化）。
    *  配置归属纪律（§4.1）：sdysyhj.defaultModel 为插件 settings UI 项，模型应用走
    *  pi 侧 setModel 通道（与手选同源，不另建存储）。 */
   async newSessionWithDefaultModel(): Promise<void> {
     let sessionCreated = false;
+    // 闭包内赋值零 narrowing 依赖（guard 回调赋值 → TS 控制流不可跨闭包追踪）：holder 对象承
+    const created: { bridge: PiBridge | null } = { bridge: null };
     await this.guard(async () => {
-      await this.requireBridge()?.newSession();
+      if (this.isPool) {
+        // Issue #219（批 P14）：池形态分流——池路径新建会话（createBridge({}) 起新实例
+        // 入池 + 指针换向，与池外冷启同构；旧活动实例转非活动，其 run 后台继续至自然
+        // 结束——不复用活动桥 newSession+safeAbort 路径[新建不打断运行中会话]）。
+        // #46 防重入由池级在途标志承接（吞并返回 null 零二次 spawn）；失败原样上抛
+        //（guard error 卡承接，指针不动原会话保持可用——失败面不降级）。
+        created.bridge = await this.pool.newSession();
+      } else {
+        await this.requireBridge()?.newSession();
+      }
       sessionCreated = true;
     }, "新建会话失败");
     if (!sessionCreated) return; // RPC 失败/#46 防重入吞并——新会话未建立，默认模型零应用
-    // Issue #200（批 P7·阶段一）：池形态新建会话后主键平移（new_session 后 pi 自行建号——
-    // 池活动条目 sessionId 陈旧，新号随下次 refreshState 写入 currentSessionId；
-    // 空号过渡 = 以临时键平移，首个 session_reset 事件权威承接后正确归位）。
     if (this.isPool) {
-      const newId = this.activeBridge()?.currentSessionId || `__new-${Date.now()}`;
-      this.pool.rekeyActive(newId);
-      // Issue #201（批 P8·阶段二）：主键平移后同步重算非活动聚合快照（旧键条目退出帧）
+      // 新实例入池即以新会话号为主键（空号过渡 = 池级 __new-{ts} 临时键——与既有平移
+      // 语义等价适配）——原 rekeyActive 平移面退役（新会话不再落在旧实例上）。
+      if (created.bridge !== null) {
+        const newPoolBridge = created.bridge;
+        // webview 视图重建（冷启后同源五消息族——新会话即刻可用面）
+        this.pushActiveBridgeSnapshot(newPoolBridge);
+        // 旧路径经桥 session_reset 事件到达的面：host 侧会话重建副作用单源承接（侧栏
+        // active 归位 + shell 在途守卫复位 + activeSessionAuthoritative 权威承接）
+        this.handleSessionListEvent({
+          kind: "session_reset",
+          sessionId: newPoolBridge.currentSessionId,
+          name: newPoolBridge.getModelInfo().sessionName,
+        });
+        this.post({ kind: "toast", text: "已新建会话（旧会话已保留）" });
+      }
+      // Issue #201：旧活动实例转非活动 → 运行态入非活动聚合快照（新建单点覆盖：旧会话
+      // 后台进行态在侧栏快照可见[#219 验收①]；#46 吞并路径帧内容未变零推送[去重纪律]）
       this.pushBackgroundActivitySnapshot();
     }
     await this.applyDefaultModelAfterNewSession();

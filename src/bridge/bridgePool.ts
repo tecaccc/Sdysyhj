@@ -4,9 +4,15 @@
 // - 池外冷启（会话不在池）：起 PiBridge 子进程（spawn 参数带 --session 目标会话）入池，
 //   活动指针指向新实例。
 // - LRU 上限（MAX_ACTIVE_BRIDGES 缺省 3，sdysyhj.maxSessionProcesses 可调）：入池超限时
-//   回收最久未活动的非活动实例（dispose 前 abort 既有 run，防后台 run 继续消耗）。
+//   回收最久未活动的**空闲**实例（Issue #220 批 P14：运行中实例[starting/streaming]
+//   驱逐豁免——后台 run 继续至自然结束；LRU 令牌随后台运行事件刷新[run 进行中视作
+//   持续活跃——驱逐推迟至 run 自然结束后]；全部候选在跑时软界突破放行 + 警示日志
+//   ——宁超限不打断后台 run，run 结束后入池数向 ≤limit 收敛）。
 // - 旧会话后台继续跑：切换不 abort 非活动实例——其 run 继续至自然结束；事件流入池
 //   （onAny 订阅在位）但不推 webview（chatPanel 转发面以活动指针门控，非活动静默）。
+// - 池路径新建会话（Issue #219 批 P14）：createBridge({}) 起新实例入池 + 指针换向
+//   （与池外冷启同构；旧活动实例转非活动，后台 run 继续至自然结束——不复用活动桥
+//   newSession+safeAbort 路径）；新实例主键 = 新会话号（空号过渡 = __new-{ts} 临时键）。
 // - 崩溃隔离：每实例独立 PiBridge（handleCrash 实例域私有状态机），单实例崩溃不影响池内
 //   其他实例（crashStreak/重启预算均为实例域字段）。
 // 阶段边界（#201/#202 域零触碰）：协议 sessionId 路由不在本层；webview 多会话视图不在本层。
@@ -22,7 +28,8 @@ interface PoolEntry {
   bridge: PiBridge;
   /** 池主键（会话 id——session_reset 权威承接值）。 */
   sessionId: string;
-  /** 最近活动时刻（池内切换/入池刷新；LRU 驱逐取最小者回收）。 */
+  /** 最近活动时刻（池内切换/入池/运行事件刷新[Issue #220 ②：run 进行中视作持续活跃]；
+   *  LRU 驱逐取最小者回收——运行中实例经豁免不入候选）。 */
   lastActiveAt: number;
 }
 
@@ -50,6 +57,10 @@ export class BridgePool {
   private readonly entries = new Map<string, PoolEntry>();
   private active: PoolEntry | null = null;
   private disposed = false;
+  /** #46 防重入池域承接（Issue #219 批 P14）：池路径新建在途标志——在途期间重复触发
+   *  吞并（零二次 spawn；成功/失败均经 finally 复位——与 piBridge sessionOpInFlight
+   *  同语义，作用域 = 池级新建会话单入口）。 */
+  private newSessionInFlight = false;
   private readonly activeListeners = new Set<(info: { bridge: PiBridge; sessionId: string }) => void>();
 
   constructor(private readonly options: BridgePoolOptions) {}
@@ -130,29 +141,44 @@ export class BridgePool {
   }
 
   /**
-   * 活动实例新建会话（newSession 后 pi 自行建号）：活动条目平移至新 sessionId
-   * （旧会话自然终止——单实例单会话域，防同实例双键残留）。返回新活动指针。
-   */
-  rekeyActive(newSessionId: string): PiBridge {
-    const entry = this.active;
-    if (!entry) throw new Error("BridgePool 无活动实例（activateInitial 未调用）");
-    this.entries.delete(entry.sessionId);
-    entry.sessionId = newSessionId;
-    entry.lastActiveAt = this.tick();
-    this.entries.set(newSessionId, entry);
-    const info = { bridge: entry.bridge, sessionId: newSessionId };
-    this.options.onActiveChange(info);
-    for (const listener of [...this.activeListeners]) {
-      try {
-        listener(info);
-      } catch {
-        // 监听器异常不得影响 rekey
-      }
+   * Issue #219（批 P14）：池路径新建会话——createBridge({}) 起新实例（全新会话 pi 自行建号）
+   * 入池 + 指针换向（与池外冷启同构；与 activateInitial 缺省 resume 同源形态）。
+   * **不复用活动桥 newSession+safeAbort 路径**——旧活动实例转非活动，其 run 后台继续
+   * 至自然结束（新建不打断运行中会话；事件照常流入池 active:false）；新实例入池后
+   * LRU 驱逐保上限（运行态豁免同批耦合——Issue #220）。
+   * 主键 = 新会话号（start 内首 refreshState 已写 currentSessionId；全新会话未落盘空号
+   * 过渡 = __new-{ts} 临时键——与既有平移语义等价适配，后续权威承接归位）。
+   * 新会话模型面等价承接 = applyNewSessionDefaults（thinkingDefault 应用——与 piBridge
+   * newSession 后置应用同语义；sdysyhj.defaultModel 模型应用在 chatPanel 域走 setModel
+   * 通道，两域分工留痕）。
+   * 返回：新实例（已设活动）；**null = #46 防重入池域承接**（新建在途期间重复触发吞并
+   * ——debug 留痕零二次 spawn，与 piBridge sessionOpInFlight 同语义的池级形态）。
+   * 失败原样上抛（指针不动，原活动实例保持——与 switchSession 失败面同语义）。 */
+  async newSession(): Promise<PiBridge | null> {
+    if (this.disposed) throw new Error("BridgePool 已 dispose");
+    if (this.newSessionInFlight) {
+      this.options.logger.debug("忽略重复新建会话请求：池路径新建在途（Issue #46 防重入·池域承接）");
+      return null;
     }
-    return entry.bridge;
+    this.newSessionInFlight = true;
+    try {
+      const bridge = this.options.createBridge({});
+      await bridge.start();
+      await bridge.applyNewSessionDefaults();
+      const sessionId =
+        bridge.currentSessionId.length > 0 ? bridge.currentSessionId : `__new-${this.tick()}`;
+      await this.registerEntry(bridge, sessionId);
+      this.evictIfNeeded();
+      this.options.logger.info(
+        `池路径新建会话入池：sessionId=${sessionId}（池规模=${this.entries.size}/${this.limit()}）`
+      );
+      return bridge;
+    } finally {
+      this.newSessionInFlight = false;
+    }
   }
 
-  /** 全池 dispose（deactivate 面）：abort 既有 run + 停子进程（LRU 驱逐同路径复用）。 */
+  /** 全池 dispose（deactivate 面）：abort 既有 run + 停子进程（停子进程防僵尸/泄漏）。 */
   async dispose(): Promise<void> {
     if (this.disposed) return;
     this.disposed = true;
@@ -181,6 +207,12 @@ export class BridgePool {
     this.entries.set(sessionId, entry);
     if (this.options.onBridgeEvent) {
       const listener = (event: BridgeEvent): void => {
+        // Issue #220 ②（批 P14）：LRU 令牌随运行事件刷新——事件到达时实例运行中
+        //（starting/streaming，含非活动后台 run）即视作持续活跃（tick 令牌；run_state:idle
+        // 终帧时已非运行态零刷新——老化随 run 自然结束恢复，驱逐不提前）。
+        if (isRunning(entry.bridge)) {
+          entry.lastActiveAt = this.tick();
+        }
         // 事件流入池（含非活动实例——后台 run 继续跑的事件面）；active 判据随事件到达时点取值
         this.options.onBridgeEvent?.(event, { sessionId: entry.sessionId, active: this.active === entry });
       };
@@ -205,30 +237,46 @@ export class BridgePool {
   }
 
   /**
-   * LRU 驱逐（Issue #200 验收 ④）：池超上限（> limit）时回收最久未活动的**非活动**实例
-   * （调用时机 = 新实例入池设活动后，旧活动已转非活动可入候选；池内恒 ≤ limit）；
-   * 全部在跑（无候选）时保活动优先放行（宁超限不打断用户活动会话——资源红线 vs 活动面
-   * 取舍留痕：上限为软界，活动实例恒不驱逐；入池数仍向 ≤limit 收敛）。
-   * 驱逐路径 = 非活动 run 先 abort（防后台 run 继续消耗）→ bridge.dispose（停子进程）。
+   * LRU 驱逐（Issue #200 验收 ④ + Issue #220 批 P14 修订）：池超上限（> limit）时回收
+   * 最久未活动的**空闲非活动**实例——候选集排除运行中实例（starting/streaming，#220 ①
+   * 运行态豁免：后台 run 继续至自然结束，宁超限不打断——#200 验收③反面口径随 #220
+   * 修订，驱动 = 池头注释「切换不 abort 非活动实例」架构核心意图[会话留痕实测]）。
+   * 全部候选在跑（无候选）时保活动优先放行语义延伸（软界突破：warn 警示留痕在位，
+   * 入池数向 ≤limit 收敛推迟至 run 自然结束/实例空闲）。
+   * 调用时机 = 新实例入池设活动后（旧活动已转非活动可入候选；池内恒 ≤ limit[软界窗口除外]）。
    */
   private evictIfNeeded(): void {
     while (this.entries.size > this.limit()) {
-      const candidates = [...this.entries.values()].filter((e) => e !== this.active);
-      if (candidates.length === 0) break;
+      const candidates = [...this.entries.values()].filter((e) => e !== this.active && !isRunning(e.bridge));
+      if (candidates.length === 0) {
+        this.options.logger.warn(
+          `池超上限且无可驱逐候选（全部非活动实例运行中——软界突破放行，宁超限不打断后台 run）：池规模=${this.entries.size}/${this.limit()}`
+        );
+        break;
+      }
       let oldest = candidates[0]!;
       for (const c of candidates) {
         if (c.lastActiveAt < oldest.lastActiveAt) oldest = c;
       }
       this.entries.delete(oldest.sessionId);
       this.options.logger.info(
-        `LRU 驱逐最旧非活动实例：sessionId=${oldest.sessionId}（abort 既有 run 后 dispose；池规模=${this.entries.size}）`
+        `LRU 驱逐最旧空闲实例（运行中实例豁免[Issue #220]）：sessionId=${oldest.sessionId}（池规模=${this.entries.size}/${this.limit()}）`
       );
       void disposeEntry(oldest, this.options.logger);
     }
   }
 }
 
-/** 驱逐/dispose 单实例：abort 既有 run（Issue #200 验收 ③反面——LRU 回收必须中断后台 run）→ dispose。 */
+/** 实例运行态判据（Issue #220 批 P14）：starting/streaming = run 进行中——驱逐豁免
+ *  候选过滤与 LRU 令牌刷新共源判据（getRunState 实例内存读，零 RPC 零抛）。 */
+function isRunning(bridge: PiBridge): boolean {
+  const state = bridge.getRunState();
+  return state === "starting" || state === "streaming";
+}
+
+/** 全池 dispose（deactivate 面）单实例停链：运行中实例先 abort（停子进程防僵尸/泄漏
+ *  ——deactivate 停链语义保持）→ dispose。LRU 驱逐路径经 evictIfNeeded 运行态豁免
+ *（Issue #220）后候选恒空闲——本函数 abort 分支仅全池 dispose 面达。 */
 async function disposeEntry(entry: PoolEntry, logger: Logger): Promise<void> {
   try {
     const state = entry.bridge.getRunState();
@@ -252,7 +300,8 @@ async function disposeEntry(entry: PoolEntry, logger: Logger): Promise<void> {
 /**
  * 启动期主键推导：resumeSessionPath 在位 = 会话文件基名去 .jsonl 后缀（pi 会话 id 与
  * sessionStore SessionSummary.id 同源口径）；缺省 = 启动占位键（首个 session_reset 后由
- * rekeyActive 承接权威值）。
+ * 面板侧权威承接归位——池路径新建会话主键见 newSession，平移面 rekeyActive 已随
+ * Issue #219 池路径化退役）。
  */
 function sessionIdOf(bridge: PiBridge, resumeSessionPath?: string): string {
   void bridge;

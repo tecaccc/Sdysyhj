@@ -10,6 +10,14 @@
 //     不残留失败实例，直接调 pool.switchSession 而非独立构造 failBridge 间接锚定）；
 //   · dispose 停链（报告 §E MUT-6 盲区——pool.dispose 后全池实例 stop 全命中 +
 //     运行中实例 abort 先行 + 池空）。
+// 批 P14 增补（Issue #219/#220 / TASK-107——#200 验收④「运行中非活动实例回收 abort 先行」
+//   反面口径随 #220 修订为「运行态驱逐豁免 + 软界突破放行」）：
+//   · #220 ① 驱逐候选排除运行中实例（复现场景：A 运行→切 B→C→D 冷启触发驱逐 → A 存活）；
+//   · #220 ② LRU 令牌随后台运行事件刷新（run 进行中视作持续活跃——驱逐推迟至 run 结束）；
+//   · #220 ③ 全部候选在跑 → 软界突破放行 + warn 警示 + 驱逐日志在位；
+//   · #219 池路径新建会话（createBridge({}) 起新实例 + 指针换向——旧活动转非活动后台
+//     继续，不复用活动桥 newSession+safeAbort 路径；rekeyActive 平移面退役——新实例
+//     入池即新会话号主键）。
 // 依据：
 //   · 需求基线 = Issue #200 正文（阶段一验收 ①~⑥）；
 //   · mock = FakeRpcClient（宿主侧 fake，piBridge.ts 既有注入缝——RPC 协议形态外部契约
@@ -48,7 +56,9 @@ interface PoolHarness {
   tick: (ms: number) => void;
 }
 
-function makePool(options: { maxActive?: number } = {}): PoolHarness {
+function makePool(
+  options: { maxActive?: number; freshStart?: (fake: FakeRpcClient) => void; thinkingDefault?: string } = {}
+): PoolHarness {
   const fakes: FakeRpcClient[] = [];
   const bridges: PiBridge[] = [];
   const events: PoolHarness["events"] = [];
@@ -65,6 +75,10 @@ function makePool(options: { maxActive?: number } = {}): PoolHarness {
       // 冷启：--session 目标会话文件路径入首实例 fake 状态（sessionId = 文件名基名）
       if (args.resumeSessionPath) {
         nextSessionFile = args.resumeSessionPath;
+      } else {
+        // 批 P14（#219）：池路径新建会话 = 全新会话（零 --session 续接——fake 状态零残留；
+        // 新实例 sessionId 取 FakeRpcClient 缺省「fake-session」= 新会话号承接判据）
+        nextSessionFile = null;
       }
       const bridge = new PiBridge({
         cwd: "/tmp",
@@ -75,6 +89,8 @@ function makePool(options: { maxActive?: number } = {}): PoolHarness {
           if (nextSessionFile) {
             fake.state.sessionFile = nextSessionFile;
             fake.state.sessionId = nextSessionFile.split(/[\\/]/).pop() ?? "unknown";
+          } else if (!args.resumeSessionPath) {
+            options.freshStart?.(fake); // 批 P14（#219）：池路径新建实例注入面（在途窗口/失败注入）
           }
           fakes.push(fake);
           return fake;
@@ -82,6 +98,7 @@ function makePool(options: { maxActive?: number } = {}): PoolHarness {
         logger,
         tailLines: 200,
         sendMode: "steer",
+        ...(options.thinkingDefault ? { thinkingDefault: options.thinkingDefault } : {}), // 批 P14（#219 模型面等价判据）：池工厂 thinkingDefault 透传（extension.ts createPoolBridge 同源面）
         createWatcher: () => fakeWatcher(),
       });
       bridges.push(bridge);
@@ -355,22 +372,27 @@ describe("Issue #200 ④：LRU 驱逐上限（第 4 会话回收最旧）", () =
     await h.pool.dispose();
   });
 
-  it("LRU 回收运行中非活动实例 → abort 先行（防后台 run 继续消耗）", async () => {
+  it("LRU 候选含运行中实例 → 运行态豁免（#220 修订口径：零 abort 零驱逐；驱逐改取下一最旧空闲实例）", async () => {
     const h = makePool({ maxActive: 2 });
     await h.pool.activateInitial();
     h.tick(100);
     await h.pool.switchSession(spath(1), sid(1));
     // 会话 1 后台跑起来
-    const fake1 = h.fakes[h.fakes.length - 1]!;
+    const fake1 = h.fakes[1]!;
     await h.pool.getBridge(sid(1))!.sendPrompt("bg");
     fake1.emit({ type: "agent_start" });
     expect(h.pool.getBridge(sid(1))!.getRunState()).toBe("streaming");
-    // 切到会话 2（活动离开 s1——s1 变非活动运行中）
+    // 切到会话 2（活动离开 s1——s1 变非活动运行中；占位实例被逐，池=2）
     await h.pool.switchSession(spath(2), sid(2));
-    // 第 3 会话入池 → LRU 回收 s1（非活动 + 运行中）→ abort 先行
+    expect(h.pool.size).toBe(2);
+    // 第 3 会话入池 → LRU 候选仅剩 s1（运行中）+ s2（空闲较新）：运行态豁免 → 驱逐 s2，s1 存活零 abort
     await h.pool.switchSession(spath(3), sid(3));
-    expect(fake1.aborts).toBeGreaterThanOrEqual(1); // abort 既有 run（验收 ④ 前置）
-    expect(h.pool.has(sid(1))).toBe(false);
+    expect(fake1.aborts).toBe(0); // 运行态豁免（#220：后台 run 不因驱逐被中断——修订 #200 验收④反面口径）
+    expect(h.pool.has(sid(1))).toBe(true); // 运行中实例存活
+    expect(h.pool.has(sid(2))).toBe(false); // 被驱逐者 = 下一最旧空闲（s2）
+    expect(h.pool.size).toBe(2); // 池内恒 ≤ 上限（改逐空闲实例）
+    // 驱逐日志在位（豁免口径文案）
+    expect(h.logger.lines.some((l) => l.includes("LRU 驱逐"))).toBe(true);
     await h.pool.dispose();
   });
 
@@ -474,16 +496,311 @@ describe("Issue #200 ⑥：向下兼容（单实例路径零变化）", () => {
     expect(bridge.getUiMessages().length).toBeGreaterThan(0);
     await bridge.dispose();
   });
+});
 
-  it("rekeyActive：new_session 后主键平移（活动实例零换）", async () => {
+// ---------- 批 P14（Issue #219/#220 / TASK-107）：池路径新建会话 + LRU 运行态豁免 ----------
+
+describe("Issue #219：池路径新建会话（createBridge({}) 起新实例 + 指针换向）", () => {
+  it("运行中新建 → 新实例入池设活动 + 旧活动实例转非活动零 abort（后台 run 继续至自然结束）+ 零 newSession RPC", async () => {
     const h = makePool();
     await h.pool.activateInitial();
-    const activeBridge = h.pool.activeBridge!;
-    const result = h.pool.rekeyActive("brand-new-session");
-    expect(result).toBe(activeBridge); // 同实例平移（零子进程变化）
-    expect(h.pool.activeSessionId).toBe("brand-new-session");
-    expect(h.pool.has("__initial__")).toBe(false);
+    await h.pool.switchSession(spath(1), sid(1));
+    const oldBridge = h.pool.getBridge(sid(1))!;
+    const fakeOld = h.fakes[1]!;
+    await oldBridge.sendPrompt("old-session-run");
+    fakeOld.emit({ type: "agent_start" });
+    expect(oldBridge.getRunState()).toBe("streaming");
+    const sizeBefore = h.pool.size;
+
+    const newBridge = await h.pool.newSession();
+    // 新实例入池设活动（指针换向）
+    expect(newBridge).toBeTruthy();
+    expect(h.pool.activeBridge).toBe(newBridge);
+    expect(h.pool.size).toBe(sizeBefore + 1); // 新实例入池（≤ 上限无驱逐）
+    // 旧活动实例转非活动：零 abort + run 继续中（后台继续至自然结束——#219 核心语义）
+    expect(fakeOld.aborts).toBe(0);
+    expect(oldBridge.getRunState()).toBe("streaming");
+    expect(h.pool.has(sid(1))).toBe(true);
+    expect(h.pool.getBridge(sid(1))).toBe(oldBridge); // 池内引用不变（实例零替换）
+    // 新实例 = 独立子进程（全新会话 pi 自行建号）+ 零 newSession/switch RPC（池路径非 RPC 重建）
+    expect(h.fakes.length).toBe(sizeBefore + 1);
+    const fakeNew = h.fakes[h.fakes.length - 1]!;
+    expect(fakeNew.started).toBe(true);
+    expect(fakeNew.newSessions).toBe(0);
+    expect(fakeNew.switchSessions).toEqual([]);
+    // 旧实例零 newSession RPC（未走 safeAbort 复用路径）
+    expect(fakeOld.newSessions).toBe(0);
+    // 旧实例后台事件流入池（active:false——非活动静默面）
+    h.events.length = 0;
+    fakeOld.emit({ type: "message_start", message: { role: "assistant", content: [], stopReason: "pending" } });
+    await new Promise((r) => setImmediate(r));
+    const bgEvents = h.events.filter((e) => e.source.sessionId === sid(1));
+    expect(bgEvents.length).toBeGreaterThan(0);
+    expect(bgEvents.every((e) => e.source.active === false)).toBe(true);
+    // 旧 run 自然结束照常收敛
+    fakeOld.emit({
+      type: "message_end",
+      message: { role: "assistant", content: [{ type: "text", text: "old-final" }], stopReason: "stop", timestamp: 1 },
+    });
+    fakeOld.emit({ type: "agent_settled", aborted: false });
+    expect(oldBridge.getRunState()).toBe("idle");
+    await h.pool.dispose();
+  });
+
+  it("主键承接：新会话号即池主键（start 内首 refreshState 已写 currentSessionId）；池外冷启同构日志留痕", async () => {
+    const h = makePool();
+    await h.pool.activateInitial();
+    const bridge = await h.pool.newSession();
+    expect(bridge!.currentSessionId).toBe("fake-session"); // FakeRpcClient 缺省 sessionId = 新会话号承接值
+    expect(h.pool.activeSessionId).toBe("fake-session"); // 新实例入池即以新会话号为主键（rekey 平移面退役）
+    expect(h.pool.has("fake-session")).toBe(true);
+    expect(h.pool.has("__initial__")).toBe(true); // 旧实例保留池内（非活动）
+    expect(h.activeChanges.map((c) => c.sessionId)).toEqual(["__initial__", "fake-session"]); // 指针换向留痕
+    expect(h.logger.lines.some((l) => l.includes("池路径新建会话"))).toBe(true); // 入池日志在位
+    await h.pool.dispose();
+  });
+
+  it("模型面等价承接（#138/thinkingDefault）：池路径新实例起跑后应用 thinkingDefault + 状态刷新；冷启/启动首实例零后置应用（原语义保持）；应用失败仅 warn 不阻断", async () => {
+    // ① 配置在位：池路径新建 → 新实例后置应用（与 piBridge.newSession 后置应用同语义）
+    const h = makePool({ thinkingDefault: "ultra" });
+    await h.pool.activateInitial();
+    await h.pool.switchSession(spath(1), sid(1)); // 池外冷启实例（对照面）
+    const newBridge = await h.pool.newSession();
+    const fakeNew = h.fakes[h.fakes.length - 1]!;
+    expect(fakeNew.setThinkingLevels).toEqual(["ultra"]); // 原样透传（枚举由 pi 校验不固化）
+    expect(fakeNew.getStates).toBe(2); // start 首刷 + 应用后状态刷新（refreshState 读回 thinkingLevel）
+    expect(newBridge!.getModelInfo().thinkingLevel).toBe("ultra"); // 应用成功后状态刷新（快照面读值）
+    // 对照：池外冷启实例与启动首实例零后置应用（冷启同构语义保持——仅池路径新建承接）
+    expect(h.fakes[0]!.setThinkingLevels).toEqual([]);
+    expect(h.fakes[1]!.setThinkingLevels).toEqual([]);
+    await h.pool.dispose();
+
+    // ② 空配置：零动作零额外 RPC（#138 空配置口径同源）
+    const h2 = makePool();
+    await h2.pool.activateInitial();
+    await h2.pool.newSession();
+    expect(h2.fakes[h2.fakes.length - 1]!.setThinkingLevels).toEqual([]);
+    expect(h2.fakes[h2.fakes.length - 1]!.getStates).toBe(1); // 仅 start 首刷——零额外 get_state
+    await h2.pool.dispose();
+
+    // ③ 应用失败：仅 warn 不阻断（新会话照常建立——与 newSession 同语义）
+    const h3 = makePool({
+      thinkingDefault: "ultra",
+      freshStart: (fake) => {
+        fake.setThinkingLevel = async (): Promise<void> => {
+          throw new Error("SET-THINKING-FAIL");
+        };
+      },
+    });
+    await h3.pool.activateInitial();
+    const failed = await h3.pool.newSession();
+    expect(failed).toBeTruthy(); // 不阻断（新会话已建立——thinkingDefault 失败静默回退）
+    expect(h3.logger.lines.some((l) => l.includes("应用 thinkingDefault 失败"))).toBe(true); // warn 留痕
+    await h3.pool.dispose();
+  });
+
+  it("主键空号过渡：全新会话未落盘（currentSessionId 空串）→ __new- 临时键承接（既有平移语义等价适配）", async () => {
+    const logger = new MemoryLogger();
+    let clock = 0;
+    const pool = new BridgePool({
+      createBridge: () => {
+        const fake = new FakeRpcClient();
+        fake.state.sessionId = ""; // 全新会话未落盘：get_state 未返回 sessionId
+        return new PiBridge({
+          cwd: "/tmp",
+          runtime,
+          createClient: () => fake,
+          logger,
+          tailLines: 200,
+          sendMode: "steer",
+          createWatcher: () => fakeWatcher(),
+        });
+      },
+      onActiveChange: () => undefined,
+      logger,
+      now: () => clock,
+    });
+    await pool.activateInitial();
+    clock = 12345;
+    await pool.newSession();
+    expect(pool.activeSessionId).toBe("__new-12345"); // 临时键过渡（时间戳 = 池时钟注入值）
+    expect(pool.size).toBe(2);
+    await pool.dispose();
+  });
+
+  it("#46 防重入池域承接：新建在途 → 重复触发吞并（null 返回 + 零二次 spawn）+ finally 复位可再建", async () => {
+    let releaseStart: (() => void) | null = null;
+    const startGate = new Promise<void>((resolve) => {
+      releaseStart = resolve;
+    });
+    let armGate = false; // 启动期首实例（activateInitial 同为全新会话路径）不注入——仅池路径新建实例
+    const h = makePool({
+      freshStart: (fake) => {
+        // 池路径新建实例 start 悬挂（在途窗口注入——Issue #46 同款 fake gate 手法）
+        if (armGate) fake.start = async (): Promise<void> => {
+          await startGate;
+        };
+      },
+    });
+    await h.pool.activateInitial();
+    const fakesBefore = h.fakes.length;
+    armGate = true;
+
+    const first = h.pool.newSession(); // 不 await——在途
+    await new Promise((r) => setImmediate(r));
+    const second = await h.pool.newSession(); // 在途窗口内二次触发
+    expect(second).toBe(null); // 吞并（null 返回——面板面零快照重推）
+    expect(h.fakes.length).toBe(fakesBefore + 1); // 零二次 spawn（#46 防重入承接）
+
+    releaseStart!(); // 释放悬挂 → 首次新建完成
+    const firstBridge = await first;
+    expect(firstBridge).toBeTruthy();
+    expect(h.pool.activeBridge).toBe(firstBridge);
+
+    // finally 复位：在途标志结束（成功）后可再建
+    const third = await h.pool.newSession();
+    expect(third).toBeTruthy();
+    expect(third).not.toBe(firstBridge); // 真建新实例（非吞并）
+    await h.pool.dispose();
+  });
+
+  it("新建失败：错误原样上抛 + 指针不动 + 池不残留失败实例 + 在途标志复位（失败后可再建）", async () => {
+    let failNextFresh = false;
+    const h = makePool({
+      freshStart: (fake) => {
+        if (failNextFresh) fake.start = async (): Promise<void> => {
+          throw new Error("POOL-NEW-SESSION-FAIL");
+        };
+      },
+    });
+    await h.pool.activateInitial();
+    const activeBefore = h.pool.activeSessionId;
+    const sizeBefore = h.pool.size;
+    failNextFresh = true;
+    await expect(h.pool.newSession()).rejects.toThrow("POOL-NEW-SESSION-FAIL");
+    expect(h.pool.activeSessionId).toBe(activeBefore); // 指针不动（原活动实例保持）
+    expect(h.pool.size).toBe(sizeBefore); // 池不残留失败实例
+    // 在途标志复位（失败路径 finally 兑现）→ 可再建
+    failNextFresh = false;
+    const retry = await h.pool.newSession();
+    expect(retry).toBeTruthy();
+    await h.pool.dispose();
+  });
+
+  it("池满新建触发驱逐：运行态豁免同批耦合（#219/#220）——池满新建时旧运行中实例不被驱逐打断", async () => {
+    const h = makePool({ maxActive: 3 });
+    await h.pool.activateInitial();
+    h.tick(100);
+    await h.pool.switchSession(spath(1), sid(1)); // s1
+    const fake1 = h.fakes[1]!;
+    await h.pool.getBridge(sid(1))!.sendPrompt("bg");
+    fake1.emit({ type: "agent_start" }); // s1 运行中
+    h.tick(100);
+    await h.pool.switchSession(spath(2), sid(2)); // s1 转非活动运行中
+    h.tick(100);
+    await h.pool.switchSession(spath(3), sid(3)); // 驱逐最旧空闲（占位）→ 池 = 3（满）
+    expect(h.pool.size).toBe(3);
+    // 池满新建会话 → 驱逐保上限：候选 s1 运行中豁免 → 改逐 s2（下一最旧空闲），新会话即刻可用
+    const newBridge = await h.pool.newSession();
+    expect(newBridge).toBeTruthy();
+    expect(h.pool.activeBridge).toBe(newBridge); // 新会话即刻可用（不因驱逐面失败）
+    expect(h.pool.has(sid(1))).toBe(true); // 运行态豁免（#220 同批耦合）
+    expect(fake1.aborts).toBe(0);
+    expect(h.pool.has(sid(2))).toBe(false); // 被驱逐者 = 下一最旧空闲（s2）
+    expect(h.pool.size).toBe(3); // 池内恒 ≤ 上限（空闲实例驱逐后回归）
+    await h.pool.dispose();
+  });
+});
+
+describe("Issue #220 ①：复现场景（A 运行→切 B→C→D 冷启触发驱逐）——运行中实例存活", () => {
+  it("后台运行中会话不再被 LRU 驱逐中止：A 零 abort + 池内存活 + run 照常收敛；驱逐改取最旧空闲实例", async () => {
+    const h = makePool({ maxActive: 3 });
+    await h.pool.activateInitial();
+    h.tick(100);
+    await h.pool.switchSession(spath(1), sid(1)); // A 冷启（活动）
+    const fakeA = h.fakes[1]!;
+    await h.pool.getBridge(sid(1))!.sendPrompt("A-run");
+    fakeA.emit({ type: "agent_start" });
+    expect(h.pool.getBridge(sid(1))!.getRunState()).toBe("streaming");
+    h.tick(100);
+    await h.pool.switchSession(spath(2), sid(2)); // 切 B：A 转非活动后台运行中
+    h.tick(100);
+    await h.pool.switchSession(spath(3), sid(3)); // 切 C：驱逐最旧空闲（占位），A 存活
+    expect(h.pool.size).toBe(3);
+    h.tick(100);
+    await h.pool.switchSession(spath(4), sid(4)); // 切 D（池外冷启）→ 触发驱逐：候选 s1 运行中豁免
+    expect(h.pool.has(sid(1))).toBe(true); // A 存活（Issue #220 复现场景验收）
+    expect(fakeA.aborts).toBe(0); // 驱逐零中止（运行态豁免）
+    expect(h.pool.getBridge(sid(1))!.getRunState()).toBe("streaming"); // run 仍在
+    expect(h.pool.has(sid(2))).toBe(false); // 被驱逐者 = 下一最旧空闲（s2）
+    expect(h.pool.size).toBe(3); // 池内恒 ≤ 上限（空闲实例驱逐后回归）
+    expect(h.pool.sessionIds().sort()).toEqual([sid(1), sid(3), sid(4)].sort());
+    // A 自然结束照常收敛（后台 run 完整落地）
+    fakeA.emit({
+      type: "message_end",
+      message: { role: "assistant", content: [{ type: "text", text: "A-final" }], stopReason: "stop", timestamp: 1 },
+    });
+    fakeA.emit({ type: "agent_settled", aborted: false });
+    expect(h.pool.getBridge(sid(1))!.getRunState()).toBe("idle");
+    await h.pool.dispose();
+  });
+});
+
+describe("Issue #220 ②：LRU 令牌随后台运行事件刷新（run 进行中视作持续活跃）", () => {
+  it("切离后后台流式事件持续刷新令牌 → run 自然结束后按刷新后时点老化（驱逐推迟至 run 结束）", async () => {
+    const h = makePool({ maxActive: 3 });
+    await h.pool.activateInitial();
+    h.tick(100);
+    await h.pool.switchSession(spath(1), sid(1)); // A
+    const fakeA = h.fakes[1]!;
+    await h.pool.getBridge(sid(1))!.sendPrompt("A-bg");
+    fakeA.emit({ type: "agent_start" }); // streaming
+    h.tick(100);
+    await h.pool.switchSession(spath(2), sid(2)); // 切离 A（非活动运行中，令牌 = 200）
+    h.tick(100);
+    await h.pool.switchSession(spath(3), sid(3)); // 驱逐最旧空闲（占位）
+    expect(h.pool.size).toBe(3);
+    h.tick(1000); // 时间流逝（无事件——令牌停在切离时点 200）
+    // 后台流式事件流入（A 仍在跑）→ 令牌应随事件刷新至事件到达时点
+    fakeA.emit({ type: "message_start", message: { role: "assistant", content: [], stopReason: "pending" } });
+    h.tick(500);
+    fakeA.emit({ type: "message_start", message: { role: "assistant", content: [], stopReason: "pending" } });
+    // A run 自然结束（settled 终帧时 runState 已 idle → 零刷新，令牌停留在末次流式事件时点）
+    fakeA.emit({ type: "agent_settled", aborted: false });
+    expect(h.pool.getBridge(sid(1))!.getRunState()).toBe("idle");
+    h.tick(100);
+    // 冷启 s4 → 驱逐：候选 s1（令牌 = 末次流式事件时点[刷新后] vs 切离时点[未刷新]）、s2、s3
+    await h.pool.switchSession(spath(4), sid(4));
+    expect(h.pool.has(sid(1))).toBe(true); // 令牌刷新 → A 非最旧（驱逐推迟至 run 结束后仍按新时点老化）
+    expect(h.pool.has(sid(2))).toBe(false); // 被驱逐者 = 真正最旧（s2，切离时点 200）
+    expect(h.pool.size).toBe(3);
+    await h.pool.dispose();
+  });
+});
+
+describe("Issue #220 ③：全部候选在跑 → 软界突破放行 + 警示日志（池上限语义保持）", () => {
+  it("全候选运行中 → 零驱逐零 abort + 池规模暂超上限 + 软界突破 warn 留痕 + run 结束后向 ≤limit 收敛", async () => {
+    const h = makePool({ maxActive: 1 });
+    await h.pool.activateInitial();
+    h.tick(100);
+    await h.pool.switchSession(spath(1), sid(1)); // 占位被逐（最旧空闲）→ 池 = 1
     expect(h.pool.size).toBe(1);
+    const fake1 = h.fakes[1]!;
+    await h.pool.getBridge(sid(1))!.sendPrompt("bg");
+    fake1.emit({ type: "agent_start" });
+    expect(h.pool.getBridge(sid(1))!.getRunState()).toBe("streaming");
+    // 切 s2：候选仅 s1（运行中）→ 软界突破放行（宁超限不打断后台 run）
+    await h.pool.switchSession(spath(2), sid(2));
+    expect(h.pool.size).toBe(2); // 暂超上限（软界突破）
+    expect(h.pool.has(sid(1))).toBe(true);
+    expect(fake1.aborts).toBe(0);
+    expect(h.logger.lines.some((l) => l.includes("[warn]") && (l.includes("软界突破") || l.includes("超上限")))).toBe(true);
+    // run 自然结束后 → 下一次入池驱逐向 ≤ limit 收敛（s1 空闲入候选，被逐）
+    fake1.emit({ type: "agent_settled", aborted: false });
+    expect(h.pool.getBridge(sid(1))!.getRunState()).toBe("idle");
+    await h.pool.switchSession(spath(3), sid(3));
+    expect(h.pool.size).toBe(1); // 收敛（池内恒 ≤ 上限语义保持）
+    expect(h.pool.has(sid(1))).toBe(false); // 空闲后按令牌老化正常可逐
     await h.pool.dispose();
   });
 });

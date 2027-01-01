@@ -582,6 +582,28 @@ export class PiBridge extends TypedEmitter<BridgeEventMap> {
     }
   }
 
+  /**
+   * Issue #219（批 P14）：池路径新建会话的模型面等价承接——新实例（createBridge({})
+   * 全新会话，零 --session 续接）起跑后应用 thinkingDefault（与 newSession 后置应用
+   * 同语义：枚举由 pi 校验透传不固化；失败仅 warn 不阻断）；应用成功后 refreshState
+   * 刷新本地快照（thinkingLevel 字段单源——快照合成面读值）。空配置零动作零额外 RPC
+   * （与 #138 空配置口径同源）。调用方 = BridgePool.newSession（池路径单点；单实例
+   * newSession 原路径零触碰——其后置应用内联保留）。sdysyhj.defaultModel 模型应用在
+   * chatPanel 域走 setModel 通道（两域分工——本方法仅承担桥构造期 thinkingDefault 面）。
+   */
+  async applyNewSessionDefaults(): Promise<void> {
+    const client = this.client;
+    if (!client) return;
+    if (!this.options.thinkingDefault || this.options.thinkingDefault.length === 0) return;
+    try {
+      await client.setThinkingLevel(this.options.thinkingDefault);
+    } catch (err) {
+      this.options.logger.warn(`应用 thinkingDefault 失败：${err instanceof Error ? err.message : String(err)}`);
+      return; // 失败仅 warn（状态未变零刷新——与 newSession 同语义不阻断）
+    }
+    await this.refreshState();
+  }
+
   async switchSession(sessionPath: string): Promise<void> {
     if (!this.beginSessionOp("切换会话")) return;
     try {
