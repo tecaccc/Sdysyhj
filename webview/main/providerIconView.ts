@@ -7,6 +7,11 @@
 // 自绘 glyph 仅作兜底态中性符号（#141 后仅纯符号/空串态；可读字符走首字母 span）。
 // R-65 注记：自 main.ts 迁出独立模块（#128 落位，主文件 3000 行阈值治理——settingsScreen/
 // sessionsMenu/#113 拆分先例同族）。
+// 【批 P15（TASK-108 #214/#215）】：①渲染契约——品牌 glyph 根节点补 fill-rule=evenodd（与源
+// 声明一致，生成脚本同步断言——双面）；②解析链扩容——#214 全量收录（372 键：39 provider
+// + 333 slug 自键）+ #215 品牌词表/别名表同源派生（词 = 键名字面——全部注册 glyph 可经③级
+// 命中，中转 provider+模型名含品牌词不再落⑤级兜底）+ 多词命中 = 最长匹配优先（表序兜底）；
+// 五级链序/兜底三态/缓存面零改动。
 // 【批 M2（TASK-075）】Issue #139/#140/#141/#142：双注册表消费 + 多级解析链 + 首字母兜底 +
 // provider\0model 解析缓存 + data-provider-icon 调试属性 + 尺寸口径单源。
 
@@ -54,6 +59,18 @@ function normalizeIconKey(raw: string): string {
   return raw.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
+/** 【批 P15（#215）】多词命中消解：最长匹配优先（表序兜底确定——等长时生成产物字典序
+ *  首词胜出；判据字面 = 派发令设计定夺）。逐词扫描取最长命中，无命中 → null。 */
+function longestWordHit(normalized: string, table: Readonly<Record<string, string>>): { word: string; target: string } | null {
+  let best: { word: string; target: string } | null = null;
+  for (const [word, target] of Object.entries(table)) {
+    if (normalized.includes(word) && (best === null || word.length > best.word.length)) {
+      best = { word, target };
+    }
+  }
+  return best;
+}
+
 /** Issue #140：ref 首段分隔位（/ 或 : ——正文「兼容 前缀: model 冒号形态」；-1 = 无分隔符）。 */
 function refSeparatorIndex(ref: string): number {
   const slash = ref.indexOf("/");
@@ -79,31 +96,31 @@ function upstreamProviderSegment(model: string): string | null {
   return sep > 0 ? model.slice(0, sep) : null;
 }
 
-/** provider 级命中（Issue #140 四级）：精确表 → 别名子串（表迭代序 = 生成产物序，确定可判）。 */
+/** provider 级命中（Issue #140 四级）：精确表 → 别名子串（【批 P15（#215）】别名表同源
+ *  派生扩容后多词命中 = 最长匹配优先，表序兜底确定）。 */
 function providerLevelHit(provider: string): ProviderIconResolution | null {
   const exact = PROVIDER_ICONS[provider];
   if (exact !== undefined) return { kind: "glyph", key: provider, paths: exact };
   const normalized = normalizeIconKey(provider);
   if (normalized.length > 0) {
-    for (const [alias, target] of Object.entries(PROVIDER_ALIASES)) {
-      if (normalized.includes(alias)) {
-        const paths = PROVIDER_ICONS[target];
-        if (paths !== undefined) return { kind: "glyph", key: target, paths };
-      }
+    const hit = longestWordHit(normalized, PROVIDER_ALIASES);
+    if (hit !== null) {
+      const paths = PROVIDER_ICONS[hit.target];
+      if (paths !== undefined) return { kind: "glyph", key: hit.target, paths };
     }
   }
   return null;
 }
 
-/** 模型名级命中（Issue #140 三级）：品牌词子串（表迭代序 = 生成产物序，确定可判）。 */
+/** 模型名级命中（Issue #140 三级）：品牌词子串（【批 P15（#215）】词表系统性派生扩容 +
+ *  最长匹配优先——ai21/ai2 形态族长词胜出）。 */
 function modelWordHit(model: string): ProviderIconResolution | null {
   const normalized = normalizeIconKey(model);
   if (normalized.length === 0) return null;
-  for (const [word, target] of Object.entries(MODEL_BRAND_WORDS)) {
-    if (normalized.includes(word)) {
-      const paths = PROVIDER_ICONS[target];
-      if (paths !== undefined) return { kind: "glyph", key: target, paths };
-    }
+  const hit = longestWordHit(normalized, MODEL_BRAND_WORDS);
+  if (hit !== null) {
+    const paths = PROVIDER_ICONS[hit.target];
+    if (paths !== undefined) return { kind: "glyph", key: hit.target, paths };
   }
   return null;
 }
@@ -186,6 +203,11 @@ function buildProviderIconNode(resolution: ProviderIconResolution): Element {
   svg.setAttribute("aria-hidden", "true");
   svg.setAttribute("focusable", "false");
   svg.setAttribute("fill", "currentColor");
+  // 【批 P15（#214 渲染契约）】填充规则补齐：品牌 glyph 根节点 fill-rule=evenodd（与源
+  // 声明一致——上游 mono 根节点 95% 字面声明 evenodd，此前静默丢失走浏览器默认 nonzero；
+  // 受影响 glyph 如 qwen/perceptron 同向嵌套镂空在 nonzero 下被填充成实心块）。生成脚本
+  // mono 契约校验同步断言（源显式非 evenodd 声明即 fail fast——双面契约）。
+  svg.setAttribute("fill-rule", "evenodd");
   svg.setAttribute("data-provider-icon", resolution.key);
   for (const p of resolution.paths) {
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path");

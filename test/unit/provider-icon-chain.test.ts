@@ -156,11 +156,16 @@ describe("Issue #139 ② provider 别名子串命中（规范化：小写 + 删�
     expect(iconRoot().getAttribute("data-provider-icon")).toBe("nvidia");
   });
 
-  it("变体族收敛：provider 名含词异形态命中同族 glyph（My-GROK_Lab / bigmodel.cn 归族一致）", () => {
+  it("变体族收敛：provider 名含词异形态命中同族 glyph（My-GROK_Lab / bigmodel.cn 归族一致）；【批 P15 重锚（TASK-108/#214）】provider 恰为 slug 字面（grok）→ ④级精确命中专属 glyph（不再走别名归族——slug 全集直入键面）", () => {
     sendModelInfo("My-GROK_Lab/x");
     const grokFamily = iconDs(iconRoot()).join("|");
+    expect(iconRoot().getAttribute("data-provider-icon")).toBe("xai"); // 别名特判 grok→xai 保留
+    sendModelInfo("grok-lab/other");
+    expect(iconDs(iconRoot()).join("|")).toBe(grokFamily); // 同词异形态同族（收敛语义保持）
+    expect(iconRoot().getAttribute("data-provider-icon")).toBe("xai");
     sendModelInfo("grok/other");
-    expect(iconDs(iconRoot()).join("|")).toBe(grokFamily);
+    expect(iconRoot().getAttribute("data-provider-icon")).toBe("grok"); // #214 slug 自键精确命中（Grok 专属 glyph ≠ xai 归族）
+    expect(iconDs(iconRoot())).toEqual(PROVIDER_ICONS.grok!.map((p) => p.d));
     sendModelInfo("bigmodel.cn/glm-5");
     expect(iconRoot().getAttribute("data-provider-icon")).toBe("zai");
   });

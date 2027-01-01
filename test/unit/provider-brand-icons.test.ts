@@ -134,10 +134,13 @@ describe("Issue #128 ① 注册表映射（生成产物 PROVIDER_ICONS——@lob
     }
   });
 
-  it("未收录 provider 零注册（ant-ling/radius/typesafe/baseten/opencode ±go 及自定义——回退路径面）", () => {
-    for (const provider of ["ant-ling", "radius", "typesafe", "baseten", "opencode", "opencode-go", "my-custom"]) {
+  it("未收录 provider 零注册（ant-ling/radius/typesafe/opencode-go 及自定义——回退路径面；【批 P15 重锚（TASK-108/#214）】baseten/opencode 有上游 mono glyph，全量收录后经 slug 自键注册，移出本清单——provider 精确命中面扩大）", () => {
+    for (const provider of ["ant-ling", "radius", "typesafe", "opencode-go", "my-custom", "mystery-upstream"]) {
       expect(PROVIDER_ICONS[provider]).toBeUndefined();
     }
+    // 全量收录改锄对面：上游存在的 pi KnownProvider 现有品牌 glyph（#214 验收③精确命中）
+    expect(PROVIDER_ICONS.baseten).toBeDefined();
+    expect(PROVIDER_ICONS.opencode).toBeDefined();
   });
 });
 
