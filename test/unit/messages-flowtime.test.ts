@@ -183,7 +183,7 @@ describe("Issue #177 ② 单源驱动（N 并发卡 + thinking 实例共享一�
     view.toolcallStatus("c1", "success", undefined, "done", false);
     expect(intervalSpy).toHaveBeenCalledTimes(1);
     expect(clearSpy).not.toHaveBeenCalled();
-    // 全员终态化：末订阅停表（clear 兑底）+ thinking 节流句柄一并清场
+    // 全员终态化：末订阅停表（clear 兑底）——【批 P16/#217】计数面已随迁 onFlowTick，退订即全清场
     for (const id of ["c2", "c3", "c4", "c5"]) view.toolcallStatus(id, "success", undefined, "done", false);
     view.finalize(asstMessage("f-reg", [{ type: "thinking", text: "t" }]));
     expect(clearSpy).toHaveBeenCalled();
@@ -227,7 +227,7 @@ describe("Issue #177 ③ 定格 snap 回归（flowing 中途终态化 → 权威
     expect(label.textContent).toBe("思考了 1 秒"); // frozenMs 1230 → Math.round(1.23) = 1（#163 口径零变化）
     vi.advanceTimersByTime(10_000); // 定格后推进零变化（停摆 + 标签不复活）
     expect(label.textContent).toBe("思考了 1 秒");
-    expect(vi.getTimerCount()).toBe(0); // thinking 节流句柄随 stopTiming 一并清场
+    expect(vi.getTimerCount()).toBe(0); // 退订停摆（【批 P16/#217】计数写点随迁 onFlowTick——退订即停零悬挂）
   });
 });
 

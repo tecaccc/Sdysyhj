@@ -1,15 +1,19 @@
 // Issue #176（TASK-082-batchL-smoothcount）增值计数显示线性插值平滑单测：
 //   ① 共享工具纯逻辑（webview/render/smoothCounter.ts——目标/显示分离 + 有界线性追赶
 //     clamp(|Δ|/rate, min 400ms, max) 三档合一 + 首值 snap + 定格 snap + reset）；
-//   ② 消费面 1 thinking.chars（MessageView.snippet 插值显示——突发 +230 到达后 500ms 节流
-//     采样分多步线性逼近非一步跳达；小增量节流窗内单步即达 = #164 既有终值回归零回退；
+//   ② 消费面 1 thinking.chars（MessageView.snippet 插值显示——突发 +230 到达后多步线性
+//     逼近非一步跳达；小增量短爬升即达 = #164 既有终值回归零回退；
+//     【批 P16/#217 改锚】驱动面 500ms 节流采样 → onFlowTick 100ms 流动拍采样（#164
+//     THINKING_COUNT_REFRESH_MS 节流退役）——改锚语义核留痕：多步线性逼近/一步跳达红/
+//     终值权威零漂移/snap 零滞留语义核零变化，断言取 500ms 观察位（拍位 5 拍）与旧口径
+//     同时刻显示值同值；采样步长 500 → 100ms（观察位间 4 拍中间拍在屏——#217 流动感本体）；
 //     finalize 定格后计数面随首行摘要覆盖、追赶中途值零滞留）；
 //   ③ 消费面 2 usage 环形弧（running 增值面 rAF 帧驱动追赶——dashoffset/aria-valuenow/tier
 //     随显示值、title/aria-valuetext 恒权威；运行结束（idle/aborted）定格 snap 权威终值
 //     零漂移；回落/非运行态/空态即达）。
 // P-18 纪律：判据值 = 本文件字面量独立锚定（TEST_EXPECTED_* / 期望文案与 dashoffset 字面），
 //   不 import 被测实现常量作判据输入——实现常量漂移（追赶档/速率）即红；实现常量仅可作
-//   驱动输入（推进节流窗）。
+//   驱动输入（推进观察窗）。
 // 数值插值 ≠ 装饰动效（#176 方案 4）：本文件零 matchMedia 桩——jsdom 默认无 matchMedia =
 //   #157 门控判「关」态下数值仍线性追赶（门控不适用口径的行为锚）。
 // P-10 变异自证（/tmp 备份→变异→定向跑→还原，零仓库污染；演练结果留任务单
@@ -18,6 +22,7 @@
 //   变异 B「定格 snap 摘除」（setRunState 去 refreshUsage 挂点）→ ③ 零漂移断言红；
 //   变异 C「弧追赶档下调」（main.ts maxChaseMs 400 → 40）→ ③ 中途字面红；
 //   变异 D「字符速率上调」（RATE 0.2 → 2.0）→ ② 多步断言红（115ms 窗 < 500ms 采样 = 单步）。
+//   【批 P16 增补】变异面扩展见 docs/tasks/TASK-109-batchP16-thinkcount.md §3（#217 ①②③）。
 
 // @vitest-environment jsdom
 
@@ -32,7 +37,6 @@ import { DEFAULT_CONFIG, type SdysyhjConfig } from "../../src/util/config";
 import { MemoryLogger } from "../../src/util/log";
 import { createSmoothCounter, SMOOTH_CHASE_MIN_MS } from "../../webview/render/smoothCounter";
 import { MessageView } from "../../webview/render/messages";
-import { THINKING_COUNT_REFRESH_MS } from "../../webview/render/motion";
 
 // ---------- P-18：判据字面量（测试侧独立锚定——与实现常量解耦，漂移即红） ----------
 
@@ -162,7 +166,7 @@ describe("Issue #176 ① smoothCounter 纯逻辑：目标/显示分离 + 有界�
 
 // ---------- ② 消费面 1：thinking.chars snippet 插值显示 ----------
 
-describe("Issue #176 ② thinking.chars 突发增量插值（500ms 节流采样多步线性逼近 + 定格零滞留）", () => {
+describe("Issue #176 ② thinking.chars 突发增量插值（【批 P16/#217 改锚】流动拍采样多步线性逼近 + 定格零滞留）", () => {
   beforeEach(() => {
     vi.useFakeTimers();
   });
@@ -173,42 +177,40 @@ describe("Issue #176 ② thinking.chars 突发增量插值（500ms 节流采样�
   const snippetOf = (view: MessageView): string =>
     (view.root.querySelector(".thinking-snippet") as HTMLElement).textContent ?? "";
 
-  it("突发 +230：节流采样分多步线性逼近（108 → 208 → 238，非一步跳达）+ 终值 = 权威零漂移", () => {
+  it("突发 +230：流动拍采样分多步线性逼近（108 → 208 → 238，非一步跳达）+ 终值 = 权威零漂移", () => {
     const view = new MessageView("sc1", "assistant", () => {});
     view.thinkingDelta(0, "12345678"); // 首批 8 字符（首值即达）
-    vi.advanceTimersByTime(THINKING_COUNT_REFRESH_MS); // 节流窗兑底（#164 既有节奏）
+    vi.advanceTimersByTime(100); // 首流动拍（10Hz——#217 同拍驱动）
     expect(snippetOf(view)).toBe("8 字符");
-    vi.advanceTimersByTime(100); // t=600
     view.thinkingDelta(0, "x".repeat(230)); // +230 突发（Issue 正文诊断形态）
-    expect(snippetOf(view)).toBe("8 字符"); // 到达瞬间零跳变（显示值分离）
-    vi.advanceTimersByTime(THINKING_COUNT_REFRESH_MS); // t=1100：追赶 500/1150 → 108
+    expect(snippetOf(view)).toBe("8 字符"); // 到达瞬间零跳变（显示值分离——拍点前不刷）
+    vi.advanceTimersByTime(500); // t=600：追赶 500/1150 → 108（拍位 5 拍均在屏——10Hz 流动）
     expect(snippetOf(view)).toBe("108 字符");
-    vi.advanceTimersByTime(THINKING_COUNT_REFRESH_MS); // t=1600：追赶 1000/1150 → 208
+    vi.advanceTimersByTime(500); // t=1100：追赶 1000/1150 → 208
     expect(snippetOf(view)).toBe("208 字符");
     expect(snippetOf(view)).not.toBe("238 字符"); // 多步判定：未一步跳达
-    vi.advanceTimersByTime(THINKING_COUNT_REFRESH_MS); // t=2100：追赶完成精确落值
+    vi.advanceTimersByTime(500); // t=1600：追赶完成（t=1250 精确落值）→ 权威
     expect(snippetOf(view)).toBe("238 字符");
     expect(snippetOf(view)).not.toContain("208"); // 终值 = 权威 charCount（零漂移）
   });
 
-  it("小增量回归：节流窗内单步即达（#164 既有终值语义零回退——插值层不滞后小增量）", () => {
+  it("小增量回归：短爬升后即达终值（#164 既有终值语义零回退——插值层不滞后小增量的终值）", () => {
     const view = new MessageView("sc2", "assistant", () => {});
     view.thinkingDelta(0, "12345678");
-    vi.advanceTimersByTime(THINKING_COUNT_REFRESH_MS);
-    expect(snippetOf(view)).toBe("8 字符"); // min 档 400ms < 500ms 节流窗：首采样即达
+    vi.advanceTimersByTime(100); // 首流动拍
+    expect(snippetOf(view)).toBe("8 字符");
     view.thinkingDelta(0, "90"); // +2（小增量——既有用例口径同源）
-    vi.advanceTimersByTime(THINKING_COUNT_REFRESH_MS);
+    vi.advanceTimersByTime(500); // min 档 400ms = 4 拍短爬升：观察位 500ms 即达终值
     expect(snippetOf(view)).toBe("10 字符");
   });
 
   it("定格 snap：追赶中途 finalize → snippet 即切首行摘要、计数中途值零滞留（推进 2s 不复活）", () => {
     const view = new MessageView("sc3", "assistant", () => {});
     view.thinkingDelta(0, "12345678");
-    vi.advanceTimersByTime(THINKING_COUNT_REFRESH_MS);
+    vi.advanceTimersByTime(100); // 首流动拍
     expect(snippetOf(view)).toBe("8 字符");
-    vi.advanceTimersByTime(100); // t=600
     view.thinkingDelta(0, "y".repeat(230)); // 追赶在途（权威 238）
-    vi.advanceTimersByTime(THINKING_COUNT_REFRESH_MS); // t=1100：显示 108（追赶中途）
+    vi.advanceTimersByTime(500); // t=600：显示 108（追赶中途——拍位流动）
     expect(snippetOf(view)).toBe("108 字符");
     // finalize 定格：freezeTiming snap + snippet 切权威首行摘要（计数面随终稿覆盖）
     view.finalize({

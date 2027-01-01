@@ -42,7 +42,9 @@ export const HIT_FLASH_MS = 900;
  *  0.1s 位参数化）下 100ms 刷新 = 每次刷新显示位必变（Issue 正文「0.1s 精度下 10Hz
  *  更新 = 每次刷新数字必变 = 秒表丝滑感」判据）；#53 TOOL_ELAPSED_TICK_MS=500 与
  *  #164 THINKING_TICK_MS=1000 阶跳定值随本 Issue 退役（升频率不升精度——显示位数
- *  零变化，仅刷频；#53 正文「本 Issue 升频率,精度格式零变化」）。
+ *  零变化，仅刷频；#53 正文「本 Issue 升频率,精度格式零变化」）；【批 P16/#217】#164
+ *  计数面 500ms 节流（THINKING_COUNT_REFRESH_MS）亦随批退役并入本拍（计数与计时同拍
+ *  10Hz——阶跳根活面收口，退役留痕见 THINKING_CHARS_SMOOTH_RATE_PER_MS 注）。
  *  驱动共乘单源：全部在计工具卡 + thinking 实例共享一个 ticker（messages.ts
  *  flowTicker——#155 共乘先例的实例间升级，禁每实例独立 setInterval×N）；更新体 =
  *  单 textContent 写（#53「不进流式渲染热路径」约束保持——多卡并发流量预算 =
@@ -54,13 +56,13 @@ export const HIT_FLASH_MS = 900;
  *  无需 #146/#143 的显形强刷挂点。 */
 export const ELAPSED_FLOW_TICK_MS = 100;
 
-/** Issue #164：thinking 头部字符计数节流刷新粒度（增量计数不重扫全量；节流面）。 */
-export const THINKING_COUNT_REFRESH_MS = 500;
-
 /** Issue #176（批 L）：thinking 字符计数显示值追赶速率封顶（0.2 字符/ms = 200 字符/s）。
- *  研发定夺留痕：速率档与 #164 500ms 节流采样面耦合取值——+230 突发（Issue 正文诊断形态）
- *  ≈ 1.15s 追赶窗 = 节流采样 2~3 步线性逼近；小增量（≤80 字符）落 SMOOTH_CHASE_MIN_MS
- *  400ms 档、首个 500ms 采样点即达（节流窗内零感知——既有终值回归零回退）。 */
+ *  研发定夺留痕：速率档原与 #164 500ms 节流采样面耦合取值；【批 P16/#217 重锚】采样面迁
+ *  flowTicker 100ms 流动拍（#164 THINKING_COUNT_REFRESH_MS=500 节流随 Issue #217 退役——
+ *  常量/节流句柄/stopTiming 清场同步收口，零新增定时器），速率档口径不变：+230 突发
+ *  ≈ 1.15s 追赶窗 = 流动拍 11~12 步线性逼近（10Hz 每步 ≤20 字——逐字爬升观感，Issue 正文
+ *  判据）；小增量（≤80 字符）落 SMOOTH_CHASE_MIN_MS 400ms 档 = 4 拍短爬升（10Hz 下可见的
+ *  终值回归——观察位 500ms 即达权威终值，#164 终值回归零回退）。 */
 export const THINKING_CHARS_SMOOTH_RATE_PER_MS = 0.2;
 
 /** Issue #176（批 L）：thinking 字符计数追赶时长上限（特大单批增量追赶窗有界——显示值滞后

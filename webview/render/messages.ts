@@ -18,6 +18,9 @@
 // Issue #199（批 P6）：组卡聚合耗时流动——flowTicker 家族第四消费面（组头 elapsed 段经
 // createFlowElapsed 公共底座订阅：运行期成卡空窗与无 tick 链恒不刷新缺口闭合；求和口径 =
 // 终态成员 frozenMs + 在途成员 now−startAt；#110/#129/#185/#191 既有组卡语义零改动）。
+// Issue #217（批 P16）：thinking 字符计数刷新并入 onFlowTick 同拍（与计时 label 同拍 10Hz
+// 连续变化——#164 500ms 节流随批退役；charSmooth 追赶斜率口径不变）+ Issue #218：计数大数
+// 缩写（≥1 万 k / ≥100 万 M 一位小数去尾 0——formatThinkingCharCount 单源，流式计数面）。
 // 批次 C 工具卡视觉三连（Issue #96/#88/#89，TASK-056）：#96 状态图标 SVG 化（emoji 六字符
 // 残留全清）、#88 工具身份图标注册表 TOOL_ICONS（按 toolName 分派 + 扳手兜底）、#89 聚合升级
 // （同名连续段 + 阈值 2 + 组头信息密度四要素）→ #110 聚合 v2（跨工具名混排均聚 + 分布
@@ -38,7 +41,6 @@ import {
   REVEAL_ZONE_WORDS,
   THINKING_CHARS_SMOOTH_MAX_MS,
   THINKING_CHARS_SMOOTH_RATE_PER_MS,
-  THINKING_COUNT_REFRESH_MS,
 } from "./motion";
 import { FOLLOW_THRESHOLD_PX } from "./followState";
 import { armPendingHighlightFromDom, escapeText, renderMarkdown } from "./markdown";
@@ -957,15 +959,14 @@ class ThinkingBlockView extends BlockView implements StreamTextHost, FlowTickSub
   private timing: ThinkingTimingState = { startAt: null, frozenMs: null };
   /** Issue #164：流式增量字符计数（appendDelta 累加——不重扫全量）。 */
   private charCount = 0;
-  /** Issue #176（批 L）：字符计数显示值追赶器（目标 = charCount 权威突发；驱动 = 共乘下述
-   *  #164 500ms 节流自续——零新增定时器，#155 共乘先例；速率/上限口径见 motion.ts
-   *  THINKING_CHARS_SMOOTH_* 注）。 */
+  /** Issue #176（批 L）：字符计数显示值追赶器（目标 = charCount 权威突发；驱动 = 共乘
+   *  flowTicker onFlowTick 流动拍自续——#217 重锚：#164 500ms 节流句柄退役，追赶窗内每
+   *  100ms 一拍推进（≤20 字/拍——200 字/s 封顶，逐字爬升观感）；零新增定时器，#155 共乘
+   *  先例；速率/上限口径见 motion.ts THINKING_CHARS_SMOOTH_* 注）。 */
   private readonly charSmooth: SmoothCounter = createSmoothCounter({
     maxRatePerMs: THINKING_CHARS_SMOOTH_RATE_PER_MS,
     maxChaseMs: THINKING_CHARS_SMOOTH_MAX_MS,
   });
-  /** Issue #164：字符计数节流刷新句柄（trailing 节流：计数面不进 R37 渲染热路径）。 */
-  private countRefreshHandle: ReturnType<typeof setTimeout> | null = null;
   /** Issue #181（批 O1）：details 元素引用（展开/收回编排 + 完成自动收回消费面）。 */
   private readonly detailsEl: HTMLDetailsElement;
   /** Issue #181：userExpandedLive 标记（流式在位 × 手动展开——ToolCardView userExpanded
@@ -1048,9 +1049,13 @@ class ThinkingBlockView extends BlockView implements StreamTextHost, FlowTickSub
     flowSubscribe(this);
   }
 
-  /** Issue #177：流动拍回调（共乘 ticker 驱动——每 100ms 重写标签 0.1s 显示位）。 */
+  /** Issue #177：流动拍回调（共乘 ticker 驱动——每 100ms 重写标签 0.1s 显示位）。
+   *  【批 P16/#217 重锚】字符计数刷新并入本拍（与计时 label 同拍 10Hz——2Hz 阶跳观感
+   *  根治；#164 500ms 节流随批退役：常量/句柄/stopTiming 清场同步收口，零新增定时器
+   *  ——flowTicker 现成通路）。 */
   onFlowTick(): void {
     this.refreshLiveElapsed();
+    this.refreshLiveCharCount();
   }
 
   /** Issue #163/#164（【批 M/#177 重锚】流动化）：进行态词形「已思考 N.N 秒」——共乘
@@ -1064,30 +1069,24 @@ class ThinkingBlockView extends BlockView implements StreamTextHost, FlowTickSub
     this.labelEl.textContent = d("thinking.elapsedLive", { n: seconds.toFixed(1) });
   }
 
-  /** Issue #164：字符计数节流刷新（增量口径：appendDelta 累加不重扫全量；
-   *  终稿随摘要覆盖——定格后不再刷计数）。
-   *  【批 L/#176 重锚】刷新体 = 显示值线性追赶渲染（插值层叠在节流机制之上，节流口径
-   *  零改动）；追赶未达权威值即重挂同一节流句柄自续（共乘 #164 500ms 节流单源——零新增
-   *  定时器，#155 共乘先例）：采样步长 500ms，追赶窗内分多步线性逼近而非一步跳达。 */
-  private scheduleCountRefresh(): void {
-    if (this.countRefreshHandle !== null) return; // 节流在途：trailing 一次兑底
-    this.countRefreshHandle = setTimeout(() => {
-      this.countRefreshHandle = null;
-      if (this.timing.frozenMs !== null) return; // 已定格：snippet = 首行摘要面
-      const shown = Math.floor(this.charSmooth.advance()); // #176：显示值（floor——字符计数整数语义，不超前权威值）
-      this.snippetEl.textContent = d("thinking.chars", { n: shown, count: shown });
-      if (!this.charSmooth.isSettled()) this.scheduleCountRefresh(); // 追赶在途：同节流自续
-    }, THINKING_COUNT_REFRESH_MS);
+  /** Issue #164/#217（【批 P16/#217 重锚】流动化）：字符计数刷新（增量口径：appendDelta
+   *  累加不重扫全量；终稿随首行摘要覆盖——定格后不再刷计数）。
+   *  【批 L/#176】刷新体 = 显示值线性追赶渲染（插值层与驱动机制分置）；【批 P16/#217】驱动
+   *  = onFlowTick 共乘流动拍（500ms 节流句柄退役——追赶窗内每 100ms 一拍推进 ≤20 字
+   *  [200 字/s 封顶]，逐字爬升观感）；【批 P16/#218】显示值经 formatThinkingCharCount 缩写
+   *  后整体插值（n 携带单位；count 保持整数 CLDR 选形）；单点 textContent 更新（R37 渲染
+   *  热路径零进入——节流面退役后拍频 10Hz，流量预算 = 单节点 10Hz 同计时 label）。 */
+  private refreshLiveCharCount(): void {
+    if (this.timing.frozenMs !== null) return; // 已定格：snippet = 首行摘要面
+    const shown = Math.floor(this.charSmooth.advance()); // #176：显示值（floor——字符计数整数语义，不超前权威值）
+    this.snippetEl.textContent = d("thinking.chars", { n: formatThinkingCharCount(shown), count: shown });
   }
 
   /** 计时面收口（定格/采集两路径共源）：停表 + 冻结值一次性结算。【批 M/#177 重锚】
-   *  停表 = 退订共乘流动 ticker（末订阅即停 ticker）+ 节流句柄清场。 */
+   *  停表 = 退订共乘流动 ticker（末订阅即停 ticker）。【批 P16/#217】计数节流句柄随节流
+   *  机制退役——本面清场项只剩退订（计数写点已随迁 onFlowTick，退订即停零悬挂）。 */
   private stopTiming(): void {
     flowUnsubscribe(this);
-    if (this.countRefreshHandle !== null) {
-      clearTimeout(this.countRefreshHandle);
-      this.countRefreshHandle = null;
-    }
   }
 
   /** Issue #163/#164：完成定格——有计时源冻结「思考了 N 秒」常驻（随终稿重建交接不丢）；
@@ -1206,8 +1205,8 @@ class ThinkingBlockView extends BlockView implements StreamTextHost, FlowTickSub
 
   appendDelta(delta: string): void {
     this.charCount += delta.length; // Issue #164：流式增量计数（不重扫全量）
-    this.charSmooth.setTarget(this.charCount); // Issue #176：权威目标到达（突发增量——显示值分窝追赶）
-    this.scheduleCountRefresh();
+    this.charSmooth.setTarget(this.charCount); // Issue #176：权威目标到达（突发增量——显示值分窝追赶；
+    // #217：刷新由订阅中流动拍拾起——拍点驱动，到达瞬间零直写[#176 到达零跳变判据保持]）
     this.stream.appendDelta(delta);
   }
 
@@ -1818,6 +1817,23 @@ function compact(text: string, max = 80): string {
 /** Issue #47：思考终稿头部摘要（snippet 段文案）：取首行（首个换行前）、空白折叠后截 ~40 字符。 */
 function thinkingSnippet(text: string, max = 40): string {
   return compact(text.split("\n")[0] ?? "", max);
+}
+
+/** Issue #218（批 P16）：thinking 字符计数大数缩写——<10,000 原值整数；≥10,000 → k
+ *  一位小数去尾 0（10,000 →「10k」/10,100 →「10.1k」）；≥1,000,000 → M（1,000,000 →「1M」/
+ *  1,500,000 →「1.5M」——compactTokenCount k/M 全口径对齐：同生成式一位小数去尾 0）。
+ *  与 compactTokenCount（webview/main/usageMeter.ts，阈值 1k）分轨定夺留珠：①阈值分轨——
+ *  本面取 1 万（会话留痕示例口径 10k/10.1k：思考块 snippet 为行内短摘要面，万内原值整数
+ *  位数可读性尚可；compactTokenCount 1k 阈值属用量计量紧凑面——两域阈值各自定夺）；②零复用
+ *  分置——阈值不同无法直接复用同一导出，且 messages.ts（render 域）不引入 ../main 链
+ *  （main.ts 模块级 DOM 副作用），本地副本先例 = usageMeter.ts compactTokenCount 对
+ *  render/format.ts 的同构分置。floor 消费点口径：输入已 floor（显示值整数语义——缩写
+ *  不超前权威值；缩写一位小数为呈现舍入，compactTokenCount 同 toFixed 口径）。导出 =
+ *  单测边界断言面（formatElapsed 同构先例）。 */
+export function formatThinkingCharCount(n: number): string {
+  if (n < 10_000) return String(n);
+  if (n < 1_000_000) return `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k`;
+  return `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
 }
 
 /** 单条消息视图：负责流式增量与权威终稿渲染。 */

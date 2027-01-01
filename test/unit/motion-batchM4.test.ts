@@ -13,7 +13,8 @@
 //   ⑦ #162 i18n——d() 单源查询 + zh-CN 缺省/en 切换 + CLDR 复数（en one/other 各一）+ 包长度对齐；
 //   ⑧ #163/#164 thinking 时态词形族——进行态「思考中…」→ 活计时「已思考 N.N 秒」（【批
 //     M/#177 重锚】0.1s 位流动——共乘 100ms ticker 驱动）→ 完成定格「思考了 N 秒」（终稿重建
-//     交接不丢）+ 字符计数节流（增量口径）+ 无时源回退；
+//     交接不丢）+ 字符计数（增量口径——【批 P16/#217 改锚】随流动拍驱动：#164 500ms 节流
+//     退役，改锚语义核留痕见用例内注）+ 无时源回退；
 //   ⑨ #165 加载态——模型菜单骨架行（role=status 文本注记 + shimmer 门控）+ 切换在途不确定进度
 //     细条（源锚）。
 // 断言方法学：CSS/源码文本为静态被测输入（#D-10 口径）；JS 行为面 = jsdom + fake timers
@@ -42,7 +43,6 @@ import {
   REVEAL_ZONE_WORDS,
   revealStaggerDelay,
 } from "../../webview/render/motion";
-import { THINKING_COUNT_REFRESH_MS } from "../../webview/render/motion";
 import { MessageView } from "../../webview/render/messages";
 import type { UiMessage } from "../../src/panel/messages";
 
@@ -553,17 +553,21 @@ describe("Issue #163/#164 thinking 时态词形族 + 运行活文案", () => {
     expect((view.root.querySelector(".thinking-label") as HTMLElement).textContent).toBe("思考过程");
   });
 
-  it("字符计数：流式增量计数节流刷新（500ms trailing——不重扫全量）", () => {
+  // 【批 P16/#217 改锚】原「500ms trailing 节流刷新」断言改锚 10Hz 流动拍口径（#217：计数
+  // 刷新并入 onFlowTick 与计时同拍；节流句柄退役）——改锚语义核留痕：①首写时点由节流窗兑底
+  // （500ms 后）迁首流动拍（≤100ms）——「不重扫全量」增量口径不变；②源锚（appendDelta 累加
+  // charCount）不变；③终稿随摘要覆盖/定格后不刷计数语义不变（smooth-counter ② 例锚定）。
+  it("字符计数：流式增量计数随流动拍刷新（onFlowTick 10Hz 同拍——不重扫全量）", () => {
     stubMatchMedia(false);
     const view = new MessageView("t4", "assistant", () => {});
     view.thinkingDelta(0, "12345678"); // 8 字符
-    flushFrame();
     const snippet = view.root.querySelector(".thinking-snippet") as HTMLElement;
-    expect(snippet.textContent).toBe(""); // 节流窗内不刷（trailing 单次兑底）
-    vi.advanceTimersByTime(THINKING_COUNT_REFRESH_MS);
+    expect(snippet.textContent).toBe(""); // 拍点前不刷（到达瞬间零跳变——#176 显示值分离）
+    flushFrame(); // 120ms → 首流动拍（t=100）
     expect(snippet.textContent).toBe("8 字符");
     view.thinkingDelta(0, "90"); // 增量 +2（不重扫全量）
-    vi.advanceTimersByTime(THINKING_COUNT_REFRESH_MS);
+    expect(snippet.textContent).toBe("8 字符"); // 拍点前保持（拍点驱动）
+    vi.advanceTimersByTime(500); // +2 小增量：400ms min 档 4 拍短爬升 → 观察位 500ms 即达终值
     expect(snippet.textContent).toBe("10 字符");
     // 源锚：增量口径（appendDelta 累加 charCount——零全量重扫）
     expect(messagesSrc).toContain("this.charCount += delta.length");
