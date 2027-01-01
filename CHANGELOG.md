@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.71 — 池架构行为两连·新建会话不中断+LRU 运行态豁免(#219/#220 批 P14)
+
+- **新建会话不中断**(#219,池路径化):BridgePool.newSession() 池级 API(null=#46 吞并信号)——起新实例入池+指针换向,旧活动实例转非活动后台 run 继续至自然结束(不再复用活动桥 newSession+safeAbort 路径);面板池分支承接五消息族快照+合成 session_reset+#201 快照帧(旧会话进行态可见);主键=新会话号(__new-{ts} 池时钟);rekeyActive 平移面退役;piBridge 最小面 applyNewSessionDefaults(#138 模型语义等价承接);单实例形态零变化(safeAbort 原路径守护锚定)
+- **LRU 运行态豁免**(#220):驱逐候选过滤排除 starting/streaming(dispose 停链 abort 保持);全部候选在跑软界突破放行+logger.warn,run 结束后收敛;LRU 令牌随运行事件刷新(含非活动后台 run;idle 终帧零刷新);#200 验收③反面口径修订三面同步(「防后台消耗」→「运行态豁免+软界」——架构 A「后台继续跑」核心意图对齐);前置警示延后移交
+- +13 例−退役 1(红先=两 Issue 复现口径,基线时光机 13 红双中断形态复现);变异三向红+自创 #46 吞并向红;门禁 125 文件 1738 例/48/tsc 0/audit 0;webview/extension 零触碰
+- 追溯:任务单 TASK-107;核验 report-batchP14-t107 **PASS 无保留**(r53——池路径/豁免逐项 file:line+rekeyActive 退役核+单实例守护锚逐条;6 项观察零阻断);P-08:上游监视/audit 0
+
 ## 0.1.70 — 微批快验·消息正文/输入区两侧对齐(#212)
 
 - **[BUG] 两侧对齐双因修正**(#212):①居中基准统一——补偿 token --sd-sb-center-comp(3=药丸半宽算术互锚)+left:calc(50%−var) 平移双态（ICB 零 position 链前提保持）;②正文块内距补齐(0 14px 用户气泡同口径)——832/832 两侧同宽六字面独立复算全中
