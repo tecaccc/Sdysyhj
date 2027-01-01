@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.72 — 品牌图标两连·全量收录+映射完整性(#214/#215 批 P15)
+
+- **品牌图标注册表全量收录**(#214):生成脚本发现式升级(mono base 360 逐枚契约校验——351 全收,9 跳过清单留痕);键空间 372 键/349 glyph(39 provider 精确+333 slug 自键);渲染层 fill-rule=evenodd+生成期断言双面契约(显式 nonzero fail fast);幂等双跑 sha256 恒定;产物 620KB(35.3KB 起)——media/main.js 1.53→2.11MB 如实披露(零 CDN 零运行时拉取口径保持)
+- **映射完整性**(#215):MODEL_BRAND_WORDS 354 词(8 特判+346 slug 派生)+PROVIDER_ALIASES 同源分轨 353 词;生成期完整性断言两表键集⊇slug 全集缺即 fail fast(删词变异实证——产物不被覆盖);多词命中最长匹配优先(ai21>ai2 族);实测中转场景(custom-relay+deepseek/kimi 模型名)③级命中品牌 glyph 不落兜底字母
+- +18 例(新簿)+改锚 2 处(baseten/opencode 正向重锚;grok 精确自键);变异三向五段红+自创最长匹配变异红×3(sha 核证);门禁 126 文件 1756 例/48/tsc 0/audit 0
+- 追溯:任务单 TASK-108;核验 report-batchP15-t108 **PASS 无保留**(r54——三态幂等同 sha+fail-fast 双证[产物不覆盖]+基线时光机 16 红;7 项观察零阻断——含 620KB 体积披露超「~500KB 量级」同量级登记与 nonzero 形态差方法论勘误[10→2 实测]);P-08:上游监视/audit 0
+
 ## 0.1.71 — 池架构行为两连·新建会话不中断+LRU 运行态豁免(#219/#220 批 P14)
 
 - **新建会话不中断**(#219,池路径化):BridgePool.newSession() 池级 API(null=#46 吞并信号)——起新实例入池+指针换向,旧活动实例转非活动后台 run 继续至自然结束(不再复用活动桥 newSession+safeAbort 路径);面板池分支承接五消息族快照+合成 session_reset+#201 快照帧(旧会话进行态可见);主键=新会话号(__new-{ts} 池时钟);rekeyActive 平移面退役;piBridge 最小面 applyNewSessionDefaults(#138 模型语义等价承接);单实例形态零变化(safeAbort 原路径守护锚定)
