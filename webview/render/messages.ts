@@ -470,7 +470,11 @@ function buildToolGroupCard(members: ToolGroupMember[]): HTMLElement {
  *  member 之前的 text：叙述可见性保持（平铺渲染位保序），但不终结在途段——本消息
  *  toolcall 与前段连成同段，跨消息聚合恢复；text-only 消息（无 toolcall member）与
  *  toolcall 后置 text 恒 false 照旧断段；非 text flat（错误/中止卡/展开豁免/未知块）恒
- *  false——#89 断段语义零触碰。判据推导见 toolTurnTextPreambles（两入口共源单源）。 */
+ *  false——#89 断段语义零触碰。判据推导见 toolTurnTextPreambles（两入口共源单源）。
+ *  【#223（批 P20）】preamble 位语义扩展为「段中立 flat」：非邻接 thinking（后随 text /
+ *  连串串尽消息尾——不作 member，见 toolTurnThinkingMembers）以 preamble=true 独立渲染于
+ *  其正文上方（#181/#194 折叠 details 形态零改动），同前言 text 不终结在途段（独立思考窗
+ *  与组卡共存——聚合面不因思考窗在位漂移）。#221 前言判据面零触碰（text 位计算不变）。 */
 type ToolTurnBlockDisposition =
   | { kind: "member"; member: ToolGroupMember }
   | { kind: "flat"; node: HTMLElement | null; preamble: boolean };
@@ -513,6 +517,26 @@ function toolTurnTextPreambles(blocks: UiBlock[], isToolcallMemberAt: (index: nu
   return blocks.map((block, index) => block.type === "text" && index < firstToolcallMember);
 }
 
+/** Issue #223（批 P20）：thinking member 资格判据单源（终稿面 flowAppendToolTurn 与提前
+ *  收拢面 flowCollectToolTurnEarly 共源消费——勿双轨漂移）。#191 折入判据自消息级收窄为
+ *  块级邻接（用户澄清口径，Issue #223 权威）：thinking 后紧邻块为 toolcall member → 折入；
+ *  thinking 后随正文（text 块——前言或收束）→ 不作 member（独立折叠态窗口渲染于其正文
+ *  上方，#181/#194 自动收回口径）。同消息内连串思考视为一体（逆序走查传递）：串尾紧邻
+ *  toolcall member → 整串折入；串后随 text / 错误中止卡 / 展开豁免卡 / 串尽消息尾 →
+ *  整串独立平铺。isToolcallMemberAt = 各入口自身 toolcall member 判据（终稿面 success
+ *  判据 / 提前收拢面 status 无关——#191 既有设计差异，邻接判定随各自 member 判据同面
+ *  推导）。 */
+function toolTurnThinkingMembers(blocks: UiBlock[], isToolcallMemberAt: (index: number) => boolean): boolean[] {
+  const memberAt = new Array<boolean>(blocks.length).fill(false);
+  for (let index = blocks.length - 1; index >= 0; index--) {
+    if (blocks[index]!.type !== "thinking") continue;
+    const next = index + 1;
+    memberAt[index] =
+      next < blocks.length && (isToolcallMemberAt(next) || (blocks[next]!.type === "thinking" && memberAt[next]!));
+  }
+  return memberAt;
+}
+
 /** Issue #185：工具中间轮 finalize 处置入口——块序走查成 disposition 快照冻结于消息视图，
  *  追加 run 视图序后全量重排。聚合时机红线保持：仅 finalize 事件驱动点进入（流式热路径
  *  零分组）；消息语义边界零改动：视图 id/blocks 表/计时交接均在 finalize 既有路径完成，
@@ -524,7 +548,12 @@ function toolTurnTextPreambles(blocks: UiBlock[], isToolcallMemberAt: (index: nu
  *  两者共享入册幂等守卫与 relayout 单源。
  *  【#221（批 P18）】flat 位增前言标记（toolTurnTextPreambles 共源判据——终稿面 member
  *  判据下推导）：消息内首个 toolcall member 前的 text 不断段（跨消息聚合恢复），text-only /
- *  后置 text / 非 text flat 照旧断段。 */
+ *  后置 text / 非 text flat 照旧断段。
+ *  【#223（批 P20）】thinking member 资格自消息级收窄为块级邻接（toolTurnThinkingMembers
+ *  共源判据——与前言边界同随本入口 member 判据推导，零双轨）：紧邻 toolcall member 的
+ *  thinking 照旧折入（连串思考一体——串尾邻接整串折入）；后随 text / 串尽消息尾的
+ *  thinking 不作 member（段中立 flat 独立渲染于其正文上方）。折入面（组卡「思考 × N」
+ *  计数 / 上置块序）零变化——仅判定面收窄。 */
 function flowAppendToolTurn(view: MessageView, message: UiMessage, views: Array<BlockView | null>, expandedToolCallIds: Set<string>): void {
   // #221：终稿面 toolcall member 判据（单源闭包——member 分类与前言边界共指，零双轨）
   const isToolcallMemberAt = (index: number): boolean => {
@@ -533,6 +562,8 @@ function flowAppendToolTurn(view: MessageView, message: UiMessage, views: Array<
     return v instanceof ToolCardView && block.type === "toolcall" && block.status === "success" && !expandedToolCallIds.has(block.id);
   };
   const preambleAt = toolTurnTextPreambles(message.blocks, isToolcallMemberAt);
+  // #223：邻接判定单源（thinking member 资格——终稿面 success member 判据下推导，零双轨）
+  const thinkingMemberAt = toolTurnThinkingMembers(message.blocks, isToolcallMemberAt);
   const dispositions: ToolTurnBlockDisposition[] = [];
   message.blocks.forEach((block, index) => {
     const v = views[index];
@@ -541,7 +572,12 @@ function flowAppendToolTurn(view: MessageView, message: UiMessage, views: Array<
       return;
     }
     if (v instanceof ThinkingBlockView && block.type === "thinking") {
-      dispositions.push({ kind: "member", member: { kind: "thinking", view: v } }); // #129：thinking 折入（跨消息延续）
+      if (thinkingMemberAt[index]) {
+        dispositions.push({ kind: "member", member: { kind: "thinking", view: v } }); // #129/#191：紧邻 toolcall 折入（跨消息延续）
+        return;
+      }
+      // #223：非邻接思考 → 段中立 flat 独立窗（正文上方——#181/#194 折叠 details 形态零改动）
+      dispositions.push({ kind: "flat", node: v.root, preamble: true });
       return;
     }
     dispositions.push({ kind: "flat", node: v ? v.root : null, preamble: preambleAt[index] });
@@ -562,7 +598,11 @@ function flowAppendToolTurn(view: MessageView, message: UiMessage, views: Array<
  *  与原始块序恒重合；防御性注记：若未来出现 [toolCall, thinking] 中间轮形态（协议允许、
  *  pi 当前不产生），仍按上方置（归属 = 该轮工具段）——本入口对同消息内 member 序做稳定
  *  分区（thinking 前置于 toolcall，各自相对序保持）兑现；终轮 thinking 不折入（终轮非
- *  toolTurn 不入协调器——#185 终轮排除条款既有语义，零新规则）。 */
+ *  toolTurn 不入协调器——#185 终轮排除条款既有语义，零新规则）。
+ *  【#223（批 P20）】折入资格 = 块级邻接（toolTurnThinkingMembers 共源——与终稿面零双轨）：
+ *  紧邻 toolcall member 的 thinking（含连串一体）随收拢折入；后随 text / 串尽消息尾的
+ *  thinking 不折入（段中立 flat 独立窗——#191 消歧的「中间轮 thinking 随段折入」收窄至
+ *  邻接面：前言思考（后随正文）独立于正文上方，折入面计数/上置零变化）。 */
 function flowCollectToolTurnEarly(view: MessageView): void {
   const message = view["finalToolTurnMessage"] as UiMessage | null;
   if (!message) return;
@@ -578,9 +618,13 @@ function flowCollectToolTurnEarly(view: MessageView): void {
     return v instanceof ToolCardView && block.type === "toolcall" && !expandedToolCallIds.has(block.id);
   };
   const preambleAt = toolTurnTextPreambles(message.blocks, isToolcallMemberAt);
+  // #223：邻接判定单源（thinking member 资格——提前收拢面 status 无关 member 判据下推导）
+  const thinkingMemberAt = toolTurnThinkingMembers(message.blocks, isToolcallMemberAt);
   // 块序走查（flat 位保序——text 断段语义保持；flat 节点 = 该块视图 root 原序直出）
   const memberAt: Array<ToolGroupMember | null> = [];
   const flatNodes: Array<HTMLElement | null> = [];
+  // #223：非邻接思考 flat 标记（段中立位——快照重建按原块序索引消费，与前言位同或合并）
+  const thinkingFlatAt: boolean[] = new Array<boolean>(message.blocks.length).fill(false);
   message.blocks.forEach((block, index) => {
     const v = view["blocks"].get(index);
     if (v instanceof ToolCardView && isToolcallMemberAt(index)) {
@@ -588,7 +632,13 @@ function flowCollectToolTurnEarly(view: MessageView): void {
       return;
     }
     if (v instanceof ThinkingBlockView && block.type === "thinking") {
-      memberAt.push({ kind: "thinking", view: v }); // 提前收拢语境：随 tool_execution_start 一并折入
+      if (thinkingMemberAt[index]) {
+        memberAt.push({ kind: "thinking", view: v }); // 提前收拢语境：紧邻 toolcall 随 tool_execution_start 一并折入
+        return;
+      }
+      memberAt.push(null); // #223：非邻接思考 → 独立窗（不折入）
+      flatNodes.push(v.root);
+      thinkingFlatAt[index] = true;
       return;
     }
     memberAt.push(null);
@@ -601,7 +651,7 @@ function flowCollectToolTurnEarly(view: MessageView): void {
     ...memberAt.filter((m): m is ToolGroupMember => m !== null && m.kind === "toolcall"),
   ];
   // 快照重建：member 位消费上置后序、flat 位按原块序（#221：前言标记按原块序索引——flat
-  // 位置不因 member 上置漂移）
+  // 位置不因 member 上置漂移；#223：非邻接思考同原块序索引合并段中立位）
   const dispositions: ToolTurnBlockDisposition[] = [];
   let memberIdx = 0;
   let flatIdx = 0;
@@ -611,7 +661,7 @@ function flowCollectToolTurnEarly(view: MessageView): void {
       memberIdx += 1;
       return;
     }
-    dispositions.push({ kind: "flat", node: flatNodes[flatIdx] ?? null, preamble: preambleAt[index] });
+    dispositions.push({ kind: "flat", node: flatNodes[flatIdx] ?? null, preamble: preambleAt[index] || thinkingFlatAt[index] });
     flatIdx += 1;
   });
   flowRegisterToolTurn(view, dispositions);
@@ -638,7 +688,9 @@ function flowRegisterToolTurn(view: MessageView, dispositions: ToolTurnBlockDisp
  *  分段（成员/平铺交替，平铺即断段——【#221（批 P18）细化】消息内叙述前言 flat（首个
  *  toolcall member 前的 text）豁免断段：不终结在途段，本消息 toolcall 与前段连成同段 →
  *  跨消息聚合恢复；前言平铺渲染位保序——flat 节点按块序直出，卡渲染位 = 段首成员块位
- *  既有语义零变化）；②段内 toolcall ≥ TOOL_GROUP_MIN_RUN 建卡（跨消息组卡
+ *  既有语义零变化；【#223（批 P20）】非邻接思考 flat 同豁免断段（段中立 preamble 位语义
+ *  扩展——独立思考窗与组卡共存，聚合面不因思考窗在位漂移）；②段内 toolcall ≥
+ *  TOOL_GROUP_MIN_RUN 建卡（跨消息组卡
  *  ——buildToolGroupCard 头部语义跨消息延续；1 工具段平铺阈值语义保持）；③各消息 body 重排
  *  （段宿主 = 段首成员所在消息：卡渲染位 = 段首成员块位；其余贡献消息全块入组零平铺节点 →
  *  壳收隐 .flow-aggregated；尾标随节点序殿后不因重排丢失；同节点序零 DOM 触碰——收养零闪烁
@@ -664,6 +716,8 @@ function flowRelayoutToolRun(): void {
       }
       // #221 前言 flat：零动作——不终结在途段（本消息 toolcall 与前段连成同段）；
       // 平铺渲染位保序（步 ③ flat 节点按块序直出——text 可见性与位置不因聚合漂移）
+      // #223 非邻接思考 flat：同段中立零动作（独立思考窗不终结在途段）；渲染位保序
+      // （flat 思考按原始块序位于其正文上方）
     }
   }
   // ② 卡成型/复用：成员序列与上轮全等 → 复用既有卡（收口段零 churn）；生长段重建（展开态记忆）

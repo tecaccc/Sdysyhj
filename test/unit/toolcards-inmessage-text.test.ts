@@ -10,6 +10,8 @@
 //     恒 < TOOL_GROUP_MIN_RUN(2) 零组卡——诊断复现件场景 G 锚）；[text,toolcall]×2 无
 //     thinking 变体同口径（前言渲染于卡前）；前言豁免接续既有生长段；早收面（#191
 //     tool_execution_start 通道）同判据；
+//     【#223 改锚】前言思考（后随 text）不再折入：组卡仅含工具卡、前言思考独立于正文上方
+//     （折入断言随批 P20 邻接判据修订改锚——本文件 ① 断言面已同步，语义留痕）；
 //   ② [tc,text,tc] 消息内后置 text 断段保持（终稿面 + 早收面双跑）+ [tc,text]/[text,tc]
 //     位次 A/B 对照（同消息形态位次定聚合——判据差异直证）；
 //   ③ text-only 轮断段保持（#185 ② 语义回归：前言判据 = 同消息内 toolcall 前置——text-only
@@ -111,28 +113,30 @@ beforeEach(() => {
 // ---------- ① 前言聚合恢复（红先 = 修前零组卡形态——Issue #221 验收 1） ----------
 
 describe("Issue #221 ① 消息内叙述前言聚合恢复（[thinking,text,toolcall] 前言形态）", () => {
-  it("终稿面：[thinking,text,toolcall]×2 → 一张跨消息组卡（前言平铺可见 + 节点同一零重建 + 渲染位保序）", () => {
-    // 步 1：m1 单独在位——段 [thinking, tc] 1 工具平铺（阈值语义保持），原始块序直出
+  it("终稿面：[thinking,text,toolcall]×2 → 一张跨消息组卡（前言思考独立 + 平铺可见 + 节点同一零重建 + 渲染位保序）", () => {
+    // 步 1：m1 单独在位——段 [tc] 1 工具平铺（阈值语义保持；【#223 改锚】前言思考不作
+    // member——flat 独立窗原序直出），原始块序直出
     const m1 = mountFinal(toolTurnMessage("t1", [thinkingBlock("先想一下"), textBlock("先说明再动手"), ok("c1", "bash", "跑测试")]));
     expect(allGroups().length).toBe(0);
     expect(bodyChildClasses(m1.root)).toEqual(["blk blk-thinking", "blk blk-text", "blk blk-toolcall"]);
     const textNode1 = m1.root.querySelector(".message-body > .blk-text");
     expect(textNode1).not.toBeNull();
-    // 步 2：m2 同形态 → 前言不收口 → 跨消息连段 [thinking,tc,thinking,tc] → 一张组卡
-    //（修前：每 toolcall 被自身消息 text 前言隔断成单例段——恒零组卡）
+    // 步 2：m2 同形态 → 前言不收口 → 跨消息连段 [tc,tc] → 一张组卡（【#223 改锚】组卡仅
+    // 含工具卡——前言思考独立于正文上方；修前消息级整批折入 [thinking,tc,thinking,tc]
+    // （#221 修前：每 toolcall 被自身消息 text 前言隔断成单例段——恒零组卡）
     const m2 = mountFinal(toolTurnMessage("t2", [thinkingBlock("再想一下"), textBlock("再说明继续"), ok("c2", "read", "读 a.ts")]));
     expect(allGroups().length).toBe(1);
     const card = allGroups()[0]!;
-    expect(m1.root.contains(card)).toBe(true); // 卡宿 = 段首成员消息 m1（thinking 块位）
-    expect(bodyMemberKinds(card)).toEqual(["blk blk-thinking", "blk blk-toolcall", "blk blk-thinking", "blk blk-toolcall"]); // 原始块序（text 留消息体平铺）
-    expect(chipsTexts(card)).toEqual(["bash × 1", "read × 1", "思考 × 2"]); // 「思考 × N」跨消息计数
-    // 渲染位保序：卡 = 段首成员（m1 thinking）块位；m1 前言 text 本体块位不动（节点同一零重建——
-    // 成员折入卡的位移不波及 flat 节点）
+    expect(m1.root.contains(card)).toBe(true); // 卡宿 = 段首成员消息 m1（tc1 块位）
+    expect(bodyMemberKinds(card)).toEqual(["blk blk-toolcall", "blk blk-toolcall"]); // 卡仅工具（text/thinking 留消息体平铺）
+    expect(chipsTexts(card)).toEqual(["bash × 1", "read × 1"]); // 「思考 × N」零渲染（N = 0）
+    // 渲染位保序：卡 = 段首成员（m1 tc1）块位；前言思考/前言 text 本体块位不动（节点同一零
+    // 重建——成员折入卡的位移不波及 flat 节点；思考窗按原始块序位于其正文上方）
     expect(m1.root.querySelector(".message-body > .blk-text")).toBe(textNode1);
-    expect(bodyChildClasses(m1.root)).toEqual(["blk blk-toolcall-group", "blk blk-text"]);
+    expect(bodyChildClasses(m1.root)).toEqual(["blk blk-thinking", "blk blk-text", "blk blk-toolcall-group"]);
     expect((m1.root.querySelector(".message-body > .blk-text") as HTMLElement).textContent).toContain("先说明再动手"); // B 口径原意：叙述可见
-    // m2：成员尽入卡、前言 text 留壳平铺（壳恒显——可见性保持）
-    expect(bodyChildClasses(m2.root)).toEqual(["blk blk-text"]);
+    // m2：工具尽入卡、前言思考/前言 text 留壳平铺（壳恒显——可见性保持）
+    expect(bodyChildClasses(m2.root)).toEqual(["blk blk-thinking", "blk blk-text"]);
     expect(m1.root.classList.contains("flow-aggregated")).toBe(false);
     expect(m2.root.classList.contains("flow-aggregated")).toBe(false);
   });
@@ -177,10 +181,11 @@ describe("Issue #221 ① 消息内叙述前言聚合恢复（[thinking,text,tool
     expect(allGroups().length).toBe(1); // 【#221】前言豁免 → 跨消息一卡（修前：早收面同样零卡）
     const card = allGroups()[0]!;
     expect(s1.root.contains(card)).toBe(true);
-    expect(bodyMemberKinds(card)).toEqual(["blk blk-thinking", "blk blk-toolcall", "blk blk-thinking", "blk blk-toolcall"]);
-    expect(chipsTexts(card)).toEqual(["bash × 1", "read × 1", "思考 × 2"]);
-    expect(bodyChildClasses(s1.root)).toEqual(["blk blk-toolcall-group", "blk blk-text"]); // 前言 text 平铺可见
-    expect(bodyChildClasses(s2.root)).toEqual(["blk blk-text"]);
+    // 【#223 改锚】前言思考（后随 text）不作 member——卡仅工具（修前消息级整批折入组内 2）
+    expect(bodyMemberKinds(card)).toEqual(["blk blk-toolcall", "blk blk-toolcall"]);
+    expect(chipsTexts(card)).toEqual(["bash × 1", "read × 1"]); // 思考 chip 零渲染（N = 0）
+    expect(bodyChildClasses(s1.root)).toEqual(["blk blk-thinking", "blk blk-text", "blk blk-toolcall-group"]); // 思考窗 + 前言 text 平铺可见（卡 = tc1 块位）
+    expect(bodyChildClasses(s2.root)).toEqual(["blk blk-thinking", "blk blk-text"]);
     expect(card.textContent).toContain("进行中"); // running 态组内呈现（#191 语义零变化）
   });
 });

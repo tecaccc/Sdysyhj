@@ -8,7 +8,9 @@
 //   ② text 轮打断：text 平铺可见（B 口径），前后工具各成段（各自 ≥ 2 方成卡；1 工具段
 //     平铺）；
 //   ③ 「思考 × N」跨消息计数正确（阈值只计 toolcall——thinking 折入含首尾段 #129 语义
-//     跨消息延续）；展开按原始块序平铺（含折入 thinking 既有折叠 details 形态）；
+//     跨消息延续；【#223 改锚】折入资格收窄为块级邻接——纯思考轮（thinking 串尽消息尾）
+//     不作 member 独立窗，思考计数随 member 面修订）；展开按原始块序平铺（含折入
+//     thinking 既有折叠 details 形态）；
 //   ④ 消息 id 语义回归：回声终稿 run 边界（user 后新 run 不并段）/ 终轮排除（终轮独立
 //     展示）/ 迟到 toolcall_status 按 toolCallId 路由（组内成员卡就地更新）/ #149 收养
 //     路径（流式视图收养原根随卡——零重渲染 + 计时交接跨消息求和）；
@@ -186,20 +188,22 @@ describe("Issue #185 ② text 打断：text 平铺可见 + 前后工具各成段
 
 // ---------- ③ 「思考 × N」跨消息计数 + 展开原始块序 ----------
 
-describe("Issue #185 ③ 思考跨消息折入：首尾 thinking 均入段计数 + 展开原始块序（折叠形态保持）", () => {
-  it("跨消息思考计数：[tool][thinking][thinking,tool] → 思考 × 2（跨消息计数，阈值只计 toolcall）", () => {
+describe("Issue #185 ③ 思考跨消息折入：邻接 thinking 入段计数 + 独立思考窗（#223 改锚）+ 展开原始块序", () => {
+  it("跨消息思考计数：[tool][thinking][thinking,tool] → 直连折入计数 1 + 纯思考轮独立窗（#223 改锚）", () => {
     const m1 = mountFinal(toolTurnMessage("t1", [ok("c1", "bash", "先动手")]));
     const m2 = mountFinal(toolTurnMessage("t2", [thinkingBlock("穿插思考一")]));
     const m3 = mountFinal(toolTurnMessage("t3", [thinkingBlock("穿插思考二"), ok("c2", "read", "读取结果")]));
-    expect(allGroups().length).toBe(1); // 首尾 thinking 折入含段（#129 语义跨消息延续）
-    expect(chipsTexts(m1.root)).toEqual(["bash × 1", "read × 1", "思考 × 2"]); // 跨消息计数 2
+    expect(allGroups().length).toBe(1); // 直连 thinking 折入含段（#129 邻接面跨消息延续）
+    // 【#223 改锚】m2 纯思考轮（thinking 串尽消息尾——无邻接 toolcall）不作 member：消息级
+    // 整批折入退役 → 独立窗平铺（修前：折入计数 2 / m2 壳收隐）；m3 [thinking,tool] 直连照旧折入
+    expect(chipsTexts(m1.root)).toEqual(["bash × 1", "read × 1", "思考 × 1"]); // 直连思考计数 1
     expect(bodyMemberKinds(m1.root)).toEqual([
       "blk blk-toolcall",
       "blk blk-thinking",
-      "blk blk-thinking",
       "blk blk-toolcall",
     ]);
-    expect(m2.root.classList.contains("flow-aggregated")).toBe(true); // 纯思考轮贡献壳收隐
+    expect(m2.root.querySelectorAll(".message-body > .blk-thinking").length).toBe(1); // 纯思考轮独立窗（组外）
+    expect(m2.root.classList.contains("flow-aggregated")).toBe(false); // 独立窗在位壳恒显（修前：收隐）
     expect(m3.root.classList.contains("flow-aggregated")).toBe(true);
     expect(m1.root.classList.contains("flow-aggregated")).toBe(false); // 宿主恒显
   });
