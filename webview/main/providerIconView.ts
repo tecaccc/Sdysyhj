@@ -113,9 +113,19 @@ function providerLevelHit(provider: string): ProviderIconResolution | null {
 }
 
 /** 模型名级命中（Issue #140 三级）：品牌词子串（【批 P15（#215）】词表系统性派生扩容 +
- *  最长匹配优先——ai21/ai2 形态族长词胜出）。 */
+ *  最长匹配优先——ai21/ai2 形态族长词胜出）。
+ *  【批 P19（TASK-112/Issue #222）】扫描对象 = ref/id 末段（最后一个 `/` 或 `:` 之后的
+ *  真实模型名段——与 refSeparatorIndex 同分隔符族）：中转路由前缀（如
+ *  `remote-magpie/ai-token/`）不再参与品牌判定——P15 词表派生后全串扫描下前缀长词
+ *  （magpie 6 字）压制末段真品牌词（glm 3 字），遮蔽真品牌图标（#222 = P15 放大的
+ *  #139 全串扫描设计缺陷收口）。末段无品牌词 → 照落 ④级 provider 判定（语义保持）。
+ *  末段取法定夺留痕：split(/[/:]/) 取末非空段（非空过滤兼容尾分隔形态 `relay/glm-4.6/`；
+ *  全段空如 `///` 回退整串——规范化零长度照旧短路 null，与旧全串扫描同收口语义）。 */
 function modelWordHit(model: string): ProviderIconResolution | null {
-  const normalized = normalizeIconKey(model);
+  // 末段提取先于规范化（/ 与 : 均为 normalizeIconKey 删除字符，事后不可再分）。
+  const segments = model.split(/[/:]/).filter((segment) => segment.length > 0);
+  const lastSegment = segments.length > 0 ? segments[segments.length - 1] : model;
+  const normalized = normalizeIconKey(lastSegment);
   if (normalized.length === 0) return null;
   const hit = longestWordHit(normalized, MODEL_BRAND_WORDS);
   if (hit !== null) {
