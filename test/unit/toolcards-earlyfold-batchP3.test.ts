@@ -369,7 +369,10 @@ describe("Issue #191 ⑥ thinking 归属语境：中间轮折入上置 / 终轮�
     expect(allGroups()[0]!.querySelectorAll(".blk-thinking").length).toBe(0); // 组内零终轮 thinking
   });
 
-  it("text 轮打断 B 口径保持：text 平铺可见 + 前后工具各成段（提前收拢语境）", () => {
+  it("text 轮打断 B 口径保持（#221 改锚 text-only 轮）：text 平铺可见 + 前后工具各成段（提前收拢语境）", () => {
+    // 【#221 改锚留痕】原夹具 [text, running c1]（text 先于本消息 toolcall）= 本批前言形态
+    // ——修后不断段（前言覆盖随迁 toolcards-inmessage-text 早收面例）；本例改锚 text-only
+    // 轮（消息级叙述——#185 ②「前后各成段」口径在提前收拢语境的锚）。
     const m1 = mountStreaming("t1");
     m1.toolcallStart(0, "a1", "bash", "", "");
     m1.toolcallStart(1, "a2", "read", "", "");
@@ -377,19 +380,22 @@ describe("Issue #191 ⑥ thinking 归属语境：中间轮折入上置 / 终轮�
     m1.toolcallStatus("a1", "running");
     expect(allGroups().length).toBe(1); // 前段成卡
     const m2 = mountStreaming("t2");
-    m2.toolcallStart(0, "c1", "bash", "", "");
-    m2.finalize(toolTurnMessage("t2", [textBlock("先说明一下进度。"), running("c1")]));
-    m2.toolcallStatus("c1", "running");
+    m2.finalize(toolTurnMessage("t2", [textBlock("先说明一下进度。")]));
     expect(m2.root.querySelectorAll(".message-body > .blk-text").length).toBe(1); // text 平铺可见
-    expect(allGroups().length).toBe(1); // text 后新段 1 工具平铺（未开新卡）
+    expect(allGroups().length).toBe(1); // text 后新段未起（未误开新卡）
     const m3 = mountStreaming("t3");
-    m3.toolcallStart(0, "c2", "read", "", "");
-    m3.finalize(toolTurnMessage("t3", [running("c2", "read")]));
-    m3.toolcallStatus("c2", "running");
+    m3.toolcallStart(0, "c1", "bash", "", "");
+    m3.finalize(toolTurnMessage("t3", [running("c1")]));
+    m3.toolcallStatus("c1", "running");
+    expect(allGroups().length).toBe(1); // 新段 1 工具平铺（阈值语义保持）
+    const m4 = mountStreaming("t4");
+    m4.toolcallStart(0, "c2", "read", "", "");
+    m4.finalize(toolTurnMessage("t4", [running("c2", "read")]));
+    m4.toolcallStatus("c2", "running");
     expect(allGroups().length).toBe(2); // 后段 {c1, c2} 成卡（text 打断语义保持）
-    expect(m2.root.contains(allGroups()[1]!)).toBe(true); // 后段卡宿 = 段首成员消息 m2（c1 块位）
+    expect(m3.root.contains(allGroups()[1]!)).toBe(true); // 后段卡宿 = 段首成员消息 m3（c1 块位）
     expect(m2.root.classList.contains("flow-aggregated")).toBe(false); // text 在位壳恒显
-    expect(m3.root.classList.contains("flow-aggregated")).toBe(true); // 后段贡献壳收隐
+    expect(m4.root.classList.contains("flow-aggregated")).toBe(true); // 后段贡献壳收隐
   });
 });
 
