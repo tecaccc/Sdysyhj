@@ -15,10 +15,12 @@
 //   ⑥新建/切换在途反馈两槽位（#127/#165 域体自 main.ts 迁入：toast 创建 + begin/end 收敛点，
 //     行为零漂移——调用名不变经 import 消费；beginSwitchSessionFeedback 经 main.ts 再导出
 //     保 sessionsMenu 既有 import 链）；
-//   ⑦转录滚动条悬停显形（批 P12/207）：#app-shell sb-show 类切换接线（mouseenter 加 /
-//     mouseleave 摘）——机制定夺 = TASK-101 发现②③（纯 CSS :hover 对 webkit 伪元素双向
-//     失效，类变更为唯一可行重算触发器）；规则面驻 webview/styles/scrollbars.css 跨切模块
-//     （本域只接线零样式）；main.ts 净增 0 红线由本承接达成（任务单 §2 定夺留痕）。
+//   ⑦滚动条滚动活动显形（批 P21/224）：document 级 scroll capture 单监听统一接管 12
+//     滚动面（scroll 事件不冒泡可捕获——滚动元素定位 → sb-show 目标面类切换单源）+
+//     共享 ~400ms idle 定时器；批 P12/207 悬停接线退役（#207 评审期口径废止——静止
+//     含悬停未滚动不可见，演进链见工程札记 002）；规则面驻 webview/styles/scrollbars.css
+//     跨切模块（双轨：标准属性基座 + webkit 药丸——本域只接线零样式）；main.ts 净增
+//     0 红线由批 P12 承接面保持（本批任务单 §2 定夺留痕）。
 // 形态留痕（split-guard 定夺）：本模块 = 新功能域非纯搬迁（#202 sessionView 先例口径，不入
 //   守恒算式；main.ts 净增量 ≤0 红线由本拆出达成）。循环 import 模式 = composerQueueDraft
 //   先例（模块顶层零 main 绑定访问，调用面全部 boot 后运行时）。
@@ -136,14 +138,36 @@ function syncScrollBottomBtn(): void {
 shellScrollEl.addEventListener("scroll", syncScrollBottomBtn, { passive: true });
 scrollBottomBtnEl.addEventListener("click", () => scrollMessagesToBottom());
 
-// ---------- ⑦ 转录滚动条悬停显形（批 P12/207：sb-show 类切换——发现②③唯一可行机制） ----------
+// ---------- ⑦ 滚动条滚动活动显形（批 P21/224：sb-show 类切换——滚动活动触发） ----------
 
-/* 机制留痕（TASK-101 §0 双实验）：纯 CSS :hover 对 webkit 伪元素双向失效（正/反向均不
-   重算）——类变更是唯一触发滚动条部件重算的机制（Demo 实测加类 318 亮像素显形 / 摘类
-   归零）。thumb 显形/三档色规则驻 styles/scrollbars.css 跨切模块；隐身态 thumb 透明但
-   仍可拖拽（透明非不存在）。 */
-shellScrollEl.addEventListener("mouseenter", () => shellScrollEl.classList.add("sb-show"));
-shellScrollEl.addEventListener("mouseleave", () => shellScrollEl.classList.remove("sb-show"));
+/* 机制留痕（工程札记 002 三机制条目 + Issue 224 双轨版）：scroll 事件不冒泡但可捕获——
+   document 级单 capture 监听统一接管 12 滚动面（滚动元素定位 → 目标面 sb-show 类切换
+   单源）+ 共享 ~400ms idle 定时器（免 12 面各自定时器）；类下显隐规则双轨同改驻
+   scrollbars.css（标准轨 scrollbar-color 实时重算 + webkit 轨 thumb 三档色）。
+   批 P12/207 悬停显形接线随 224 口径演进退役（静止含悬停未滚动不可见——防回潮锄
+   驻双测试簿断言）。 */
+const SB_IDLE_HIDE_MS = 400;
+let sbShowTarget: HTMLElement | null = null;
+let sbIdleTimer: ReturnType<typeof setTimeout> | undefined;
+
+document.addEventListener(
+  "scroll",
+  (ev) => {
+    const el = ev.target;
+    if (!(el instanceof HTMLElement)) return; // document 级滚动（body 静止应用）不入 12 面口径
+    if (sbShowTarget !== el) {
+      sbShowTarget?.classList.remove("sb-show"); // 目标面切换：前目标面即摘（单源单目标）
+      sbShowTarget = el;
+      el.classList.add("sb-show");
+    }
+    clearTimeout(sbIdleTimer); // 续滚刷新 idle 窗（触摸板惯性滚动 debounce 自然覆盖）
+    sbIdleTimer = setTimeout(() => {
+      sbShowTarget?.classList.remove("sb-show"); // 静止 ~400ms 复隐
+      sbShowTarget = null;
+    }, SB_IDLE_HIDE_MS);
+  },
+  { capture: true, passive: true },
+);
 
 // ---------- ② 转录动态让位（ResizeObserver 单源：#messages padding-bottom + 进度行 bottom） ----------
 

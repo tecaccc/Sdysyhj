@@ -1,22 +1,35 @@
-// Issue 207（批 P12·TASK-104）：全站滚动条药丸统一 + 转录悬停显形——断言面（Issue 验收 1~6）。
+// Issue 207（批 P12·TASK-104）：全站滚动条药丸统一 + 转录显形——断言面（Issue 验收 1~6）。
+// 【批 P21 重锚（Issue 224/TASK-114——双轨 + 滚动活动显形）】本簿随口径演进改锚（既有
+//   族零回退改锚留痕）：① thumb 默认透明 + 三档色移 .sb-show 类下（12 面静止隐身——
+//   P12 常显形态退役，#app-shell 专属隐身规则升全局）；② 发现①互斥红线双轨重释（标准
+//   属性升全局 * 基座，@supports not 兜底分支退役——环境实证用户 webkit 伪元素不渲染，
+//   Pendant 双轨参照）；③ 三态触发源换轨：悬停 → 滚动活动（document 级 scroll capture +
+//   共享 idle 定时器——悬停未滚动不加类 = 防回潮红锚；sb-show 类名沿用，语义随触发源
+//   换轨）；④⑤ 形态面/残差面零触碰。双轨/触发行为全量断言 = scrollbar-dualroute-
+//   batchP21 新簿（本簿保持 P12 形态族 + 机制注记防回潮载体）。
 //   ① 全局药丸规则锚：全局（零前缀）::-webkit-scrollbar 6px 占宽 + 透明轨道 + inset 描边
 //     （border 1px solid transparent + background-clip:padding-box）+ 全圆角 + thumb 三档色
 //     （fg color-mix 26%→44%[hover]→58%[active]）——jsdom 无渲染，断言 = 规则源码锚；
 //   ② 12 滚动面覆盖论证：全局选择器零元素前缀 = 逐面天然覆盖（语义论证入注释）——本簿
-//     逐面断言 overflow auto/scroll（滚动面前提在位）+ 发现①互斥红线扫描（webkit 路线
-//     激活的反向判据：scrollbar-width/color 非 auto 值按元素禁用 webkit 自定义）；
-//   ③ 转录三态（#app-shell 类切换机制）：未悬停无 sb-show → mouseenter 加类 → mouseleave
-//     摘类复隐（jsdom 事件驱动断言）+ 默认 thumb 透明/类下三档色规则锚；
+//     逐面断言 overflow auto/scroll（滚动面前提在位）+ 发现①互斥红线双轨重锚（标准
+//     属性基座 + webkit 规则按环境路由——详见下）；
+//   ③ 转录三态（#app-shell 类切换机制）【批 P21 触发源换轨】：静止无 sb-show → 滚动事件
+//     加类（document 级 capture）→ 静止 ~400ms 摘类复隐（jsdom 事件 + fake timers 驱动断言）
+//     + 默认 thumb 透明/类下三档色规则锚 + 悬停未滚动不加类（#207 悬停口径废止锄）；
 //   ④ gutter 回归：#app-shell overflow-y:auto + scrollbar-gutter:stable 原值在位
 //     （既有回归面新簿重锄——layout-chain-guard/inline-code-overflow/composer-float 三簿保持绿）；
 //   ⑤ 原生按钮组不复现：::-webkit-scrollbar-button 显式归零规则锚（验收 6）；
 //   ⑥ P11 残差②：进度行目标胶囊随 model_info 即时重聚（run_state starting 后 model_info
 //     后达——refreshHeader 增 updateComposerRunVisuals 调用）。
-// 三条技术发现防回潮锚（验收 5，TASK-101 实测入册——本簿注释即规范注记面）：
-//   发现①（互斥红线）：Chromium 标准属性 scrollbar-width/color 非 auto 值按元素禁用
-//     webkit 自定义滚动条——任何元素不得混设两路线。落法：scrollbar-width 仅驻
-//     @supports not selector(::-webkit-scrollbar) 兜底分支（Chromium 恒假不入层叠）——
-//     本簿 ② 扫描断言其唯一出现区（分支外零出现即互斥保持；分支外出现即回潮红）。
+// 三条技术发现防回潮锚（验收 5，TASK-101 实测入册——本簿注释即规范注记面；批 P21
+//   发现①随双轨重构重释，发现②③机制面零演进）：
+//   发现①（互斥红线·批 P21 双轨重释）：Chromium 标准属性 scrollbar-width/color 非 auto
+//     值按元素禁用 webkit 自定义滚动条——原 P12 落法（scrollbar-width 仅驻 @supports not
+//     分支保 Chromium webkit 激活）随 Issue 224 环境实证退役（用户桌面 webview webkit
+//     伪元素不渲染而标准属性有效——Pendant 双轨参照实测）：标准属性升全局 * 基座，互斥
+//     重释为按环境正向路由（Chromium 标准轨接管 webkit 失活——形态退 thin 为环境差异
+//     接受面；Safari 类引擎标准属性不解析 → webkit 药丸路线接管）；@supports not 兜底
+//     分支退役（Firefox 由全局基座直覆盖）。
 //   发现②（宿主 :hover 不重算）：webkit 伪元素样式不随宿主 :hover 状态重算——静默/显形
 //     必须走类切换（纯 CSS :not(:hover) 负向规则失效）。
 //   发现③（纯 CSS :hover 正向亦失效）：el:hover::-webkit-scrollbar-thumb 同样不重算
@@ -25,9 +38,11 @@
 //     形态机制性失效——防后人误走回头路）。
 // 真机像素面（Issue 验收 2 三态亮像素扫描——TASK-097/101 实测方法）= MANUAL 项：jsdom 无
 //   渲染引擎，本簿以类切换机制断言 + 规则锚承载（任务单留痕口径）。
-// P-10 变异锚定（/tmp 备份→变异→build→定向跑→还原 sha256 核证，留痕任务单 §4）：
+// P-10 变异锚定（/tmp 备份→变异→build→定向跑红→还原 sha256 核证，留痕任务单 §4；
+//   批 P21 变异计划重锚——见 scrollbar-dualroute-batchP21 头注三向）：
 //   变异①「摘全局药丸」= scrollbars.css 删 ::-webkit-scrollbar 6px 规则 → ① 红；
-//   变异②「摘 sb-show 接线」= composerLayout 删 mouseenter/leave 两行 → ③ 三态红；
+//   变异②「摘 sb-show 类切换接线」= composerLayout 删 document scroll capture 监听
+//   （批 P21 前为 mouseenter/leave 两行）→ ③ 三态红；
 //   变异③「摘 gutter」= headerMenus #app-shell 删 scrollbar-gutter → ④ 回归红。
 // 挂载口径 = composer-float-batchP11 同链（真实 getHtml 模板 + 冻结入口源码直载 + rAF shim）。
 
@@ -36,7 +51,7 @@
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ChatPanel } from "../../src/panel/chatPanel";
 import type { PiBridge } from "../../src/bridge/piBridge";
 import { DEFAULT_CONFIG, type SdysyhjConfig } from "../../src/util/config";
@@ -143,17 +158,20 @@ describe("Issue 207 ① 全局药丸（6px + 透明轨道 + inset 描边 + 全�
     expect(cssRule("::-webkit-scrollbar-corner")).toMatch(/background:\s*transparent/);
   });
 
-  it("thumb 药丸本体：三档色 26%→44%[hover]→58%[active] + inset 描边（1px 透明边 + background-clip:padding-box）+ 全圆角", () => {
+  it("thumb 药丸本体【批 P21 重锚】：默认透明（静止隐身——12 面）+ .sb-show 类下三档色 26%→44%[hover]→58%[active] + inset 描边（1px 透明边 + background-clip:padding-box）+ 全圆角", () => {
     const thumb = cssRule("::-webkit-scrollbar-thumb");
     expect(thumb, "全局 thumb 规则缺失").not.toBe("");
-    expect(thumb).toMatch(/background:\s*color-mix\(in srgb, var\(--sd-fg\) 26%, transparent\)/);
+    expect(thumb).toMatch(/background:\s*transparent/); // 批 P21：默认透明（静止隐身——Issue 224 口径 1）
     expect(thumb).toMatch(/border:\s*1px solid transparent/); // inset 描边（视觉宽 4px 居 6px 泳道内）
     expect(thumb).toMatch(/background-clip:\s*padding-box/);
     expect(thumb).toMatch(/border-radius:\s*999px/); // 全圆角（药丸）
-    expect(cssRule("::-webkit-scrollbar-thumb:hover")).toMatch(
+    expect(cssRule(".sb-show::-webkit-scrollbar-thumb")).toMatch(
+      /background:\s*color-mix\(in srgb, var\(--sd-fg\) 26%, transparent\)/,
+    );
+    expect(cssRule(".sb-show::-webkit-scrollbar-thumb:hover")).toMatch(
       /background:\s*color-mix\(in srgb, var\(--sd-fg\) 44%, transparent\)/,
     );
-    expect(cssRule("::-webkit-scrollbar-thumb:active")).toMatch(
+    expect(cssRule(".sb-show::-webkit-scrollbar-thumb:active")).toMatch(
       /background:\s*color-mix\(in srgb, var\(--sd-fg\) 58%, transparent\)/,
     );
   });
@@ -182,17 +200,22 @@ describe("Issue 207 ② 12 滚动面覆盖论证（全局选择器语义 + 逐�
     expect(group[0]).toMatch(/overflow-x:\s*auto/);
   });
 
-  it("【发现①互斥红线】scrollbar-width/color 唯一出现区 = Firefox 兜底分支（分支外零出现——Chromium webkit 路线全激活；分支内 thin 兜底在位）", () => {
-    // Firefox 兜底分支在位（@supports not selector(::-webkit-scrollbar)——Chromium 恒假
-    // 不入层叠，Firefox 走标准 thin；分支内外按环境互斥 = 发现①的工程落法）。
-    const supports = css.match(/@supports not selector\(::-webkit-scrollbar\)\s*\{[^}]*\{[^}]*\}[^}]*\}/) ?? [""];
-    expect(supports[0], "Firefox 兜底 @supports 分支缺失").not.toBe("");
-    expect(supports[0]).toMatch(/scrollbar-width:\s*thin/);
-    // 分支外零 scrollbar-width/scrollbar-color 出现（发现①：非 auto 值按元素禁用 webkit
-    // 自定义——任何元素混设两路线即红）。扫描面 = 剥注释后全文减兜底分支体。
-    const stripped = css.replace(/\/\*[\s\S]*?\*\//g, "").replace(supports[0], "");
-    expect(stripped).not.toMatch(/scrollbar-width\s*:/);
-    expect(stripped).not.toMatch(/scrollbar-color\s*:/);
+  it("【发现①互斥红线·批 P21 双轨重锚】标准属性升全局 * 基座（thin + 透明对）——scrollbar-width/color 单驻 scrollbars.css 基座与 .sb-show 类切换；@supports not 兜底分支退役（分支零存在锄）", () => {
+    // 双轨版互斥重释（Issue 224 修法 1/2 + 任务单 §2 定夺留痕）：原 P12 落法（scrollbar-
+    // width 仅驻 @supports not 分支保 Chromium webkit 激活）随环境实证退役——用户桌面
+    // webview webkit 伪元素不渲染而标准属性有效（Pendant 1.10.0 双轨参照实测），标准属性
+    // 升全局基座；Chromium 下两路线同设按互斥由标准路线接管（形态退 thin = 环境差异
+    // 接受面）；Safari 类引擎标准属性不解析 → webkit 药丸路线接管。@supports not 分支
+    // 语义被基座吸收（Firefox 由全局 * 直覆盖——分支存在即回潮红）。
+    const starRules = cssRules.match(/\*\s*\{[^}]*\}/g) ?? [];
+    const base = starRules.find((r) => r.includes("scrollbar-width")) ?? "";
+    expect(base, "全局 * 标准基座规则缺失").not.toBe("");
+    expect(base).toMatch(/scrollbar-width:\s*thin/);
+    expect(base).toMatch(/scrollbar-color:\s*transparent transparent/);
+    expect(cssRule(".sb-show")).toMatch(/scrollbar-color:\s*var\(--sd-scrollbar-thumb\) transparent/);
+    expect(cssRules).not.toMatch(/@supports not selector\(::-webkit-scrollbar\)/);
+    // 标准属性与 webkit 规则均单驻 scrollbars.css 跨切模块（其余 11 模块零 scrollbar
+    // 规则——下条单驻守卫锄；两路线同设非混设红绿——按环境路由为正向机制，重释留痕）。
   });
 
   it("【单驻守卫】滚动条规则单驻 scrollbars.css 跨切模块——其余 11 模块零 scrollbar 规则（逐模块改形态回潮即红）", () => {
@@ -204,8 +227,8 @@ describe("Issue 207 ② 12 滚动面覆盖论证（全局选择器语义 + 逐�
     for (const name of modules) {
       const src = read(`webview/styles/${name}`);
       expect(src, `${name} 不得含 ::-webkit-scrollbar（单驻 scrollbars.css）`).not.toContain("::-webkit-scrollbar");
-      expect(src, `${name} 不得含 scrollbar-width（单驻 scrollbars.css 兜底分支）`).not.toContain("scrollbar-width");
-      expect(src, `${name} 不得含 scrollbar-color（单驻 scrollbars.css 兜底分支）`).not.toContain("scrollbar-color");
+      expect(src, `${name} 不得含 scrollbar-width（单驻 scrollbars.css 标准基座）`).not.toContain("scrollbar-width");
+      expect(src, `${name} 不得含 scrollbar-color（单驻 scrollbars.css 标准基座）`).not.toContain("scrollbar-color");
     }
     // 跨切模块本体在位（模块被摘除即红——拼接面另由 split-guard ④ 锚）。
     const scrollers = read("webview/styles/scrollbars.css");
@@ -219,16 +242,16 @@ describe("Issue 207 ② 12 滚动面覆盖论证（全局选择器语义 + 逐�
 
 // ---------- ③ 转录三态类切换机制（验收 2/3——jsdom 事件驱动） ----------
 
-describe("Issue 207 ③ 转录区悬停显形三态（#app-shell 类切换——发现②③唯一可行机制）", () => {
-  it("规则锚：默认 thumb 透明（隐身）→ sb-show 类下三档色（26%/44%[hover]/58%[active]）——纯 CSS :hover 形态零存在（发现③防回潮）", () => {
-    expect(cssRule("#app-shell::-webkit-scrollbar-thumb")).toMatch(/background:\s*transparent/);
-    expect(cssRule("#app-shell.sb-show::-webkit-scrollbar-thumb")).toMatch(
+describe("Issue 207 ③ 转录区显形三态【批 P21 触发源换轨：滚动活动触发——sb-show 类切换】", () => {
+  it("规则锚【批 P21 重锚】：默认 thumb 透明（12 面静止隐身）→ .sb-show 类下三档色（26%/44%[hover]/58%[active]）——纯 CSS :hover 形态零存在（发现③防回潮）", () => {
+    expect(cssRule("::-webkit-scrollbar-thumb")).toMatch(/background:\s*transparent/); // #app-shell 专属隐身规则退役，默认透明升全局
+    expect(cssRule(".sb-show::-webkit-scrollbar-thumb")).toMatch(
       /background:\s*color-mix\(in srgb, var\(--sd-fg\) 26%, transparent\)/,
     );
-    expect(cssRule("#app-shell.sb-show::-webkit-scrollbar-thumb:hover")).toMatch(
+    expect(cssRule(".sb-show::-webkit-scrollbar-thumb:hover")).toMatch(
       /background:\s*color-mix\(in srgb, var\(--sd-fg\) 44%, transparent\)/,
     );
-    expect(cssRule("#app-shell.sb-show::-webkit-scrollbar-thumb:active")).toMatch(
+    expect(cssRule(".sb-show::-webkit-scrollbar-thumb:active")).toMatch(
       /background:\s*color-mix\(in srgb, var\(--sd-fg\) 58%, transparent\)/,
     );
     // 发现②③防回潮锄：规则面不得出现宿主 :hover 直联 thumb 伪元素的形态（该机制双向
@@ -237,24 +260,33 @@ describe("Issue 207 ③ 转录区悬停显形三态（#app-shell 类切换——
     expect(cssRules).not.toMatch(/:hover\s*::-webkit-scrollbar-thumb/);
   });
 
-  it("三态机制断言（事件驱动）：未悬停无 sb-show → mouseenter 加类（显形）→ mouseleave 摘类（复隐）", () => {
+  it("三态机制断言（事件驱动 + fake timers；批 P21 触发源换轨）：静止无 sb-show → 悬停未滚动不加类（#207 悬停口径废止锄）→ 滚动事件加类（显形）→ 静止 ~400ms 摘类（复隐）", () => {
+    vi.useFakeTimers();
     const shell = appShell();
-    // 状态一：未悬停——无 sb-show（thumb 规则透明侧）。
+    // 状态一：静止——无 sb-show（thumb 规则透明侧）。
     expect(shell.classList.contains("sb-show")).toBe(false);
-    // 状态二：mouseenter → 加 sb-show（类变更触发滚动条部件重算——显形）。
+    // 状态二【批 P21 换轨】：悬停未滚动——不加类（滚动活动显形口径：静止含悬停不可见；
+    // 旧悬停显形形态在此即红——防回潮红锚）。
     shell.dispatchEvent(new MouseEvent("mouseenter"));
-    expect(shell.classList.contains("sb-show")).toBe(true);
-    // 状态三：mouseleave → 摘 sb-show（复隐）。
-    shell.dispatchEvent(new MouseEvent("mouseleave"));
     expect(shell.classList.contains("sb-show")).toBe(false);
+    // 状态三：滚动事件（document 级 capture 通道——scroll 不冒泡）→ 加 sb-show（类变更
+    // 触发滚动条部件重算——显形）。
+    shell.dispatchEvent(new Event("scroll"));
+    expect(shell.classList.contains("sb-show")).toBe(true);
+    // 状态四：静止 ~400ms（共享 idle 定时器）→ 摘 sb-show（复隐）。
+    vi.advanceTimersByTime(400);
+    expect(shell.classList.contains("sb-show")).toBe(false);
+    vi.useRealTimers();
   });
 
-  it("接线源锚：composerLayout（转录滚动 UX 同域——跳底钮先例）持 mouseenter/mouseleave 切类接线", () => {
-    const src = read("webview/main/composerLayout.ts");
-    expect(src).toMatch(/mouseenter/);
-    expect(src).toMatch(/mouseleave/);
+  it("接线源锚【批 P21 重锚】：composerLayout（转录滚动 UX 同域——跳底钮先例）持 document 级 scroll capture 类切换接线；悬停 mouseenter/mouseleave 接线零存在（退役锄）", () => {
+    const src = stripComments(read("webview/main/composerLayout.ts"));
+    expect(src).toMatch(/document\.addEventListener\(\s*"scroll"/); // 12 面统一接管（scroll 不冒泡可捕获）
+    expect(src).toMatch(/capture:\s*true/);
     expect(src).toMatch(/classList\.add\("sb-show"\)/);
     expect(src).toMatch(/classList\.remove\("sb-show"\)/);
+    expect(src).not.toMatch(/mouseenter/); // 批 P21：悬停接线退役（#207 评审期口径废止——触发源回退即红）
+    expect(src).not.toMatch(/mouseleave/);
   });
 });
 

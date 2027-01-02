@@ -4515,39 +4515,77 @@ pre code.hljs {
   color: var(--sd-fg-muted);
   flex-shrink: 0;
 }
-/* ---------- Issue 207（批 P12·TASK-104）：全站滚动条药丸统一 + 转录悬停显形（跨切域模块） ----------
-   规格权威 = Issue 207 修订版正文；机制实测与 12 滚动面审计 = TASK-101（§0 双实验）。
-   覆盖面（12 滚动面单驻本模块——零逐模块改，全局规则逐面天然覆盖）：app-shell 转录
-   主容器（103 唯一滚动容器）/ input 输入框 / cmd-menu·model-menu·sessions-menu 三
-   弹层 / thinking-text 思考块 / toolcard-args·toolcard-output 工具卡参数输出域 /
+/* ---------- Issue 207（批 P12·TASK-104）→ Issue 224（批 P21·TASK-114）双轨重构 ----------
+   规格权威 = Issue 224 双轨版正文；口径演进链与机制沉淀 = 工程札记 002；批 P12 形态
+   基座 = Issue 207 修订版（药丸几何/三档色/button 归零——1.2 节静态形态零改动面）。
+   覆盖面不变（12 滚动面单驻本模块——零逐模块改，全局规则逐面天然覆盖）：app-shell
+   转录主容器（103 唯一滚动容器）/ input 输入框 / cmd-menu·model-menu·sessions-menu
+   三弹层 / thinking-text 思考块 / toolcard-args·toolcard-output 工具卡参数输出域 /
    toolcard-diff / pre code.hljs 代码块 / shell-result-output / errors 错误容器。
-   形态定稿：
-   · 全局 ::-webkit-scrollbar 6px 药丸——透明轨道 + inset 描边（border 1px solid
-     transparent + background-clip:padding-box——视觉宽 4px 居 6px 泳道内）+ 全圆角 +
-     thumb 三档色（fg color-mix 26% → 44%[hover] → 58%[active]）；自定义 webkit 规则 =
-     全量接管滚动条渲染 → 原生按钮组（「带上下箭头的框」——人类否决观感）零渲染，
-     button 部件另显式归零为规则锚（207 验收 6）。
-   · 转录区（app-shell）悬停显形：默认 thumb 透明（轨道/泳道几何保持——隐身态仍可
-     拖拽）；mouseenter/mouseleave JS 切 sb-show 类 → 类下 thumb 三档色。接线 =
-     webview/main/composerLayout.ts（转录滚动 UX 同域——跳底钮先例，main.ts 净增 0）。
-   · Firefox 兜底：@supports not selector(::-webkit-scrollbar) 走标准属性 thin。
-   发现①（互斥红线）：Chromium 标准属性 scrollbar-width/color 非 auto 值按元素禁用
-     webkit 自定义——任何元素不得混设两路线。落法：scrollbar-width: thin 仅驻下方
-     @supports not 分支（Chromium 恒假不入层叠 / Firefox 分支内 webkit 规则恒不
-     解析）——按环境互斥，零混设元素；既有 11 模块零 scrollbar 规则（批前全仓亲证
-     零命中——发现①红线无需清零动作）。
-   发现②：webkit 伪元素样式不随宿主 :hover 状态重算——静默/显形必须走类切换。
-   发现③：纯 CSS :hover 正向规则（el:hover::-webkit-scrollbar-thumb 形态）同样失效
-     （双向失效，TASK-101 §0 双实验）——JS 类切换 = 悬停显形唯一可行机制（Demo 实测
-     加类 318 亮像素显形 / 摘类归零）。
-   模块序定夺（拼接尾位——inputFace.css 之后）：跨切全局收尾层语义（层叠序最末 =
-     最终覆盖权兜底）；本模块与各域规则零同选择器交叠（app-shell 专属规则走 ID 特异
-     度恒胜，与序无关）——尾位零层叠风险。gutter 语义零触碰（headerMenus 两处
-     scrollbar-gutter:stable 保持——204 弹层常驻空间/文本列零跳变口径不动）。
-   注：本模块 issue 号裸号书写（无井号前缀）——零裸色扫描段规避三位 hex 误伤口径
-   （先例：toolcardsTyped 段以降各模块同法）。 */
+   批 P21 双轨定夺（环境实证驱动：用户桌面 webview 环境 webkit 伪元素路线不渲染——
+   产物 CSS 在位 12 处亲证而实机仍原生框+箭头；参照实现 Pendant 1.10.0 实测双轨落法
+   有效——webkit 规则 + 标准属性 scrollbar-width/color 继承生效）：
+   · 路线一（标准属性基座，全局 *）：scrollbar-width: thin + scrollbar-color 透明对
+     ——用户环境 thin 渲染无箭头无框（框/箭头即刻消除，Issue 224 验收 2）；静止隐身 =
+     透明对（显形走 sb-show 类切换——标准属性随状态实时重算，Pendant :not(:hover)
+     静默滚动条先例实证）。* 直设阻断继承外溢（父面 sb-show 显形不外溢后代滚动面）。
+   · 路线二（webkit 药丸规则保持）：Safari 类无标准属性支持引擎渲染 6px 药丸形态；
+     Chromium 下标准属性在位按互斥由标准路线接管——形态退 thin 为环境差异接受面
+     （Issue 224 修法 2 留痕）。
+   · 发现①（互斥红线）批 P21 重释：原 P12 落法 = scrollbar-width 仅驻
+     @supports not 分支（Chromium 恒假不入层叠——保 webkit 路线激活）；双轨版重释 =
+     互斥升为按环境正向路由（标准属性全局基座在位 → Chromium 标准路线接管 webkit
+     失活；Safari 标准属性不解析 → webkit 路线接管）——两路线同设非混设回潮，兜底
+     分支随双轨重构退役（Firefox 由全局基座直覆盖，分支语义被基座吸收）。
+   · 显隐触发（批 P21 演进，Issue 224 口径 1/2）：207 评审期悬停显形口径废止（静止
+     含悬停未滚动不可见）→ 滚动活动显形 + 静止 ~400ms 延时隐藏：document 级 scroll
+     capture（scroll 事件不冒泡可捕获——滚动元素定位 → 目标面 sb-show 类切换单源）
+     + 共享 idle 定时器（单源，免 12 面各自定时器）。接线 = webview/main/
+     composerLayout.ts ⑦ 域（原悬停接线退役——演进链见札记 002 §3 防回潮）。
+   发现②（宿主 :hover 不重算）：webkit 伪元素样式不随宿主 :hover 状态重算——webkit
+     轨显隐必须 JS 类切换（标准轨不受此限——实时重算）。
+   发现③（纯 CSS :hover 正向亦失效）：el:hover::-webkit-scrollbar-thumb 形态机制性
+     失效（TASK-101 §0 双实验双向失效）——本模块规则面恒无该形态。
+   主题色档定夺（标准轨色源）：scrollbar-color 色值不写 color-mix（该属性支持先于
+     color-mix 的引擎——Firefox 64~112——色值解析失败即弃 → auto 原生色常显，静止
+     隐藏口径破）；落 static 派生色 + CSS 变量间接（var 替换后纯色值处处可解析）：
+     --sd-scrollbar-thumb 三板块 = 浅/深主题各一档中性灰（rgba 字面非 hex——零裸色
+     扫描段规避三位 hex 误伤口径，issue 号裸号书写同批 P12 先例）：:root 浅档
+     rgba(59,59,59,0.26) ≈ fg 3b3b3b 26% 档 / body.vscode-dark 深档
+     rgba(204,204,204,0.26) ≈ fg cccccc 26% 档 / body.vscode-high-contrast 提亮档
+     rgba(230,230,230,0.58) ≈ active 58% 档（黑底 26% 不可辨识——syntaxTheme 高对
+     比度提亮同思路）。26% alpha 保持 = 与 webkit 轨 color-mix 26% 档同视感（随实际
+     底色合成）；主题类由宿主自动维护（syntaxTheme 双主题桥同机制——级联重解析零 JS
+     参与）；调色板随本模块单驻（12 面滚动条域内聚——tokens.css 零触碰定夺留痕）。
+   模块序保持拼接尾位（inputFace.css 之后——跨切全局收尾层，层叠序最末零层叠风险
+   论证见批 P12 留痕）；gutter 语义零触碰（headerMenus 两处常驻空间口径不动）。 */
 
-/* ---------- 全局药丸（12 滚动面——选择器零元素前缀 = 逐面天然覆盖） ---------- */
+/* ---------- 主题色档（标准轨色源——浅/深/高对比度三板块） ---------- */
+:root {
+  --sd-scrollbar-thumb: rgba(59, 59, 59, 0.26);
+}
+
+body.vscode-dark {
+  --sd-scrollbar-thumb: rgba(204, 204, 204, 0.26);
+}
+
+body.vscode-high-contrast {
+  --sd-scrollbar-thumb: rgba(230, 230, 230, 0.58);
+}
+
+/* ---------- 标准属性基座（路线一——全局 12 面） ---------- */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent; /* 静止隐身（显形走 sb-show 类下实时重算） */
+}
+
+/* 滚动活动显形（标准轨态）：sb-show 类（scroll capture 加 / 共享 idle 摘——
+   composerLayout 接线）下主题色对；与 webkit 轨同 sb-show 单类源（双轨同改）。 */
+.sb-show {
+  scrollbar-color: var(--sd-scrollbar-thumb) transparent;
+}
+
+/* ---------- webkit 药丸规则（路线二——兼容环境 6px 药丸形态保持） ---------- */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -4569,51 +4607,26 @@ pre code.hljs {
   height: 0;
 }
 
-/* thumb 药丸本体：三档色（fg 26% 基档 → 44% hover → 58% active）+ inset 描边（1px
-   透明边 + background-clip:padding-box——视觉宽 4px 居 6px 泳道，含 gutter 常驻空间
-   环境零贴边）+ 全圆角（药丸形态）。 */
+/* thumb 药丸本体：默认透明（静止隐身——含悬停未滚动；几何/泳道占位保持——非
+   display/width 归零，隐身态仍可拖拽[透明非不存在]）+ inset 描边（1px 透明边 +
+   background-clip:padding-box——视觉宽 4px 居 6px 泳道内）+ 全圆角（药丸形态）。 */
 ::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--sd-fg) 26%, transparent);
+  background: transparent;
   border: 1px solid transparent;
   background-clip: padding-box;
   border-radius: 999px;
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, var(--sd-fg) 44%, transparent);
-}
-
-::-webkit-scrollbar-thumb:active {
-  background: color-mix(in srgb, var(--sd-fg) 58%, transparent);
-}
-
-/* ---------- 转录区悬停显形（app-shell 专属——类切换机制，发现②③） ---------- */
-
-/* 默认隐身：thumb 背景透明（药丸几何/泳道占位保持——非 display/width 归零；隐身态
-   仍可拖拽[透明非不存在]；gutter 常驻空间语义零扰动）。 */
-#app-shell::-webkit-scrollbar-thumb {
-  background: transparent;
-}
-
-/* 悬停显形：sb-show 类（mouseenter 加 / mouseleave 摘——composerLayout 接线）下
-   三档色复现；thumb 自身 hover/active 走专属规则（ID+类特异度恒胜全局基档——全局
-   thumb:hover 规则于此面特异度不足，故类下三档显式齐备）。 */
-#app-shell.sb-show::-webkit-scrollbar-thumb {
+/* 滚动活动显形（webkit 轨同步）：sb-show 类下三档色（fg 26% 基档 → 44%[thumb
+   hover] → 58%[thumb active]——发现②③：webkit 轨重算唯类切换可行）。 */
+.sb-show::-webkit-scrollbar-thumb {
   background: color-mix(in srgb, var(--sd-fg) 26%, transparent);
 }
 
-#app-shell.sb-show::-webkit-scrollbar-thumb:hover {
+.sb-show::-webkit-scrollbar-thumb:hover {
   background: color-mix(in srgb, var(--sd-fg) 44%, transparent);
 }
 
-#app-shell.sb-show::-webkit-scrollbar-thumb:active {
+.sb-show::-webkit-scrollbar-thumb:active {
   background: color-mix(in srgb, var(--sd-fg) 58%, transparent);
-}
-
-/* ---------- Firefox 兜底（发现①互斥面：标准属性仅驻本分支——Chromium @supports
-   恒假不入层叠，两路线按环境互斥，零混设元素） ---------- */
-@supports not selector(::-webkit-scrollbar) {
-  * {
-    scrollbar-width: thin;
-  }
 }
